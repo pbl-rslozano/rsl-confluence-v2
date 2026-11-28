@@ -554,7 +554,7 @@ A pair on another stablecoin is classed like its USDT twin (PAXGUSDC is a commod
 ![The Coins.ph peso market with the local-market note.](images/coinsph-scan.webp)
 
 - Choose **Coins.ph (PH)** under **Data source**. Prices follow your **display currency** like every other source — choose **PHP** to see pesos (₱). Volume is valued in US dollars with Coins.ph's own USDT/PHP price. A blue note above the list reminds you that this is the local peso market.
-- **Peso books are thin.** Most Coins.ph volume is people swapping pesos and stablecoins. Pairs with less than about $250,000 of trading a day are left out of the scan, because a few orders can move their candles. The note counts them; point at the count to see which coins they are.
+- **Peso books are thin.** Most Coins.ph volume is people swapping pesos and stablecoins. Pairs with less than about $25,000 of trading a day are left out of the scan, because a few orders can move their candles. (Until 2.8.1 the limit was $250,000, which left almost only BTC/PHP.) The note counts them; point at the count to see which coins they are.
 - **USDT/PHP and USDC/PHP** are the peso against the dollar, so they appear under **Asset class → Currencies**, not crypto.
 - **PH premium** (detail sheet): how far the peso price sits above or below the global price for the same coin. It is information only and does not change the score.
 - **USDT premium** (rate line, v2.7): how far Coins.ph's USDT peso price is from the official peso rate.

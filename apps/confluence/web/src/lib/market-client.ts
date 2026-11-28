@@ -208,7 +208,7 @@ export const DATA_SOURCES = [
     // v2.6 (ADR-0013): public data only — no privateApi, never offered under 🔑 (R20).
     value: "coinsph",
     label: "Coins.ph (PH)",
-    note: "Public Philippine peso (PHP) spot tickers and OHLCV candles. Thin local market: pairs under $250k/day are not scored.",
+    note: "Public Philippine peso (PHP) spot tickers and OHLCV candles. Thin local market: pairs under $25k/day are not scored.",
     maxAssets: COINSPH_MAX_ASSETS,
   },
   // v2.8 (WP26): public data only — no privateApi, never offered under 🔑 (R20). okx.ts.

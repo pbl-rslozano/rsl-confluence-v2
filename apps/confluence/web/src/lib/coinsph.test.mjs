@@ -78,11 +78,15 @@ console.log("Peso market, USD value and thin rule (PH-3)");
   const btc = uni.ranked.find((r) => r.symbol === "BTCPHP");
   const xrp = uni.ranked.find((r) => r.symbol === "XRPPHP");
   ok("BTCPHP volume converted to USD (≈ $300k)", btc && Math.abs(btc.quoteVolumeUsd - 18903435.86 / 63) < 1);
-  ok("BTCPHP clears the $250k floor; XRPPHP (≈ $228k) is thin", coinsphPassesThinRule(btc.quoteVolumeUsd) && !coinsphPassesThinRule(xrp.quoteVolumeUsd));
+  const eth = uni.ranked.find((r) => r.symbol === "ETHPHP");
+  // 28 Nov 2026 audit: at the PH-1 turnover the old $250k floor left only BTCPHP scored. The $25k floor keeps
+  // BTCPHP (≈ $300k), XRPPHP (≈ $229k) and ETHPHP (≈ $123k); a pair under $25k a day stays thin.
+  ok("BTCPHP, XRPPHP and ETHPHP clear the $25k floor", [btc, xrp, eth].every((r) => r && coinsphPassesThinRule(r.quoteVolumeUsd)));
+  ok("a pair under $25k a day is thin; exactly $25k clears", !coinsphPassesThinRule(24_999) && coinsphPassesThinRule(25_000));
   ok("only trading PHP pairs are ranked (no USDC-quoted, no 'break')", !uni.ranked.some((r) => r.symbol === "BTCUSDC" || r.symbol === "SOLPHP"));
   const noRate = rankPesoMarket(TICKERS.filter((t) => !/^USD[TC]PHP$/.test(t.symbol)), parseExchangeInfo(EXCHANGE_INFO));
   ok("without a USD/PHP price nothing is valued and every pair is thin", noRate.usdPhp === null && noRate.ranked.every((r) => Number.isNaN(r.quoteVolumeUsd) && !coinsphPassesThinRule(r.quoteVolumeUsd)));
-  ok("floor is $250k", COINSPH_MIN_USD_TURNOVER === 250_000);
+  ok("floor is $25k", COINSPH_MIN_USD_TURNOVER === 25_000);
 }
 
 console.log("Classification (PH-6)");
@@ -198,7 +202,8 @@ console.log("Scan end-to-end (PH-3, PH-7)");
   };
   const res = await fetchDirectMarketData("1h", "coinsph", [], 40);
   ok("prices are in PHP", res.priceCurrency === "PHP" && priceCurrencyOf("coinsph") === "PHP" && priceCurrencyOf("binance") === "USD");
-  ok("only BTCPHP is scored; XRP/ETH listed as thin", res.tickers.length === 1 && res.tickers[0].symbol === "BTCPHP" && res.thinSymbols.includes("XRPPHP") && res.thinSymbols.includes("ETHPHP") && res.belowFloor === 2);
+  const scored = res.tickers.map((t) => t.symbol).sort().join();
+  ok("$25k floor: BTCPHP, ETHPHP and XRPPHP are scored, none thin", scored === "BTCPHP,ETHPHP,XRPPHP" && !(res.thinSymbols ?? []).length && res.belowFloor === 0, `${scored} thin=${res.thinSymbols} below=${res.belowFloor}`);
   ok("ticker volume is USD", Math.abs(parseFloat(res.tickers[0].quoteVolume) - 18903435.86 / 63) < 1);
   ok("closed candles only", res.klines.BTCPHP?.length === 4);
   const prem = res.premiumBySymbol?.BTCPHP;
