@@ -69,6 +69,8 @@ export const VENUE_QUOTES: Record<string, readonly string[]> = {
   "okx-perp": ["USDT"],
   coinbase: ["USD", "USDT"],
   upbit: ["KRW", "USDT", "BTC"],
+  // Exchange-scan audit (28 Nov 2026): Gate.io spot, USDT and USDC books (Gate API v4 [not verified by probe]).
+  gate: ["USDT", "USDC"],
 };
 export function isPerpSource(source: string): boolean {
   return source === "bybit-perp" || source === "bitget-perp" || source === "okx-perp";

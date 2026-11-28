@@ -52,6 +52,19 @@ const FORBIDDEN = {
   "Upbit withdraw": 'post("/v1/withdraw")',
   "Upbit deposits": 'get("/v1/deposits")',
   "Upbit deposit": 'get("/v1/deposit?uuid=1")',
+  // Exchange-scan audit (28 Nov 2026) Gate.io API v4
+  "Gate spot orders": "gateGet(`/api/v4/spot/orders?currency_pair=BTC_USDT&status=open`)",
+  "Gate spot price orders": 'post("/api/v4/spot/price_orders")',
+  "Gate batch orders": 'post("/api/v4/spot/batch_orders")',
+  "Gate spot accounts": 'get("/api/v4/spot/accounts")',
+  "Gate my trades": "fetch(`https://api.gateio.ws/api/v4/spot/my_trades`)",
+  "Gate wallet": 'get("/api/v4/wallet/total_balance")',
+  "Gate withdrawals": 'post("/api/v4/withdrawals")',
+  "Gate margin": 'get("/api/v4/margin/accounts")',
+  "Gate unified": 'get("/api/v4/unified/accounts")',
+  "Gate futures orders": 'post("/api/v4/futures/usdt/orders")',
+  "Gate futures positions": 'get("/api/v4/futures/usdt/positions")',
+  "Gate sub accounts": 'get("/api/v4/sub_accounts")',
 };
 
 const ALLOWED = {
@@ -69,6 +82,9 @@ const ALLOWED = {
   "Upbit read paths": '["/v1/market/all", "/v1/ticker/all", "/v1/ticker", "/v1/orderbook", "/v1/candles/"]',
   "Upbit candles": "`${UPBIT_PROXY_PREFIX}/v1/candles/minutes/240?market=KRW-BTC&count=200`",
   "Upbit orderbook": '"/v1/orderbook?markets=KRW-BTC"',
+  "Gate read paths": '["/api/v4/spot/currency_pairs", "/api/v4/spot/tickers", "/api/v4/spot/candlesticks", "/api/v4/spot/order_book"]',
+  "Gate candles": "`/api/v4/spot/candlesticks?currency_pair=${p}&interval=1h&from=1&to=2`",
+  "Gate order book": "`${GATE_PROXY_PREFIX}/api/v4/spot/order_book?currency_pair=BTC_USDT&limit=100`",
   "Binance klines": "`${BINANCE_BASE}/api/v3/klines?symbol=BTCUSDT`",
   "Binance depth": "`${BINANCE_BASE}/api/v3/depth?symbol=BTCUSDT&limit=100`",
   "Binance key restrictions (read-only key check)": "`https://api.binance.com/sapi/v1/account/apiRestrictions?x`",

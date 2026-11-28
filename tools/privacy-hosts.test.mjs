@@ -32,7 +32,7 @@ const names = (text, h) => new RegExp("(^|[`/ (])" + h.replace(/\./g, "\\.") + "
 
 test("the host lists are read (CSP_HOSTS, nativeHosts, gateway hosts)", () => {
   assert.ok(CSP_HOSTS.length >= 20, `CSP_HOSTS: ${CSP_HOSTS.length}`);
-  assert.deepEqual(NATIVE_HOSTS, ["api.pro.coins.ph", "api.upbit.com"]);
+  assert.deepEqual(NATIVE_HOSTS, ["api.pro.coins.ph", "api.upbit.com", "api.gateio.ws"]);
   for (const h of ["open-api-v4.coinglass.com", "leviathan.whale-alert.io", "api.binance.com"]) assert.ok(GATEWAY_HOSTS.includes(h), `${h} is a gateway host`);
   assert.ok(names("`api.binance.com`", "api.binance.com") && !names("`fapi.binance.com`", "api.binance.com"), "whole-word host match");
 });

@@ -7,7 +7,7 @@
 // network), with correct MIME types so the module workers and the offline
 // service worker load. No dependencies; Node 18 or later.
 // v2.6: also proxies Coins.ph public market data (see COINSPH_* below);
-// v2.8: and Upbit public market data (UPBIT_* below).
+// v2.8: and Upbit public market data (UPBIT_* below); 28 Nov 2026: Gate.io (GATE_* below).
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
@@ -57,10 +57,16 @@ const COINSPH_READ_PATHS = ["/openapi/v1/time", "/openapi/v1/exchangeInfo", "/op
 const UPBIT_ORIGIN = "https://api.upbit.com";
 const UPBIT_PROXY_PREFIX = "/x/upbit";
 const UPBIT_READ_PATHS = ["/v1/market/all", "/v1/ticker/all", "/v1/ticker", "/v1/orderbook", "/v1/candles/"];
+// Exchange-scan audit (28 Nov 2026, ADR-0003 amendment "Gate.io"): Gate.io's CORS is not probed, so it is proxied
+// the same way. Its account, order and wallet endpoints share the host: only these read paths pass.
+const GATE_ORIGIN = "https://api.gateio.ws";
+const GATE_PROXY_PREFIX = "/x/gate";
+const GATE_READ_PATHS = ["/api/v4/spot/currency_pairs", "/api/v4/spot/tickers", "/api/v4/spot/candlesticks", "/api/v4/spot/order_book"];
 // `strict` (v2.8 relays): never follow an upstream redirect. Coins.ph keeps its v2.6 fetch options.
 const RELAYS = [
   { name: "Coins.ph", origin: COINSPH_ORIGIN, prefix: COINSPH_PROXY_PREFIX, paths: COINSPH_READ_PATHS, strict: false },
   { name: "Upbit", origin: UPBIT_ORIGIN, prefix: UPBIT_PROXY_PREFIX, paths: UPBIT_READ_PATHS, strict: true },
+  { name: "Gate.io", origin: GATE_ORIGIN, prefix: GATE_PROXY_PREFIX, paths: GATE_READ_PATHS, strict: true },
 ];
 const pathOk = (paths, path) => paths.some((p) => (p.endsWith("/") ? path.startsWith(p) && path.length > p.length : path === p));
 /** null = not a relay URL; undefined = a relay URL whose path is refused; otherwise { target, name, strict }. */

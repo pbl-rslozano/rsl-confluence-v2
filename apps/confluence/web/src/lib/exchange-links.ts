@@ -47,6 +47,11 @@ export function exchangeUrl(source: DataSource | string, symbol: string): string
       const id = venueIdOf("upbit", s);
       return id ? `https://upbit.com/exchange?code=CRIX.UPBIT.${id}` : null;
     }
+    // Exchange-scan audit (28 Nov 2026) [pattern not verified — owner click-check].
+    case "gate": {
+      const id = venueIdOf("gate", s);
+      return id ? `https://www.gate.com/trade/${id}` : null;
+    }
     default:
       return null;
   }

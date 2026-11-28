@@ -6,6 +6,7 @@
  *   upbit     KRW-BTC        ⇄ BTCKRW   (the venue writes QUOTE-BASE; the app writes BASE+QUOTE)
  *   okx       BTC-USDT       ⇄ BTCUSDT
  *   okx-perp  BTC-USDT-SWAP  ⇄ BTCUSDT  (linear swaps only; BTC-USD-SWAP inverse is not offered)
+ *   gate      BTC_USDT       ⇄ BTCUSDT  (exchange-scan audit, 28 Nov 2026; underscore separator)
  *
  * Every symbol must match `[A-Z0-9]{2,30}` (the app-wide SAFE_PAIR); anything else is
  * null so a hostile or odd venue id never becomes a pair. Pure; no network.
@@ -21,13 +22,13 @@ const PART = /^[A-Z0-9]+$/;
 
 /** Native venue id → app symbol, or null when the id is not one we offer. */
 export function venueSymbol(source: string, venueId: string): string | null {
-  const parts = String(venueId ?? "").toUpperCase().split("-");
+  const parts = String(venueId ?? "").toUpperCase().split(source === "gate" ? "_" : "-");
   let base: string;
   let quote: string;
   if (source === "upbit") {
     if (parts.length !== 2) return null;
     [quote, base] = parts;
-  } else if (source === "coinbase" || source === "okx") {
+  } else if (source === "coinbase" || source === "okx" || source === "gate") {
     if (parts.length !== 2) return null;
     [base, quote] = parts;
   } else if (source === "okx-perp") {
@@ -60,6 +61,7 @@ export function venueIdOf(source: string, symbol: string): string | null {
     case "coinbase":
     case "okx": return `${base}-${quote}`;
     case "okx-perp": return quote === "USDT" ? `${base}-${quote}-SWAP` : null;
+    case "gate": return `${base}_${quote}`;
     default: return null;
   }
 }
