@@ -7,7 +7,7 @@
 import {
   UPBIT_CONCURRENCY, UPBIT_MAX_COUNT, UPBIT_MAX_REQUESTS_PER_SERIES, UPBIT_PAUSE_MS, UPBIT_REQUESTS_PER_S, UpbitFeedError,
   closedUpbitBars, fetchUpbitKlines, fetchUpbitTickers, parseUpbitCandles, resetUpbitForTests, setUpbitClockForTests, upbitCandlePath,
-  upbitVolumeUsd,
+  upbitVolumeUsd, UPBIT_ORIGIN_WINDOW_MS, upbitPacing,
 } from "./upbit.ts";
 import {
   DATA_SOURCES, INTERVAL_MS, RateLimitError, barCloseTime, contiguousTail, deltaSupported, fetchDirectMarketData, fetchHistory,
@@ -514,6 +514,86 @@ const maxPerSecond = (times) => {
   ok("pacing: the candle limit is reached, not undershot", maxPerSecond(candleTimes) === UPBIT_REQUESTS_PER_S && candleTimes.length >= 8 * 5 + 5, `${maxPerSecond(candleTimes)} ${candleTimes.length}`);
   ok(`pacing: never more than ${UPBIT_REQUESTS_PER_S} market/ticker/book requests in any 1-s window`, maxPerSecond(quoteTimes) <= UPBIT_REQUESTS_PER_S && quoteTimes.length === 13, `${maxPerSecond(quoteTimes)} ${quoteTimes.length}`);
   setUpbitClockForTests(null); resetUpbitForTests();
+}
+
+/* ---- Origin limit (exchange-scan audit of 28 Nov 2026, findings U1/U2) ---- */
+// Upbit limits QUOTATION requests that carry an Origin header to 1 per 10 s (docs.upbit.com/kr/changelog/
+// origin_rate_limit, from 17 Jul 2024); `Remaining-Req: group=origin; …` marks them. A browser always sends Origin and
+// the desktop HTTP plugin adds one, so those transports must pace to it; the phone app and Node do not send one.
+console.log("origin limit");
+{
+  const withHeader = (res, group) => { res.headers.set("remaining-req", `group=${group}; min=0; sec=0`); return res; };
+  ok("origin window is 80 % of 1 request per 10 s (one per 12.5 s)", UPBIT_ORIGIN_WINDOW_MS === 12_500);
+
+  // 1) Origin group: every request one window apart, one page per series, and the pacing is reported.
+  {
+    const clock = virtualClock();
+    resetRateLimitForTests(); setUpbitClockForTests(clock); resetUpbitForTests(); forgetPairsForTests(); calls = [];
+    const times = [];
+    const uni = universeRoute();
+    route = (u) => { times.push(clock.now()); return withHeader(uni(u), "origin"); };
+    ok("pacing starts unknown", upbitPacing() === "unknown");
+    const out = await clock.run(Promise.all(Array.from({ length: 3 }, (_, i) => fetchUpbitKlines(`O${i}KRW`, "1h", undefined, 1000))));
+    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    ok("origin: pacing switches to 'origin'", upbitPacing() === "origin");
+    ok("origin: one candle page per series (3 requests for 3 series of 1,000 bars)", candleCalls().length === 3, String(candleCalls().length));
+    ok("origin: each series still returns what one page holds (199 closed bars)", out.every((k) => k.length >= 190 && k.length <= 200), out.map((k) => k.length).join());
+    ok("origin: requests are at least one origin window apart", gaps.every((g) => g >= UPBIT_ORIGIN_WINDOW_MS), gaps.join());
+    // The next ticker scan in origin mode skips /v1/market/all (the ticker list names the markets): one request, not two.
+    calls = [];
+    const set = await clock.run(fetchUpbitTickers([], 100, undefined, "crypto", "KRW", 0));
+    const paths = calls.map((c) => c.u.pathname);
+    ok("origin: the ticker scan makes one request (no /v1/market/all)", paths.join() === "/v1/ticker/all", paths.join());
+    ok("origin: the scan list is still built from the tickers", set.tickers.some((t) => t.symbol === "BTCKRW") && !set.tickers.some((t) => t.symbol === "ABKRW"), set.tickers.map((t) => t.symbol).join());
+    setUpbitClockForTests(null); resetUpbitForTests();
+  }
+
+  // 2) Another group (the phone app, Node): the normal 8/s gates and full paging.
+  {
+    const clock = virtualClock();
+    resetRateLimitForTests(); setUpbitClockForTests(clock); resetUpbitForTests(); forgetPairsForTests(); calls = [];
+    const uni = universeRoute();
+    route = (u) => withHeader(uni(u), "candle");
+    const out = await clock.run(Promise.all(Array.from({ length: 3 }, (_, i) => fetchUpbitKlines(`N${i}KRW`, "1h", undefined, 1000))));
+    ok("normal group: pacing is 'normal'", upbitPacing() === "normal");
+    ok("normal group: full paging (1,000 bars per series)", out.every((k) => k.length === 1000), out.map((k) => k.length).join());
+    setUpbitClockForTests(null); resetUpbitForTests();
+  }
+
+  // 3) While the pacing is unknown, the first request goes alone: nothing else is sent before its answer arrives.
+  {
+    const clock = virtualClock();
+    resetRateLimitForTests(); setUpbitClockForTests(clock); resetUpbitForTests(); forgetPairsForTests(); calls = [];
+    const sent = [];
+    let firstAnswer = Infinity;
+    const uni = universeRoute();
+    const prev = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      sent.push(clock.now());
+      const u = new URL(String(url));
+      calls.push({ s: String(url), u });
+      await clock.sleep(300);
+      if (firstAnswer === Infinity) firstAnswer = clock.now();
+      return withHeader(uni(u), "origin");
+    };
+    await clock.run(Promise.all(Array.from({ length: 4 }, (_, i) => fetchUpbitKlines(`P${i}KRW`, "1h", undefined, 200))));
+    globalThis.fetch = prev;
+    ok("unknown: the second request waits for the first answer", sent.length === 4 && sent[1] >= firstAnswer, `${sent.join()} first=${firstAnswer}`);
+    setUpbitClockForTests(null); resetUpbitForTests();
+  }
+
+  // 4) A 429 that does not name another group also switches to origin pacing (and still halts with RateLimitError).
+  {
+    fresh();
+    let n = 0;
+    route = (u) => (++n === 1 ? candleServer()(u) : json({ error: { name: "too_many_requests" } }, 429));
+    await fetchUpbitKlines("R1KRW", "1h", undefined, 200);
+    let threw = null;
+    try { await fetchUpbitKlines("R2KRW", "1h", undefined, 200); } catch (e) { threw = e; }
+    ok("429: RateLimitError and the Upbit cooldown", threw instanceof RateLimitError && rateLimitCooldown("upbit") > 0, String(threw));
+    ok("429 without another group: pacing becomes 'origin'", upbitPacing() === "origin");
+    resetRateLimitForTests(); resetUpbitForTests();
+  }
 }
 
 /* ---- history and order book ---- */

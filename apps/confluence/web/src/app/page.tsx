@@ -104,6 +104,7 @@ import {
   type DataSource,
 } from "@/lib/market-client";
 import { COINSPH_MIN_REFRESH_MS, COINSPH_MIN_USD_TURNOVER } from "@/lib/coinsph";
+import { UPBIT_ORIGIN_MIN_REFRESH_MS, upbitPacing } from "@/lib/upbit";
 import { healthFromError, healthFromScan, type SourceHealth } from "@/lib/source-health";
 import { catchUpContext, enrichCatchUpAsync, liveRow, scanShared, type ScanRecordContext, type ScanSeries } from "@/lib/scan-record";
 import {
@@ -198,9 +199,17 @@ const ALERT_COOLDOWN_BARS = 6;
 /** Upper bound on remembered alert keys, so a long session cannot leak memory. */
 const ALERT_MEMORY_LIMIT = 2000;
 
-/** v2.6: Coins.ph allows ~120 weight/min per IP, so its auto-refresh is never faster than 5 min. */
+/**
+ * v2.6: Coins.ph allows ~120 weight/min per IP, so its auto-refresh is never faster than 5 min.
+ * Exchange-scan audit (28 Nov 2026): while Upbit answers with its Origin limit (1 request per 10 s), a scan takes
+ * minutes, so Upbit's auto-refresh is never faster than UPBIT_ORIGIN_MIN_REFRESH_MS.
+ */
 const refreshCadenceFor = (timeframe: TF, source: string) =>
-  Math.max(refreshCadence(timeframe), source === "coinsph" ? COINSPH_MIN_REFRESH_MS : 0);
+  Math.max(
+    refreshCadence(timeframe),
+    source === "coinsph" ? COINSPH_MIN_REFRESH_MS : 0,
+    source === "upbit" && upbitPacing() === "origin" ? UPBIT_ORIGIN_MIN_REFRESH_MS : 0,
+  );
 
 /** True inside the Capacitor or Tauri shell (real HTTP status codes are visible there). */
 const inNativeShell = () => {
