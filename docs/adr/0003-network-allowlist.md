@@ -265,3 +265,24 @@ path. Nothing here reaches scoring, the ledger, alerts or any paper-trading rule
 - **§6 checks deferred:** CORS from the hosted origin, terms and limits for the new hosts are checked by the owner per
   `docs/backup-provider-setup.md` once client IDs exist; a host that fails is removed. Until then none of these is
   verified, and no live sign-in is part of any release gate (every provider flow is tested against mocks).
+
+## Amendment — v2.8.x (28 Nov 2026, exchange-scan audit: Gate.io spot)
+Owner request of 28 Nov 2026 after the exchange-scan audit ("add Gate.io"). Public spot market data only: GET, no key, no
+credentials, no account, wallet, margin or order endpoint (paper trading only; release checks R12 and R20). ADR-0021
+records the venue itself (limits, timeframes, what is not verified).
+- **App, outside the CSP (+1):** `https://api.gateio.ws`. Its CORS has **not been probed**, so `connect-src` does not list
+  it. It follows the Upbit pattern (WP26 amendment above) through the generic relay `src/lib/native-relay.ts`: web through
+  the same-origin rewrite `/x/gate/...` (Netlify `public/_redirects`, the local launcher proxy), native shells through
+  `nativeGet()` (Tauri `plugin-http` with a path-scoped capability; Capacitor), Node with plain fetch. A browser page never
+  fetches it directly. If a later probe shows CORS is allowed, a further amendment may move it into `connect-src`.
+- **Read paths only (Gate.io):** `/api/v4/spot/currency_pairs`, `/api/v4/spot/tickers`, `/api/v4/spot/candlesticks` and
+  `/api/v4/spot/order_book`, all exact (`GATE_READ_PATHS`, one `NATIVE_HOSTS` entry). Gate.io serves its private spot
+  order, account, wallet, withdrawal, margin and futures endpoints on the same host under the same `/api/v4/` root, so the
+  host is never allowed whole: the relay, the adapters, the rewrites, the launcher and the Tauri scope each allow only these
+  four paths. R16 checks the new entry like Coins.ph and Upbit; R20 refuses any other `/api/v4/` path in app or adapter
+  code; R12 refuses Gate's order, account, wallet, margin, futures and options paths anywhere.
+- **Node processes:** the recorder (`recorder.hosts`) and the launcher (`launcher.hosts`) gain `api.gateio.ws`;
+  `web.nativeHosts` gains `api.gateio.ws` (R11, R16). The app's server route and the replay CLI use the same host.
+- **Not verified:** Gate's CORS, rate limits, candle row layout, timeframe alignment and terms (the API reference refused
+  automated reading on 28 Nov 2026). The module paces at half the documented public limit and skips rows that are not on
+  their bucket edge, so a wrong assumption shows as a feed error, not as wrong bars.

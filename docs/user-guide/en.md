@@ -423,6 +423,7 @@ On **Bybit Perpetual** the sheet adds two research panels:
 | **OKX Perpetual** (v2.8) | USDT-margined perpetuals | USDT |
 | **Coinbase (US)** (v2.8) | US dollar spot | USD (default), USDT |
 | **Upbit (KR)** (v2.8) | Korean won spot, plus USDT and BTC markets | KRW (default), USDT, BTC |
+| **Gate.io Spot** (28 Nov 2026) | global spot | USDT (default), USDC |
 
 All sources are public price data only. The app never signs in to an exchange to scan. The Quote menu shows only the stablecoins the exchange lists at that moment, so a delisted stablecoin disappears from it by itself.
 
@@ -474,6 +475,12 @@ Choose them under **Data source**. They scan like the other sources: closed cand
   - If the relay is missing or refused (for example when the web files are on another host), Upbit's rows say **Feed
     unavailable** and the status line shows **Blocked or unreachable**. The other sources keep working, and the app never
     falls back to calling Upbit directly from the page.
+- **Upbit's one-request-per-10-seconds limit (28 Nov 2026).** Upbit allows only one request every 10 seconds when the
+  request comes from a web page or from the desktop app (both carry an "Origin" mark). The app reads Upbit's answer and,
+  when this limit applies, slows down to one request every 12.5 seconds for all of Upbit, loads one page (up to 200
+  bars) per pair, so those pairs are scored **cold**, and auto-refreshes no more often than every 10 minutes. A 25-pair
+  Upbit scan then takes about five and a half minutes, and the status line may say **Slow**. The phone app is not
+  limited this way and scans Upbit at the normal speed.
 - **View on [exchange].** The last line of the detail sheet opens the pair's market page on that exchange's own website,
   in your browser. It is a plain link: there is no referral code and no embedded exchange page. The app never logs in to
   the exchange and never trades; paper trading stays simulated.
@@ -550,11 +557,29 @@ With **Auto** on, the scan repeats:
 
 A pair on another stablecoin is classed like its USDT twin (PAXGUSDC is a commodity, like PAXGUSDT). Non-crypto assets need at least $250,000 of trading a day to be scored. When the real market behind a token is closed (evenings, weekends), its rows show **underlying closed**: token prices can drift and volume is thin, so treat those signals with care.
 
+### Gate.io (28 Nov 2026)
+Choose **Gate.io Spot** under **Data source**. It scans like OKX: closed candles only, public prices only, no sign-in,
+USDT (default) or USDC pairs.
+- **Timeframes.** 1, 5 and 15 minutes, 1, 4 and 8 hours and 1 day come from Gate.io directly. 6 and 12 hours, 2 and 4
+  days, weekly (weeks start Monday 00:00 UTC) and monthly (calendar months) are built from shorter candles, using only
+  complete bars. Gate.io sends up to 1,000 candles per request, so a 1,000-bar history usually takes one request per pair;
+  the app stops at 10 requests per pair (monthly then has about 330 bars and is scored **cold**).
+- **Speed.** The app sends at most 10 Gate.io requests a second (half of Gate.io's published public limit), shared by
+  the scan, the chart and the history backfill. If Gate.io asks the app to wait, only Gate.io pauses.
+- **Reached through a relay, like Upbit.** The web app and the local launcher read Gate.io through their own address
+  (`/x/gate/…`); the installed apps read it directly. Only four public price paths are allowed (pairs, tickers,
+  candles, order book): Gate.io's account, order and wallet paths are refused everywhere. If the relay is missing,
+  Gate.io's rows say **Feed unavailable**.
+- **Not yet checked live.** Gate.io's candle layout, timeframe alignment and limits were taken from its published API
+  reference and could not be tested against the live service when this source was added. A candle that does not sit on
+  its timeframe's boundary is skipped, so a change at Gate.io shows as **Feed unavailable** or a stale feed rather than as
+  wrong bars. The 20 bp fee in paper trading is a placeholder until it is checked on Gate.io's fee page.
+
 ## 8. Philippine market (Coins.ph)
 ![The Coins.ph peso market with the local-market note.](images/coinsph-scan.webp)
 
 - Choose **Coins.ph (PH)** under **Data source**. Prices follow your **display currency** like every other source — choose **PHP** to see pesos (₱). Volume is valued in US dollars with Coins.ph's own USDT/PHP price. A blue note above the list reminds you that this is the local peso market.
-- **Peso books are thin.** Most Coins.ph volume is people swapping pesos and stablecoins. Pairs with less than about $25,000 of trading a day are left out of the scan, because a few orders can move their candles. (Until 2.8.1 the limit was $250,000, which left almost only BTC/PHP.) The note counts them; point at the count to see which coins they are.
+- **Peso books are thin.** Most Coins.ph volume is people swapping pesos and stablecoins. Pairs with less than about $25,000 of trading a day are left out of the scan, because a few orders can move their candles. (The limit was $250,000 until 28 Nov 2026; that left almost only BTC/PHP, so peso scans looked empty.) The note counts them; point at the count to see which coins they are.
 - **USDT/PHP and USDC/PHP** are the peso against the dollar, so they appear under **Asset class → Currencies**, not crypto.
 - **PH premium** (detail sheet): how far the peso price sits above or below the global price for the same coin. It is information only and does not change the score.
 - **USDT premium** (rate line, v2.7): how far Coins.ph's USDT peso price is from the official peso rate.
@@ -725,8 +750,9 @@ Every scored closed bar is recorded with the engine version. The ledger shows ho
 | Coinbase (US) (v2.8) | 60 bp | 5 bp | 0 |
 | Upbit (KR) (v2.8): KRW markets | 5 bp | 5 bp | 0 |
 | Upbit (KR) (v2.8): BTC and USDT markets | 25 bp | 5 bp | 0 |
+| Gate.io Spot (28 Nov 2026) | 20 bp | 5 bp | 0 |
 
-Other stablecoin quotes on the same exchange use the same costs. The OKX and Upbit fees are not yet confirmed on the
+Other stablecoin quotes on the same exchange use the same costs. The OKX, Upbit and Gate.io fees are not yet confirmed on the
 exchanges' own fee pages (Upbit's come from a 2026 review of the exchange). RWA and stocks add 10 bp slippage, commodities 5 bp, currencies 3 bp.
 
 ### The check
@@ -900,9 +926,9 @@ A failed source never borrows another source's candles. Missing rows are listed,
 - **Restore.** **Restore backup** checks the file (format, checksum, app and version) before it replaces anything, then reloads. To keep an **encrypted copy in your own cloud storage** instead, see *Cloud backup (encrypted, v2.8)* below.
 - **Audit trail.** A tamper-evident log of important actions: app start, settings changes, identity changes, backups, ledger exports and imports, and every paper-trading decision. About shows *intact (n entries)*, or *BROKEN at #k* if an entry was altered.
 - **Identity.** **Edit identity** changes the workspace, logo and your name; **Export identity (JSON)** saves it.
-- **Privacy.** The app only reads public data: market prices from the exchange you choose (Binance, Bybit, Bitget, OKX, Coinbase, Coins.ph and Upbit — on the web, Coins.ph and Upbit are reached through the app's own address), the public update file, the Fear & Greed index from `api.alternative.me` only while that widget is open, and — only when a price needs converting, every 6 hours or on **Update now** — exchange rates from the source you chose: `api.frankfurter.dev` (Automatic falls back to `cdn.jsdelivr.net` / `latest.currency-api.pages.dev`), or `data-api.ecb.europa.eu`, `open.er-api.com` or `www.floatrates.com` when you pick them. A custom source is never contacted; you import its file. **Cloud backup hosts (v2.8)** are contacted only after you open **Cloud backup**, choose a provider and sign in; they are listed in that section. No account, identifier or cookie is sent and there is no tracking; like any web request, each source sees your internet address (for Coins.ph on the web, Netlify's). **On Windows**, the desktop app runs on Microsoft's WebView2 Runtime, whose Microsoft Defender SmartScreen (on by default) and automatic updates may contact Microsoft — see the WebView2 notice under **About → Open-source licences**.
+- **Privacy.** The app only reads public data: market prices from the exchange you choose (Binance, Bybit, Bitget, OKX, Coinbase, Coins.ph, Upbit and Gate.io — on the web, Coins.ph, Upbit and Gate.io are reached through the app's own address), the public update file, the Fear & Greed index from `api.alternative.me` only while that widget is open, and — only when a price needs converting, every 6 hours or on **Update now** — exchange rates from the source you chose: `api.frankfurter.dev` (Automatic falls back to `cdn.jsdelivr.net` / `latest.currency-api.pages.dev`), or `data-api.ecb.europa.eu`, `open.er-api.com` or `www.floatrates.com` when you pick them. A custom source is never contacted; you import its file. **Cloud backup hosts (v2.8)** are contacted only after you open **Cloud backup**, choose a provider and sign in; they are listed in that section. No account, identifier or cookie is sent and there is no tracking; like any web request, each source sees your internet address (for Coins.ph on the web, Netlify's). **On Windows**, the desktop app runs on Microsoft's WebView2 Runtime, whose Microsoft Defender SmartScreen (on by default) and automatic updates may contact Microsoft — see the WebView2 notice under **About → Open-source licences**.
 - **Market radar hosts (v2.8).** Only while the **Radar** panel is open, or while **Record radar context** is on, the app also reads: `fapi.binance.com` (Binance USDⓈ-M futures: funding, open interest, long/short and taker ratios, mark and index price; GET only, no keys, no orders), the live liquidation streams `wss://fstream.binance.com` and `wss://stream.bybit.com`, `publicreporting.cftc.gov` (weekly CFTC positions, at most every 12 hours), `stablecoins.llama.fi` (DefiLlama total stablecoin supply, once a day), and the exchange prices it already uses: Binance spot, Bybit, Bitget, OKX and Coinbase candles and prices, Upbit through the app's own relay (`/x/upbit/…` on the web) and Coins.ph (through the app's own address on the web). With the panel closed and the setting off, none of them is contacted. No account, identifier or cookie is sent; each source sees your internet address. Paid keys for CoinGlass or Whale Alert, if you add them, stay in the desktop gateway, which sends them only to that provider. An ETF file you import never leaves the device. The panel's remembered state (open or closed, collapsed sections, alert thresholds) stays in this device's browser storage and is not part of a backup; imported ETF rows, the radar's cache and its 5-minute log are saved with **Export backup** and come back with **Restore backup**.
-- **Hosts, by name (v2.8).** Market prices come from `data-api.binance.vision` (Binance), `api.bybit.com` (Bybit), `api.bitget.com` (Bitget), `www.okx.com` (OKX), `api.exchange.coinbase.com` (Coinbase), `api.pro.coins.ph` (Coins.ph) and `api.upbit.com` (Upbit); on the published web app (`effervescent-bubblegum-1e5c03.netlify.app`) Coins.ph and Upbit are reached through that address instead. The optional local gateway (section 13) runs on your own computer and is reached at `127.0.0.1:8787` or `localhost:8787`; with your own keys it alone contacts `open-api-v4.coinglass.com` (CoinGlass) and `leviathan.whale-alert.io` (Whale Alert). The rate, radar and Fear & Greed hosts are in the bullets above; the cloud backup hosts are in *Cloud backup* below. When you connect a read-only exchange key under **Private API** (section 13), the gateway also calls that exchange's account endpoint: `api.binance.com` or `testnet.binance.vision`, `api.bybit.com` or `api-testnet.bybit.com`, `api.bitget.com`; for B2 or R2 backup it reaches your own bucket host (`s3.<region>.backblazeb2.com`, `<account>.r2.cloudflarestorage.com`).
+- **Hosts, by name (v2.8).** Market prices come from `data-api.binance.vision` (Binance), `api.bybit.com` (Bybit), `api.bitget.com` (Bitget), `www.okx.com` (OKX), `api.exchange.coinbase.com` (Coinbase), `api.pro.coins.ph` (Coins.ph), `api.upbit.com` (Upbit) and `api.gateio.ws` (Gate.io); on the published web app (`effervescent-bubblegum-1e5c03.netlify.app`) Coins.ph, Upbit and Gate.io are reached through that address instead. The optional local gateway (section 13) runs on your own computer and is reached at `127.0.0.1:8787` or `localhost:8787`; with your own keys it alone contacts `open-api-v4.coinglass.com` (CoinGlass) and `leviathan.whale-alert.io` (Whale Alert). The rate, radar and Fear & Greed hosts are in the bullets above; the cloud backup hosts are in *Cloud backup* below. When you connect a read-only exchange key under **Private API** (section 13), the gateway also calls that exchange's account endpoint: `api.binance.com` or `testnet.binance.vision`, `api.bybit.com` or `api-testnet.bybit.com`, `api.bitget.com`; for B2 or R2 backup it reaches your own bucket host (`s3.<region>.backblazeb2.com`, `<account>.r2.cloudflarestorage.com`).
 - Market data belongs to each exchange or data provider and is shown for personal use. Exchange rates are reference rates for information, not rates you can trade at.
 
 <!-- wp:WP28 -->

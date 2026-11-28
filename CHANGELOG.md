@@ -1,3 +1,20 @@
+# v2.8.1 — in progress
+
+Exchange-scan fixes and Gate.io (owner request of 28 Nov 2026; ADR-0021, ADR-0003 amendment "Gate.io"). Builds on the
+WP26 venues. Engine unchanged.
+
+- **Coins.ph scans score the main peso pairs again:** the thin-pair floor is US$25,000 a day (was US$250,000, which left
+  only BTC/PHP).
+- **Upbit no longer halts on its second request:** when Upbit answers with its Origin limit (one request per 10 s, web
+  and desktop), the app paces every Upbit request to one per 12.5 s, loads one page per pair and auto-refreshes at most
+  every 10 minutes; other answers keep the normal 8/s pacing.
+- **Bitget stays inside its limit:** one shared 10/s gate covers every Bitget request (six series used to burst past
+  ~20/s while paging history).
+- **New source: Gate.io Spot** (USDT, USDC), through the read-only relay `/x/gate/...` like Upbit; four public read
+  paths only; 6h, 12h, 1w, 1M, 2d and 4d built from shorter candles; 10 requests/s. Shapes, limits and terms are
+  [not verified by probe] until the owner's live check. Acceptance EX-7 and EX-8; release checks R12, R16 and R20
+  extended to Gate.io.
+
 # v2.8.0 — 18 November 2026 · build 20261118
 
 Steps 1 to 5 of the v2.8 plan (`docs/superpowers/specs/2026-11-15-v2.8-architecture-design.md`): safety fixes, licence
