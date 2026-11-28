@@ -122,6 +122,7 @@ import { normalizePublicTrades, type PublicTrade } from "./order-flow";
  */
 import { macdHistogram, type Kline, type MacdHistogramPoint } from "./indicators";
 import { priorityOrder, runTiers } from "./progressive-scan";
+import { createRateGate, realClock, type RateClock, type RateGate } from "./rate-gate";
 import { classifySymbol, inClass, type AssetClassFilter } from "./asset-classes";
 import {
   COINSPH_INTERVALS, COINSPH_MAX_ASSETS, COINSPH_MIN_USD_TURNOVER, CoinsphError, coinsphCooldown, coinsphGet, coinsphPassesThinRule,
@@ -572,6 +573,19 @@ function noteUsedWeight(res: Response, url: string): void {
   const wait = paceFromUsedWeight(res.headers.get("x-mbx-used-weight-1m"));
   if (wait > 0) binancePaceUntil = Math.max(binancePaceUntil, Date.now() + wait);
 }
+/**
+ * Exchange-scan audit of 28 Nov 2026 (finding B1): one shared gate for every request to api.bitget.com (tickers,
+ * symbols, candles, history pages, books; scan, delta, backfill, prefetch and detail alike). Bitget documents about
+ * 20 public market requests per second per IP [not re-verified on 28 Nov 2026: the doc page did not render]; the
+ * gate allows half of that, because six series page their history at once and one 429 halts the whole scan.
+ */
+export const BITGET_REQUESTS_PER_S = 10;
+let bitgetGate: RateGate = createRateGate(BITGET_REQUESTS_PER_S, 1000, realClock);
+/** Test hook: pace Bitget on `c` (null = the real clock), with a fresh gate. */
+export function setBitgetClockForTests(c: RateClock | null): void {
+  bitgetGate = createRateGate(BITGET_REQUESTS_PER_S, 1000, c ?? realClock);
+}
+
 async function awaitBinancePace(url: string, signal?: AbortSignal): Promise<void> {
   if (!url.startsWith(BINANCE_BASE)) return;
   const target = binancePaceUntil;
@@ -672,6 +686,7 @@ export function assertNotCoolingDown(source: string): void {
  */
 export async function fetchJson(url: string, label: string, signal?: AbortSignal): Promise<unknown> {
   await awaitBinancePace(url, signal);
+  if (url.startsWith(BITGET_BASE)) await bitgetGate.take(signal);
   const res = await fetch(url, { cache: "no-store", signal });
   noteUsedWeight(res, url);
   // Bybit signals an IP ban with HTTP 403 ("access too frequent", ~10 min).
