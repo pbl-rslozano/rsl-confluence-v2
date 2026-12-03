@@ -73,7 +73,8 @@ export interface StudyText {
   phone: boolean;
 }
 
-const COLOURS = { up: "#34d399", down: "#fb7185", darvas: "#38bdf8", fib: "#facc15", elliott: "#c084fc", pending: "#a1a1aa" } as const;
+// Mid-tone colours that read on both the dark and the light theme.
+const COLOURS = { up: "#34d399", down: "#fb7185", darvas: "#0ea5e9", fib: "#ca8a04", elliott: "#a855f7", pending: "#a1a1aa" } as const;
 
 /** Screen x of a series bar (fractional outside the view; the clip cuts it). */
 function xOf(g: StudyGeometry, idx: number): number {

@@ -3019,12 +3019,28 @@ async function hdPinnedBoxes(w, h, lang) {
   {
     const c = await newContext(browser);
     await mockExchanges(c);
+    // Swinging Binance candles (a rising wave with noise), so every study has swings, flips and boxes to draw.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      let px = 100, sd = [...(u.searchParams.get("symbol") || "X")].reduce((a, ch) => a + ch.charCodeAt(0), 3);
+      const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+      const rows = [];
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= Math.exp(0.0004 + 0.012 * Math.sin(i / 9) + r() * 0.008);
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.003), String(Math.min(o, px) * 0.997), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
     const p = await c.newPage();
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
     await waitRows(p);
     const btcRow = p.getByRole("button", { name: /^BTC/ }).first();
-    const rowBefore = (await btcRow.textContent()) ?? "";
+    const rowText = () => p.locator("tbody tr").filter({ has: p.getByRole("button", { name: /^BTC/ }) }).first().textContent().then((x) => x ?? "").catch(() => "");
+    const rowBefore = await rowText();
     await btcRow.click();
     const chart = p.getByTestId("price-chart");
     await chart.waitFor({ timeout: 15000 });
@@ -3069,13 +3085,13 @@ async function hdPinnedBoxes(w, h, lang) {
     // CS-4: with every study on, the BTC row (score and signal) is unchanged and the engine id is the shipped one.
     await p.keyboard.press("Escape").catch(() => null);
     await p.waitForTimeout(300);
-    const rowAfter = (await p.getByRole("button", { name: /^BTC/ }).first().textContent().catch(() => "")) ?? "";
+    const rowAfter = await rowText();
     await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click().catch(() => null);
     await p.waitForSelector("text=Signals recorded", { timeout: 15000 }).catch(() => null);
     const ledgerText = (await p.locator('[role="dialog"]').first().textContent().catch(() => "")) ?? "";
     await p.keyboard.press("Escape").catch(() => null);
-    record("CS-4", "Studies are display only: with all four on, the BTC row reads the same and the ledger engine id stays 5c30b5c39f5ba3f2",
-      rowBefore.length > 0 && rowAfter === rowBefore && ledgerText.includes("Engine 5c30b5c39f5ba3f2"), { rowBefore: rowBefore.slice(0, 80), rowAfter: rowAfter.slice(0, 80), engine: (ledgerText.match(/Engine [0-9a-f]{16}/) || ["none"])[0] });
+    record("CS-4", "Studies are display only: with all four on, the BTC row (score and signal) reads the same and the ledger engine id stays 5c30b5c39f5ba3f2",
+      rowBefore.length > 20 && rowAfter === rowBefore && ledgerText.includes("Engine 5c30b5c39f5ba3f2"), { rowBefore: rowBefore.slice(0, 80), rowAfter: rowAfter.slice(0, 80), engine: (ledgerText.match(/Engine [0-9a-f]{16}/) || ["none"])[0] });
 
     // CS-5: chart replay with every study on — stepping forward never changes anything already drawn that is still in view.
     await p.getByRole("button", { name: /^BTC/ }).first().click();
@@ -3097,7 +3113,7 @@ async function hdPinnedBoxes(w, h, lang) {
       const mustStay = before.filter((x) => Number.isFinite(afterFrom) && x.tend >= afterFrom);
       const lost = mustStay.filter((x) => !afterSigs.has(x.sig));
       replayInfo = { before: before.length, after: after.length, mustStay: mustStay.length, lost: lost.slice(0, 5), afterFrom };
-      replayOk = before.length > 0 && mustStay.length > 0 && lost.length === 0 && (await rc.locator("[data-study]").count()) === 4;
+      replayOk = before.length >= 2 && mustStay.length >= 2 && lost.length === 0 && (await rc.locator("[data-study]").count()) === 4;
       await p.getByRole("button", { name: "Close chart replay", exact: true }).click();
     }
     record("CS-5", "Chart replay with all four studies on: stepping forward 8 bars leaves every study mark still in view unchanged (no repaint)", replayOk, replayInfo);
