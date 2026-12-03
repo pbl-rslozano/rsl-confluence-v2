@@ -1,0 +1,111 @@
+name: Publish one platform from a verified build run
+# 2.8.1 (owner decision, 3 Dec 2026): publish Windows first, the other platforms after the owner confirms it.
+# release.yml publishes every platform at once; this workflow publishes ONE platform's installers from a finished
+# build-only run of release.yml (a publish=false dispatch of main), exactly as release.yml's publish_<platform> job
+# would: same tag (v<version>-<platform>), title, notes, SHA-256 files and release policy. The release points at the
+# commit that run built, and the version is read from that commit. It runs only on a dispatch of main with `publish`
+# ticked (tools/workflow-gates.test.mjs). It does not deploy the update channel.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "release.yml run id (a publish=false dispatch of main whose gate and build passed)"
+        type: string
+        required: true
+      platform:
+        description: Platform to publish
+        type: choice
+        options: [windows, macos, linux, android, iphone]
+      draft:
+        description: Keep the release as a draft
+        type: boolean
+        default: false
+      publish:
+        description: "Publish: create the GitHub release for this platform"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      PLATFORM: ${{ inputs.platform }}
+      DRAFT: ${{ inputs.draft }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 }
+      - name: Verify the source run
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a number"; exit 1; }
+          case "$PLATFORM" in
+            windows) job="Desktop — windows-latest" ;;
+            macos) job="Desktop — macos-latest" ;;
+            linux) job="Desktop — ubuntu-22.04 (Linux)" ;;
+            android) job="Android — .aab + .apk" ;;
+            iphone) job="iPhone — signed or unsigned device package" ;;
+            *) echo "::error::unknown platform"; exit 1 ;;
+          esac
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          [ "$(jq -r .path <<< "$run")" = ".github/workflows/release.yml" ] || { echo "::error::not a release.yml run"; exit 1; }
+          [ "$(jq -r .head_branch <<< "$run")" = "main" ] || { echo "::error::source run is not on main"; exit 1; }
+          [ "$(jq -r .event <<< "$run")" = "workflow_dispatch" ] || { echo "::error::source run is not a dispatch"; exit 1; }
+          sha="$(jq -r .head_sha <<< "$run")"
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA" || { echo "::error::source commit is not on main"; exit 1; }
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100")"
+          gate="$(jq -r '.jobs[] | select(.name == "Gate — tests, release-check, PWA, acceptance") | .conclusion' <<< "$jobs")"
+          build="$(jq -r --arg n "$job" '.jobs[] | select(.name == $n) | .conclusion' <<< "$jobs")"
+          [ "$gate" = success ] || { echo "::error::source gate did not pass ($gate)"; exit 1; }
+          [ "$build" = success ] || { echo "::error::$job did not pass ($build)"; exit 1; }
+          git checkout -q "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: installer-${{ inputs.platform }}
+          path: release-files
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Publish platform release
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version-$PLATFORM"
+          mapfile -d '' files < <(find release-files -type f -print0)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::No installer artifacts"; exit 1; }
+          for file in "${files[@]}"; do (cd "$(dirname "$file")" && sha256sum "$(basename "$file")") > "$file.sha256"; done
+          notes="$RUNNER_TEMP/release-notes.md"
+          printf 'Confluence Terminal %s for %s.\n\nSource commit: %s\n' "$version" "$PLATFORM" "$SOURCE_SHA" > "$notes"
+          if [ "$PLATFORM" = iphone ]; then
+            printf '\nAn unsigned IPA must be signed for your device before installation. A signed IPA requires its matching distribution profile.\n' >> "$notes"
+          fi
+          if [ "$PLATFORM" = macos ]; then
+            printf '\nAssets labeled unnotarized use ad-hoc signing and have no Apple notarization.\n' >> "$notes"
+          fi
+          if [ "$PLATFORM" = windows ]; then
+            printf "\nUnsigned installer: Windows SmartScreen shows 'unknown publisher' — choose More info → Run anyway.\n" >> "$notes"
+          fi
+          if [ "$PLATFORM" = linux ]; then
+            printf '\n.deb for Debian/Ubuntu, .rpm for Fedora/openSUSE, .AppImage for any distribution (make it executable). Packages are unsigned; check the SHA-256.\n' >> "$notes"
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            options=()
+            [ "$DRAFT" != true ] || options+=(--draft)
+            gh release create "$tag" --target "$SOURCE_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes" "${options[@]}"
+          else
+            target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
+            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$SOURCE_SHA"
+          fi
+          mapfile -d '' assets < <(find release-files -type f -print0)
+          gh release upload "$tag" "${assets[@]}" --clobber

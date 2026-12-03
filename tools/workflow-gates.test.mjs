@@ -214,11 +214,11 @@ test("every publishing job in every workflow carries the typed, main-only dispat
       assert.match(rest, /^[\s|]*$/, `${file}: ${id} gate has an unexpected clause: ${rest}`);
     }
   }
-  assert.equal(n, 9, "7 in release.yml + promote-desktop + release-audit");
+  assert.equal(n, 10, "7 in release.yml + promote-desktop + release-audit + publish-platform (2.8.1)");
 });
 
-test("promote-desktop and release-audit run only on a publish=true dispatch of main, never on push", () => {
-  for (const [file, id] of [["promote-desktop.yml", "promote"], ["release-audit.yml", "verify"]]) {
+test("promote-desktop, release-audit and publish-platform run only on a publish=true dispatch of main, never on push", () => {
+  for (const [file, id] of [["promote-desktop.yml", "promote"], ["release-audit.yml", "verify"], ["publish-platform.yml", "publish"]]) {
     const wf = parseWorkflow(WORKFLOWS[file]);
     assert.ok(!wf.triggers.has("push"), `${file}: no push trigger`);
     assert.match(WORKFLOWS[file], /\n      publish:\n(?:        .+\n)*        type: boolean\n(?:        .+\n)*        default: false\n/, `${file}: publish input`);

@@ -29,6 +29,10 @@
    second dispatch (`publish` ticked) or a tag push only after the owner has approved the installers. A dispatch publishes
    only with `publish` ticked **and** "Use workflow from: main"; a dispatch from a tag or a branch never publishes, and
    `promote-desktop` and `release-audit` (they write to releases) follow the same rule and have no push trigger.
+   **One platform at a time (2.8.1, owner decision 3 Dec 2026):** run `release.yml` as a build-only dispatch
+   (`publish` off), then dispatch `publish-platform` on main with that run id, the platform and `publish` ticked. It
+   publishes that platform's installers exactly like `release.yml` would (tag `v<version>-<platform>`, SHA-256 files,
+   release policy), pointing at the commit the run built. It does not deploy the update channel.
    - `release-audit` stays gated (re-review, 18 Nov 2026): it uploads normalised `.sha256` files to draft releases, so it
      also needs `publish` ticked on a dispatch of main. Run it after the drafts exist.
    - **Use workflow from: main only.** Branches and tags made before 2.8.0 carry the old workflow, which publishes on any
