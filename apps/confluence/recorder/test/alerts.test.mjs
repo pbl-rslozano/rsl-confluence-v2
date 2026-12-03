@@ -57,21 +57,24 @@ test("STRONG transition alerts once; restart never repeats; cooldown in bars; fl
   await s2.alerter.flush(undefined, T + IV + 5);
   assert.equal(s2.sent().length, 0, "same series + bar + kind is never sent twice");
 
+  // The fixture's clock (each bar's close), not the wall clock: state pruning is relative to `now`, so a wall clock
+  // far past the fixture dates forgot the series state and the flip below was never seen (failed from 3 Dec 2026).
+  const at = (i) => T + (i + 1) * IV;
   // MODERATE then STRONG again 2 bars later: inside the 6-bar cooldown.
-  s2.alerter.evaluate([item(row(2, 1, 1))], IV);
-  s2.alerter.evaluate([item(row(3, 1, 2))], IV);
-  await s2.alerter.flush();
+  s2.alerter.evaluate([item(row(2, 1, 1))], IV, at(2));
+  s2.alerter.evaluate([item(row(3, 1, 2))], IV, at(3));
+  await s2.alerter.flush(undefined, at(3));
   assert.equal(s2.sent().length, 0, "cooldown");
 
   // 8 bars after the first alert: allowed again.
-  s2.alerter.evaluate([item(row(8, 1, 1))], IV);
-  s2.alerter.evaluate([item(row(9, 1, 2))], IV);
-  await s2.alerter.flush();
+  s2.alerter.evaluate([item(row(8, 1, 1))], IV, at(8));
+  s2.alerter.evaluate([item(row(9, 1, 2))], IV, at(9));
+  await s2.alerter.flush(undefined, at(9));
   assert.equal(s2.sent().length, 1);
 
   // STRONG BULLISH → STRONG BEARISH is a direction change into STRONG.
-  s2.alerter.evaluate([item(row(10, -1, 2))], IV);
-  await s2.alerter.flush();
+  s2.alerter.evaluate([item(row(10, -1, 2))], IV, at(10));
+  await s2.alerter.flush(undefined, at(10));
   assert.equal(s2.sent().length, 2);
 });
 
