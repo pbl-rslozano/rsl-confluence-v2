@@ -100,12 +100,12 @@ jobs:
             printf '\n.deb for Debian/Ubuntu, .rpm for Fedora/openSUSE, .AppImage for any distribution (make it executable). Packages are unsigned; check the SHA-256.\n' >> "$notes"
           fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            options=()
-            [ "$DRAFT" != true ] || options+=(--draft)
-            gh release create "$tag" --target "$SOURCE_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes" "${options[@]}"
+            # Immutable releases (2.8.2): always a draft first; it is published below, after the upload.
+            gh release create "$tag" --draft --target "$SOURCE_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
             node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$SOURCE_SHA"
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
+          [ "$DRAFT" = true ] || gh release edit "$tag" --draft=false

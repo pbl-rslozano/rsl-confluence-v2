@@ -33,6 +33,9 @@
    (`publish` off), then dispatch `publish-platform` on main with that run id, the platform and `publish` ticked. It
    publishes that platform's installers exactly like `release.yml` would (tag `v<version>-<platform>`, SHA-256 files,
    release policy), pointing at the commit the run built. It does not deploy the update channel.
+   **Immutable releases (2.8.2):** the repository locks a release when it is published, so every workflow creates the
+   release as a draft, uploads the installers and SHA-256 files, and only then publishes it. A published release can never
+   take more files, and its tag name can never be reused (this is why 2.8.1 has no installers).
    - `release-audit` stays gated (re-review, 18 Nov 2026): it uploads normalised `.sha256` files to draft releases, so it
      also needs `publish` ticked on a dispatch of main. Run it after the drafts exist.
    - **Use workflow from: main only.** Branches and tags made before 2.8.0 carry the old workflow, which publishes on any

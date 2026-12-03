@@ -1,8 +1,11 @@
-# v2.8.1 — 3 December 2026 · build 20261203
+# v2.8.2 — 3 December 2026 · build 20261203
 
 Chart studies (plan WP30, ADR-0022) and the exchange-scan fixes with Gate.io (WP26 venues, ADR-0021). Engine 2.4.0
 unchanged (`5c30b5c39f5ba3f2`). Published for Windows first; the other platforms follow once the owner confirms the
-Windows build (owner decision, 3 Dec 2026). Translations ship as drafts under an owner waiver for 2.8.1 (ADR-0023).
+Windows build (owner decision, 3 Dec 2026). Translations ship as drafts under an owner waiver (ADR-0023).
+2.8.2 carries exactly the 2.8.1 changes: `v2.8.1-windows` was published before its installers were attached, and the
+repository's immutable releases lock a release once published, so 2.8.1 has no installers (owner decision, 3 Dec 2026:
+bump to 2.8.2). Releases are now created as drafts, filled, and only then published.
 
 - **New chart studies:** tick SuperTrend arrows, Darvas boxes, Auto Fibonacci or the Elliott impulse in the chart's Indicators menu. They are display only and never change the score.
 - **Exchanges:** Gate.io is a new source, Coins.ph scores the main peso pairs again, Upbit no longer stops on its second request and Bitget stays inside its limit.

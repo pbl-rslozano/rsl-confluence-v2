@@ -5,7 +5,7 @@
 export const APP = {
   name: "Confluence Terminal",
   code: "CONF",
-  version: "2.8.1",
+  version: "2.8.2",
   year: 2026,
   build: "20261203",
   subtitleKey: "app.subtitle",
