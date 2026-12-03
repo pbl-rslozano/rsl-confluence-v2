@@ -22,6 +22,15 @@ export const realClock: RateClock = {
 };
 
 /**
+ * Exchange-scan audit (28 Nov 2026): `realClock` on a monotonic time source. A wall-clock jump (or a test that pins
+ * Date.now) can neither stall a gate nor let a burst through. Falls back to Date.now where `performance` is missing.
+ */
+export const monotonicClock: RateClock = {
+  now: () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()),
+  sleep: realClock.sleep,
+};
+
+/**
  * A token bucket whose tokens come back exactly `windowMs` after they are spent (a sliding-window log): at
  * most `limit` grants in ANY window of `windowMs`, with no burst above it (a classic bucket of `limit`
  * tokens refilled at `limit`/s could grant 2 × limit within one second). Waiters are served in order.

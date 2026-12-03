@@ -29,7 +29,10 @@ test("v2.8 WP26: every CSP_HOSTS origin is in web.hosts and web.csp; Upbit only 
   }
   for (const h of CSP) assert.ok(web.hosts.includes(h), `${h} in web.hosts`);
   assert.ok(!CSP.includes("api.upbit.com") && !web.hosts.includes("api.upbit.com") && !web.csp.some((h) => h.includes("api.upbit.com")), "Upbit never in the CSP");
-  assert.deepEqual(web.nativeHosts, ["api.pro.coins.ph", "api.upbit.com"]);
+  assert.deepEqual(web.nativeHosts, ["api.pro.coins.ph", "api.upbit.com", "api.gateio.ws"]);
+  // Exchange-scan audit (28 Nov 2026): Gate.io is relayed like Upbit — never in the CSP, in the launcher and the recorder.
+  assert.ok(!CSP.includes("api.gateio.ws") && !web.hosts.includes("api.gateio.ws") && !web.csp.some((h) => h.includes("api.gateio.ws")), "Gate.io never in the CSP");
+  assert.ok(manifest.processes.launcher.hosts.includes("api.gateio.ws") && manifest.processes.recorder.hosts.includes("api.gateio.ws"));
   assert.ok(manifest.processes.launcher.hosts.includes("api.upbit.com"));
   for (const h of ["www.okx.com", "api.exchange.coinbase.com", "api.upbit.com"]) assert.ok(manifest.processes.recorder.hosts.includes(h), `recorder: ${h}`);
 });

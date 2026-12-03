@@ -24,7 +24,9 @@
  *      converted to USD with Coins.ph's own USDT/PHP price; without that price
  *      nothing is valued in USD and every pair counts as thin.
  *   5. THIN RULE: a pair under COINSPH_MIN_USD_TURNOVER of 24 h turnover is
- *      not scored (counted in `belowFloor`).
+ *      not scored (counted in `belowFloor`). Lowered from $250k to $25k on
+ *      28 Nov 2026 (owner decision, exchange-scan audit): at the PH-1 turnover
+ *      $250k left only BTCPHP scored, so peso scans looked empty.
  *   6. PH PREMIUM: information only — never an indicator vote.
  * ----------------------------------------------------------------------------
  */
@@ -39,7 +41,7 @@ export const COINSPH_MAX_ASSETS = 40;
 /** Auto-refresh never faster than this for Coins.ph. */
 export const COINSPH_MIN_REFRESH_MS = 5 * 60_000;
 /** v2.6 start value; recalibrate from the ledger after 30 days (plan WP7.5). */
-export const COINSPH_MIN_USD_TURNOVER = 250_000;
+export const COINSPH_MIN_USD_TURNOVER = 25_000;
 
 /**
  * Request weights (Coins.ph docs where stated; otherwise the conservative

@@ -38,10 +38,14 @@ function withFixture(edit) {
   }
 }
 
-test("the table parses: Coins.ph (unchanged) and Upbit", () => {
+test("the table parses: Coins.ph (unchanged), Upbit and Gate.io", () => {
   const src = readFileSync(join(ROOT, FILES[0]), "utf8");
   const hosts = parseNativeHosts(src);
-  assert.deepEqual(hosts.map((h) => h.name), ["COINSPH", "UPBIT"]);
+  assert.deepEqual(hosts.map((h) => h.name), ["COINSPH", "UPBIT", "GATE"]);
+  assert.deepEqual(hosts[2], {
+    name: "GATE", origin: "https://api.gateio.ws", prefix: "/x/gate",
+    paths: ["/api/v4/spot/currency_pairs", "/api/v4/spot/tickers", "/api/v4/spot/candlesticks", "/api/v4/spot/order_book"],
+  });
   assert.deepEqual(hosts[1], {
     name: "UPBIT", origin: "https://api.upbit.com", prefix: "/x/upbit",
     paths: ["/v1/market/all", "/v1/ticker/all", "/v1/ticker", "/v1/orderbook", "/v1/candles/"],
@@ -55,7 +59,8 @@ test("the current tree passes R16 for every native host", () => {
   assert.equal(r.ok, true, r.findings.join("; "));
   assert.match(r.summary, /api\.pro\.coins\.ph: 3 read paths, 3 rewrites/);
   assert.match(r.summary, /api\.upbit\.com: 5 read paths, 5 rewrites/);
-  assert.match(r.summary, /22 Tauri URLs/);
+  assert.match(r.summary, /api\.gateio\.ws: 4 read paths, 4 rewrites/);
+  assert.match(r.summary, /26 Tauri URLs/);
   assert.match(r.summary, /14 backup URLs, 3 sign-in pages/);
 });
 
@@ -160,6 +165,9 @@ test("the launcher refuses private, traversal and encoded paths for every relay,
       "/x/upbit/v1/candles/../accounts", "/x/upbit/v1/candles/%2e%2e/accounts", "/x/upbit/v1/candles/%2E%2e/%2e%2E/v1/accounts",
       "/x/upbit/v1/candles/%252e%252e/accounts", "/x/upbit/v1/candles/..%2faccounts", "/x/upbit/v1/candles/minutes%2f240",
       "/x/upbit/v1/candles/..\\accounts", "/x/upbit/v1/candles/%5c..%5caccounts",
+      // Gate.io private endpoints, near misses and traversal (exchange-scan audit, 28 Nov 2026)
+      "/x/gate/api/v4/spot/orders", "/x/gate/api/v4/spot/accounts", "/x/gate/api/v4/wallet/total_balance",
+      "/x/gate/api/v4/spot/tickersx", "/x/gate/api/v4/spot/candlesticks/../orders", "/x/gate/api/v4/spot/%2e%2e/orders",
       // Coins.ph private endpoint and the same traversal family (review fix round 1)
       "/x/coinsph/openapi/v1/account",
       "/x/coinsph/openapi/quote/v1/../../v1/account", "/x/coinsph/openapi/quote/v1/%2e%2e/%2e%2e/v1/account",
@@ -186,6 +194,8 @@ test("the launcher still forwards valid read paths unchanged (Coins.ph exactly a
       ["/x/upbit/v1/market/all", "https://api.upbit.com/v1/market/all", "error"],
       ["/x/upbit/v1/ticker/all?quote_currencies=KRW,USDT,BTC", "https://api.upbit.com/v1/ticker/all?quote_currencies=KRW,USDT,BTC", "error"],
       ["/x/upbit/v1/candles/minutes/240?market=KRW-BTC&count=200&to=2026-11-15T04%3A00%3A00Z", "https://api.upbit.com/v1/candles/minutes/240?market=KRW-BTC&count=200&to=2026-11-15T04%3A00%3A00Z", "error"],
+      ["/x/gate/api/v4/spot/candlesticks?currency_pair=BTC_USDT&interval=1h&from=1&to=2", "https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=BTC_USDT&interval=1h&from=1&to=2", "error"],
+      ["/x/gate/api/v4/spot/tickers", "https://api.gateio.ws/api/v4/spot/tickers", "error"],
     ];
     for (const [p, upstream, redirect] of cases) {
       const r = await raw(p);

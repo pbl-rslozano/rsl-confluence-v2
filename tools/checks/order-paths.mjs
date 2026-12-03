@@ -3,7 +3,7 @@
  * order-paths.mjs — release check R12, part 1 (ADR-0009, ADR-0010; v2.3 review S2): no source file outside
  * tests references an exchange order, account, funding or position-changing endpoint.
  *
- * v2.8 (WP26) adds the three new venues (OKX, Coinbase, Upbit). Each pattern below is written with escaped
+ * v2.8 (WP26) adds the three new venues (OKX, Coinbase, Upbit); the exchange-scan audit (28 Nov 2026) adds Gate.io. Each pattern below is written with escaped
  * slashes so this file never matches itself; it is skipped by the scan anyway.
  *
  *   node tools/checks/order-paths.mjs     exit 0 = ok
@@ -34,6 +34,12 @@ const PARTS = [
   String.raw`\/api\/v3\/brokerage\/(?!market\/|time\b)`,
   // v2.8 (WP26) Upbit: orders, accounts, withdrawals, deposits
   String.raw`\/v1\/(orders?|accounts|withdraws?|deposits?)\b`,
+  // Exchange-scan audit (28 Nov 2026) Gate.io API v4: spot orders, accounts and fills; wallet, withdrawals, margin,
+  // unified, sub-accounts, lending and earn; futures, delivery and options orders, accounts and positions.
+  String.raw`\/api\/v4\/spot\/(orders|price_orders|batch_orders|cancel_batch_orders|amend_batch_orders|accounts|account_book|my_trades|countdown_cancel_all|cross_liquidate_orders|fee|batch_fee)\b`,
+  String.raw`\/api\/v4\/(wallet|withdrawals|margin|unified|sub_accounts|loan|earn|flash_swap|rebate|account)\b`,
+  String.raw`\/api\/v4\/(futures|delivery)\/\w+\/(orders|price_orders|batch_orders|accounts|account_book|positions|my_trades|dual_mode|dual_comp)\b`,
+  String.raw`\/api\/v4\/options\/(orders|accounts|account_book|positions|my_trades|mmp)\b`,
 ];
 export const ORDER_ENDPOINT = new RegExp(PARTS.join("|"), "im");
 

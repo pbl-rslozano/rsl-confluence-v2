@@ -38,6 +38,10 @@ export const PROVIDERS: readonly Provider[] = [
   { id: "upbit", name: "Upbit", uses: "about.uses.exchange",
     apiDocs: "https://global-docs.upbit.com/",
     terms: "https://upbit.com/open_api_agreement" /* Upbit Open API terms (revision effective 11 Oct 2023), read 18 Nov 2026 via docs.upbit.com — ADR-0018 §5 */ },
+  // Exchange-scan audit (28 Nov 2026): Gate.io spot source.
+  { id: "gate", name: "Gate.io", uses: "about.uses.exchange",
+    apiDocs: "https://www.gate.com/docs/developers/apiv4/",
+    terms: "https://www.gate.com/legal/user-agreement" /* [terms URL not verified] */ },
   // v2.8 Step 4a (WP25): market radar. All three are public, key-free, read-only data.
   { id: "binance-futures", name: "Binance USDⓈ-M Futures", uses: "about.uses.futures",
     apiDocs: "https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info",

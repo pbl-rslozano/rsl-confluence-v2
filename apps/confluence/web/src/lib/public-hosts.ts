@@ -13,6 +13,7 @@
  *   - Node (replay CLI, server route, recorder): plain fetch, listed in tools/egress-manifest.json.
  *
  * v2.8 (WP26): Upbit is reached the same way (`/x/upbit/...`, `native-relay.ts`).
+ * Exchange-scan audit (28 Nov 2026): Gate.io too (`/x/gate/...`), until its CORS is probed.
  *
  * Native HTTP is not subject to the CSP, so THIS table is the allowlist for it:
  * the adapters refuse any URL it does not allow, and R16 fails the release if the
@@ -84,6 +85,19 @@ export const UPBIT_PROXY_PREFIX = "/x/upbit";
 /** Upbit public quotation read paths (same matching rules as COINSPH_READ_PATHS). */
 export const UPBIT_READ_PATHS: readonly string[] = ["/v1/market/all", "/v1/ticker/all", "/v1/ticker", "/v1/orderbook", "/v1/candles/"];
 
+/**
+ * Exchange-scan audit (28 Nov 2026, ADR-0003 amendment "Gate.io"). Gate.io's CORS is not probed yet, so it is reached
+ * like Upbit, through `native-relay.ts`. Gate serves its private account, order, wallet and margin endpoints on this
+ * host: only the four public spot read paths below are ever allowed.
+ */
+export const GATE_ORIGIN = "https://api.gateio.ws";
+
+/** Same-origin prefix of the Gate.io rewrite on the web (Netlify and the local launcher). */
+export const GATE_PROXY_PREFIX = "/x/gate";
+
+/** Gate.io public spot read paths (same matching rules as COINSPH_READ_PATHS; all exact). */
+export const GATE_READ_PATHS: readonly string[] = ["/api/v4/spot/currency_pairs", "/api/v4/spot/tickers", "/api/v4/spot/candlesticks", "/api/v4/spot/order_book"];
+
 export interface NativeHostRule {
   origin: string;
   paths: readonly string[];
@@ -98,6 +112,7 @@ export interface NativeHostRule {
 export const NATIVE_HOSTS: readonly NativeHostRule[] = [
   { origin: COINSPH_ORIGIN, paths: COINSPH_READ_PATHS, purpose: "Coins.ph public market data (ADR-0013)" },
   { origin: UPBIT_ORIGIN, paths: UPBIT_READ_PATHS, purpose: "Upbit public market data (ADR-0003 v2.8, WP26)" },
+  { origin: GATE_ORIGIN, paths: GATE_READ_PATHS, purpose: "Gate.io public spot market data (ADR-0003, Gate.io amendment)" },
 ];
 
 /** True when `path` (no query) is allowed by `paths`. Rejects traversal and encoded slashes. */

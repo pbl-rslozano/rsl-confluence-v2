@@ -13,6 +13,8 @@
  *   4. v2.8 (WP26): the new sources (okx, okx-perp, coinbase, upbit) are keyless too — no `privateApi` on any
  *      of their entries that exist yet (okx, okx-perp and coinbase must exist), and no mention of OKX, Coinbase or
  *      Upbit in the private-API code or the gateway's key handling.
+ *   5. Exchange-scan audit (28 Nov 2026): Gate.io (`gate`, gate.ts) likewise — a public-source module, its `/api/v4/…`
+ *      paths only from GATE_READ_PATHS (Gate serves orders, accounts and wallets on the same host), no private profile.
  *
  *   node tools/checks/keyless-sources.mjs     exit 0 = ok
  */
@@ -48,7 +50,7 @@ export function checkKeylessSources(root = ROOT) {
   // v2.8 (WP25): every market-radar module (lib/radar/*.ts, tests excluded) is a public-source module too.
   const radarDir = join(root, lib, "radar");
   const radar = existsSync(radarDir) ? readdirSync(radarDir).filter((f) => f.endsWith(".ts") && !isTest(f)).sort().map((f) => `${lib}/radar/${f}`) : [];
-  for (const f of [`${lib}/coinsph.ts`, `${lib}/public-hosts.ts`, `${lib}/native-relay.ts`, `${lib}/okx.ts`, `${lib}/coinbase.ts`, `${lib}/upbit.ts`, ...radar]) {
+  for (const f of [`${lib}/coinsph.ts`, `${lib}/public-hosts.ts`, `${lib}/native-relay.ts`, `${lib}/okx.ts`, `${lib}/coinbase.ts`, `${lib}/upbit.ts`, `${lib}/gate.ts`, ...radar]) {
     const src = read(f);
     if (!src) findings.push(`${f} missing`);
     else if (AUTH.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))) findings.push(`${f}: key/signature/auth handling in a public source`);
@@ -62,6 +64,9 @@ export function checkKeylessSources(root = ROOT) {
   const upbitPaths = parseNativeHosts(hosts).find((h) => h.name === "UPBIT")?.paths ?? [];
   if (!upbitPaths.length) findings.push("public-hosts.ts: UPBIT_READ_PATHS not found");
   const upbitAllowed = allowedIn(upbitPaths);
+  const gatePaths = parseNativeHosts(hosts).find((h) => h.name === "GATE")?.paths ?? [];
+  if (!gatePaths.length) findings.push("public-hosts.ts: GATE_READ_PATHS not found");
+  const gateAllowed = allowedIn(gatePaths);
   for (const dir of ["apps/confluence/web/src", "packages/adapters"]) {
     for (const file of walk(join(root, dir))) {
       const rel = relative(root, file).split(sep).join("/");
@@ -79,6 +84,11 @@ export function checkKeylessSources(root = ROOT) {
         // A template that continues after a listed prefix (`/v1/candles/${unit}`) is matched up to the prefix.
         if (!upbitAllowed(path) && !upbitPaths.includes(path)) findings.push(`${rel}: Upbit path ${path} outside the read allowlist`);
       }
+      // Gate.io: an `/api/v4/` path at the start of a string, after a placeholder, or after the Gate host.
+      for (const m of src.matchAll(/(?:["'`]|\}|api\.gateio\.ws)(\/api\/v4\/[A-Za-z0-9_\/.-]*)/g)) {
+        const path = m[1];
+        if (!gateAllowed(path) && !gatePaths.includes(path)) findings.push(`${rel}: Gate.io path ${path} outside the read allowlist`);
+      }
     }
   }
 
@@ -92,14 +102,14 @@ export function checkKeylessSources(root = ROOT) {
 
   // v2.8 (WP26): the new sources are keyless. The gateway's recorder-rule source list (server.mjs) names OKX,
   // Coinbase and Upbit as public market data, so only the key-handling code is checked for a mention.
-  for (const id of ["okx", "okx-perp", "coinbase", "upbit"]) {
+  for (const id of ["okx", "okx-perp", "coinbase", "upbit", "gate"]) {
     const e = new RegExp(`value:\\s*"${id}"[\\s\\S]*?\\}`).exec(mc)?.[0] ?? "";
     if (!e) findings.push(`market-client.ts: ${id} source entry not found`);
     else if (/privateApi\s*:/.test(e)) findings.push(`market-client.ts: ${id} has a privateApi profile`);
   }
   for (const f of [`${lib}/private-api.ts`, "apps/confluence/web/src/components/private-api-dialog.tsx", "apps/confluence/gateway/exchange-auth.mjs"]) {
     const src = read(f);
-    for (const [name, re] of [["OKX", /\bokx\b/i], ["Coinbase", /coinbase/i], ["Upbit", /upbit/i]]) {
+    for (const [name, re] of [["OKX", /\bokx\b/i], ["Coinbase", /coinbase/i], ["Upbit", /upbit/i], ["Gate.io", /gate\.?io|gateio|api\.gateio\.ws/i]]) {
       if (re.test(src)) findings.push(`${f}: mentions ${name} (no private profile allowed)`);
     }
   }

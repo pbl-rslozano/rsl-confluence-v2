@@ -199,7 +199,7 @@ if (process.argv.includes("--with-tests")) {
     if (paper.includes(f) && /\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\(/.test(src)) bad.push(`${f}: network call`);
     if (/from\s+["'][^"']*(private-api|exchange-auth)["']/.test(src)) bad.push(`${f}: imports a private exchange client`);
     // v2.8 (WP26): the venue modules are exchange clients too.
-    if (/from\s+["'][^"']*\/(okx|coinbase|upbit|coinsph|native-relay)(\.[cm]?[jt]s)?["']/.test(src)) bad.push(`${f}: imports a venue client`);
+    if (/from\s+["'][^"']*\/(okx|coinbase|upbit|gate|coinsph|native-relay)(\.[cm]?[jt]s)?["']/.test(src)) bad.push(`${f}: imports a venue client`);
     // market-client: only the bar-length table (a constant) may be imported, never a fetch function.
     for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'][^"']*market-client["']/g)) {
       const names = m[1].split(",").map((x) => x.trim()).filter((x) => x && !x.startsWith("type "));

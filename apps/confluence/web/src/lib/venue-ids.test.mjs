@@ -26,6 +26,12 @@ ok("coinbase A.B-USD fails the safe pattern", venueSymbol("coinbase", "A.B-USD")
 ok("garbage ids are null", venueSymbol("okx", "") === null && venueSymbol("upbit", "KRW") === null && venueSymbol("okx-perp", "BTC-USDT") === null);
 for (const [s, id] of cases) ok(`round-trip ${s} ${id}`, venueIdOf(s, venueSymbol(s, id)) === id, String(venueIdOf(s, venueSymbol(s, id))));
 ok("NEW_SOURCES", NEW_SOURCES.join() === "okx,okx-perp,coinbase,upbit");
+// Exchange-scan audit (28 Nov 2026): Gate.io spot ids use an underscore.
+ok("gate BTC_USDT → BTCUSDT", venueSymbol("gate", "BTC_USDT") === "BTCUSDT");
+ok("gate ETH_USDC → ETHUSDC", venueSymbol("gate", "eth_usdc") === "ETHUSDC");
+ok("gate refuses a dash id and a three-part id", venueSymbol("gate", "BTC-USDT") === null && venueSymbol("gate", "A_B_C") === null);
+ok("gate refuses an odd character", venueSymbol("gate", "A.B_USDT") === null);
+ok("gate round trip BTCUSDT → BTC_USDT", venueIdOf("gate", "BTCUSDT") === "BTC_USDT" && venueIdOf("gate", "SOLUSDC") === "SOL_USDC");
 
 console.log("price currency per quote");
 ok("upbit KRW", priceCurrencyOfQuote("upbit", "KRW") === "KRW");

@@ -3298,7 +3298,7 @@ async function hdPinnedBoxes(w, h, lang) {
   }
 
   /* ===== v2.8 WP26: OKX Spot, OKX Perpetual, Coinbase (US) and Upbit (KR) on mocked venue data ===== */
-  /* acceptance-ids: EX-1, EX-2, EX-3, EX-4, EX-6 */
+  /* acceptance-ids: EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, EX-8 */
   {
     // Response shapes are those of docs/research/evidence/wp26-venues-probe-2026-11-15.json (EX-PROBE-1), with the
     // Upbit ticker and the order books from the venues' docs (see lib/upbit.ts, lib/okx.ts, lib/coinbase.ts). Every
@@ -3335,7 +3335,7 @@ async function hdPinnedBoxes(w, h, lang) {
       for (; out.length < n && t > forming - 5000 * 864e5; t = prevEdge(unit, t)) out.push(bar(sym, t, unit, t === forming));
       return out;
     };
-    const served = { okx: 0, "okx-perp": 0, coinbase: 0, upbit: 0 };
+    const served = { okx: 0, "okx-perp": 0, coinbase: 0, upbit: 0, gate: 0 };
     const unknown = [];
     const OKX_SPOT = ["BTC", "ETH", "SOL", "XRP", "OKB"];
     const OKX_SWAP = ["BTC", "ETH", "SOL", "XRP", "AVAX"];
@@ -3442,6 +3442,40 @@ async function hdPinnedBoxes(w, h, lang) {
       unknown.push(u.pathname);
       return route.fulfill({ status: 404, contentType: "text/html", body: "<html>Not found</html>" });
     });
+    // Exchange-scan audit (28 Nov 2026): Gate.io, relayed like Upbit (EX-8). Shapes from the Gate API v4 reference
+    // [not verified by probe]: candles [t (s), quote vol, close, high, low, open, base vol, window_closed], ascending,
+    // [from, to] in seconds; the forming bar is served flagged window_closed "false" and must never be scored.
+    const gateDirect = [];
+    const gateProxied = [];
+    await c.route(/^https:\/\/api\.gateio\.ws\//, (route) => { gateDirect.push(route.request().url()); return route.abort(); });
+    const GT = ["BTC", "ETH", "SOL", "XRP", "GT"];
+    const GSTEP = { "1m": 60e3, "5m": 3e5, "15m": H15, "1h": 36e5, "4h": 144e5, "8h": 288e5, "1d": 864e5 };
+    await c.route(/\/x\/gate\/api\/v4\//, (route) => {
+      const u = new URL(route.request().url());
+      gateProxied.push(u.pathname);
+      const path0 = u.pathname.replace(/^\/x\/gate/, "");
+      const json = (b) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(b) });
+      if (path0 === "/api/v4/spot/currency_pairs") return json(GT.map((b) => ({ id: `${b}_USDT`, base: b, quote: "USDT", trade_status: "tradable" })));
+      if (path0 === "/api/v4/spot/tickers") {
+        return json(GT.map((b, i) => ({ currency_pair: `${b}_USDT`, last: "101", change_percentage: "1", base_volume: String((1e9 - i) / 101), quote_volume: String(1e9 - i) })));
+      }
+      if (path0 === "/api/v4/spot/candlesticks") {
+        const step = GSTEP[u.searchParams.get("interval")];
+        if (!step) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ label: "INVALID_PARAM_VALUE", message: "interval" }) });
+        const pair = u.searchParams.get("currency_pair") || "X_USDT";
+        const from = Number(u.searchParams.get("from")) * 1000, to = Number(u.searchParams.get("to")) * 1000;
+        const forming = formingOf(step);
+        const rows = [];
+        // The newest window also carries the bar still forming (as a live venue may), so the app must drop it.
+        const top = to >= forming - step ? forming : to;
+        for (let t = Math.ceil(from / step) * step; t <= top; t += step) rows.push(bar(pair, t, step, t === forming));
+        served.gate += rows.filter((r) => r.t === forming).length;
+        return json(rows.map((r) => [String(r.t / 1000), String(r.v * r.c), String(r.c), String(r.h), String(r.l), String(r.o), String(r.v), r.t === forming ? "false" : "true"]));
+      }
+      if (path0 === "/api/v4/spot/order_book") return json({ bids: [["100.9", "50"], ["100.8", "100"]], asks: [["101.1", "50"], ["101.2", "100"]] });
+      unknown.push(u.pathname);
+      return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ label: "NOT_FOUND" }) });
+    });
     const p = await c.newPage();
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
@@ -3462,9 +3496,11 @@ async function hdPinnedBoxes(w, h, lang) {
       { id: "EX-2", src: "okx-perp", label: "OKX Perpetual", marker: "AVAX" },
       { id: "EX-3", src: "coinbase", label: "Coinbase (US)", marker: "LTC" },
       { id: "EX-4", src: "upbit", label: "Upbit (KR)", marker: "SAND" },
+      { id: "EX-7", src: "gate", label: "Gate.io Spot", marker: "GT" },
     ];
     for (const v of venues) {
       const proxiedBefore = upbitProxied.length;
+      const gateBefore = gateProxied.length;
       const t0 = Date.now();
       await p.locator('header [role="combobox"]').nth(1).click();
       await p.getByRole("option", { name: v.label, exact: true }).click();
@@ -3497,6 +3533,13 @@ async function hdPinnedBoxes(w, h, lang) {
         record("EX-6", "Switching the source to Upbit (KR) requests only the same-origin /x/upbit/ relay, never https://api.upbit.com",
           upbitDirect.length === 0 && mine.some((x) => x.startsWith("/x/upbit/v1/candles/")) && mine.some((x) => x === "/x/upbit/v1/ticker/all"),
           `${mine.length} via /x/upbit, ${upbitDirect.length} direct`);
+      }
+      if (v.src === "gate") {
+        const mine = gateProxied.slice(gateBefore);
+        record("EX-8", "Switching the source to Gate.io Spot requests only the same-origin /x/gate/ relay on its four read paths, never https://api.gateio.ws",
+          gateDirect.length === 0 && mine.includes("/x/gate/api/v4/spot/candlesticks") && mine.includes("/x/gate/api/v4/spot/tickers")
+            && mine.every((x) => ["/x/gate/api/v4/spot/currency_pairs", "/x/gate/api/v4/spot/tickers", "/x/gate/api/v4/spot/candlesticks", "/x/gate/api/v4/spot/order_book"].includes(x)),
+          `${mine.length} via /x/gate, ${gateDirect.length} direct`);
       }
     }
     if (unknown.length) console.log(`  note: unmocked venue paths ${[...new Set(unknown)].join(", ")}`);

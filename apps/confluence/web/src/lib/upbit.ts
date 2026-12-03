@@ -31,6 +31,18 @@
  * Two shared gates at 80 % of the documented 10/s: one for candles (scan, delta, backfill, prefetch), one for
  * /v1/market/all, /v1/ticker/all and /v1/orderbook. 429 and 418 → RateLimitError and the venue "upbit" cooldown.
  *
+ * ORIGIN LIMIT (exchange-scan audit of 28 Nov 2026, findings U1/U2). Upbit allows a QUOTATION request that carries
+ * an `Origin` header only once per 10 s (https://docs.upbit.com/kr/changelog/origin_rate_limit, from 17 Jul 2024),
+ * and marks those answers `Remaining-Req: group=origin; …`. A browser always sends Origin (the web relay may pass it
+ * on) and the desktop HTTP plugin adds one; the phone app (CapacitorHttp) and Node do not. Pacing is therefore read
+ * from the answers, not guessed from the transport:
+ *   - unknown (start): the first request goes alone; the others wait for its answer;
+ *   - "origin": every Upbit request shares one gate of one request per UPBIT_ORIGIN_WINDOW_MS (80 % of the limit),
+ *     a series loads one page (up to 200 bars, scored cold) and a ticker scan skips /v1/market/all;
+ *   - "normal": the two 8/s gates above and full paging.
+ * An answer naming another group switches to "normal"; one without the header leaves "normal" pacing in force; a
+ * 429 or 418 that names no other group switches to "origin" (and still sets the cooldown).
+ *
  * Import cycle: market-client imports this module and this module imports market-client. Nothing here
  * touches a market-client binding at module load — only inside functions — so either load order works.
  */
@@ -57,6 +69,10 @@ export const UPBIT_PAUSE_MS = 150;
 export const UPBIT_CONCURRENCY = 2;
 /** 80 % of Upbit's documented 10 calls per second per IP, for each of the candle and ticker/market gates. */
 export const UPBIT_REQUESTS_PER_S = 8;
+/** One request per this many ms while Upbit answers `group=origin` (80 % of its 1 per 10 s Origin limit). */
+export const UPBIT_ORIGIN_WINDOW_MS = 12_500;
+/** Auto-refresh floor while the Origin limit applies (a 25-pair scan then takes about 5.5 minutes). */
+export const UPBIT_ORIGIN_MIN_REFRESH_MS = 10 * 60_000;
 /** Markets offered, in Quote-menu order (KRW default). */
 const QUOTES = ["KRW", "USDT", "BTC"] as const;
 
@@ -166,6 +182,11 @@ export function closedUpbitBars(json: unknown, interval: string, now = Date.now(
 let clock: RateClock = realClock;
 let candleGate: RateGate = createRateGate(UPBIT_REQUESTS_PER_S, 1000, clock);
 let quoteGate: RateGate = createRateGate(UPBIT_REQUESTS_PER_S, 1000, clock);
+let originGate: RateGate = createRateGate(1, UPBIT_ORIGIN_WINDOW_MS, clock);
+/** null = not known yet; true = Upbit answers `group=origin` (1 per 10 s); false = a normal group. */
+let originMode: boolean | null = null;
+/** The first request's answer, while the pacing is still unknown (the others wait for it). */
+let probe: Promise<void> | null = null;
 /** KRW per USDT and USDT per BTC from the last ticker read (order-book valuation only). */
 let lastRates: { KRW?: number; BTC?: number } = {};
 
@@ -174,11 +195,27 @@ export function setUpbitClockForTests(c: RateClock | null): void {
   clock = c ?? realClock;
   candleGate = createRateGate(UPBIT_REQUESTS_PER_S, 1000, clock);
   quoteGate = createRateGate(UPBIT_REQUESTS_PER_S, 1000, clock);
+  originGate = createRateGate(1, UPBIT_ORIGIN_WINDOW_MS, clock);
+  originMode = null;
+  probe = null;
 }
 /** Test hook: fresh gates on the current clock, no remembered rates. */
 export function resetUpbitForTests(): void {
   setUpbitClockForTests(clock === realClock ? null : clock);
   lastRates = {};
+}
+
+/** How Upbit requests are paced right now (see ORIGIN LIMIT above). */
+export function upbitPacing(): "unknown" | "origin" | "normal" {
+  return originMode === null ? "unknown" : originMode ? "origin" : "normal";
+}
+/** True while a series should load a single page (origin pacing, or not known yet). */
+const onePagePerSeries = () => originMode !== false;
+
+/** The group named by `Remaining-Req` ("group=origin; min=…; sec=…"), lower case, or null. */
+function remainingReqGroup(value: string | null): string | null {
+  const m = value ? /(?:^|;)\s*group=([a-z0-9_-]+)/i.exec(value) : null;
+  return m ? m[1].toLowerCase() : null;
 }
 
 const feedError = (label: string, kind: string, detail: string) =>
@@ -191,15 +228,35 @@ const feedError = (label: string, kind: string, detail: string) =>
  */
 async function upbitGet(pathAndQuery: string, gate: RateGate, label: string, signal?: AbortSignal): Promise<unknown> {
   assertNotCoolingDown("upbit");
-  await gate.take(signal);
-  assertNotCoolingDown("upbit");
-  let res;
+  // Pacing unknown: wait for the first request's answer (a failed first request still ends the wait).
+  if (originMode === null && probe) await probe;
+  let release: (() => void) | null = null;
+  if (originMode === null && !probe) probe = new Promise<void>((r) => { release = r; });
   try {
-    res = await relayGet(RULE, UPBIT_PROXY_PREFIX, pathAndQuery, signal);
-  } catch (e) {
-    if (e instanceof RelayError) throw feedError(label, e.kind, e.message);
-    throw e; // AbortError
+    // Origin (or unknown) → the origin gate; unknown or normal → the call's own 8/s gate too, so the first request
+    // counts against both and never lets a ninth request into one second.
+    if (originMode !== false) await originGate.take(signal);
+    if (originMode !== true) await gate.take(signal);
+    assertNotCoolingDown("upbit");
+    let res;
+    try {
+      res = await relayGet(RULE, UPBIT_PROXY_PREFIX, pathAndQuery, signal);
+    } catch (e) {
+      if (e instanceof RelayError) throw feedError(label, e.kind, e.message);
+      throw e; // AbortError
+    }
+    const group = remainingReqGroup(res.headers.get("remaining-req"));
+    const limited = res.status === 429 || res.status === 418;
+    if (group === "origin" || (limited && group === null)) originMode = true;
+    else if (group !== null || originMode === null) originMode = false;
+    return await readUpbit(res, label);
+  } finally {
+    if (release) { (release as () => void)(); probe = null; }
   }
+}
+
+/** Status and body of one relay answer: 429/418 → RateLimitError + cooldown; other failures → UpbitFeedError. */
+async function readUpbit(res: Awaited<ReturnType<typeof relayGet>>, label: string): Promise<unknown> {
   if (res.status === 429 || res.status === 418) {
     const header = Number(res.headers.get("retry-after"));
     const retryAfterMs = Number.isFinite(header) && header > 0 ? header * 1000 : res.status === 418 ? 600_000 : 60_000;
@@ -258,7 +315,8 @@ async function candlePage(market: string, path: string, count: number, to: numbe
 async function candlePages(market: string, path: string, baseMs: number, firstTo: number, want: number, label: string, signal?: AbortSignal): Promise<Kline[]> {
   const byTime = new Map<number, Kline>();
   let to = firstTo;
-  for (let req = 0; req < UPBIT_MAX_REQUESTS_PER_SERIES && byTime.size < want; req++) {
+  // Origin pacing (or not known yet): one page per series — a second page would cost another 12.5 s per pair.
+  for (let req = 0; req < (onePagePerSeries() ? 1 : UPBIT_MAX_REQUESTS_PER_SERIES) && byTime.size < want; req++) {
     if (req > 0) await clock.sleep(UPBIT_PAUSE_MS, signal);
     // After the first page, one extra row covers a venue that repeats the `to` bar (an inclusive bound).
     const n = Math.min(UPBIT_MAX_COUNT, want - byTime.size + (req > 0 ? 1 : 0));
@@ -347,11 +405,13 @@ export async function fetchUpbitTickers(
   floorUsd = 0,
 ): Promise<TickerSet> {
   const mode = quote === "USDT" || quote === "BTC" ? quote : "KRW";
-  const markets = await upbitGet("/v1/market/all", quoteGate, "Upbit markets", signal);
-  if (!Array.isArray(markets)) throw new Error("Upbit markets: unexpected response");
+  // Origin pacing: the ticker list names every market, so /v1/market/all (another 12.5 s) is skipped.
+  const markets = originMode === true ? null : await upbitGet("/v1/market/all", quoteGate, "Upbit markets", signal);
+  if (markets !== null && !Array.isArray(markets)) throw new Error("Upbit markets: unexpected response");
   const tickerJson = await upbitGet(`/v1/ticker/all?quote_currencies=${QUOTES.join(",")}`, quoteGate, "Upbit ticker upstream", signal);
   if (!Array.isArray(tickerJson)) throw new Error("Upbit tickers: unexpected response");
-  const listed = new Set((markets as RawUpbitMarket[]).map((m) => (typeof m?.market === "string" ? m.market.toUpperCase() : "")).filter(Boolean));
+  const listedRows = (markets ?? tickerJson) as RawUpbitMarket[];
+  const listed = new Set(listedRows.map((m) => (typeof m?.market === "string" ? m.market.toUpperCase() : "")).filter(Boolean));
   const byMarket = new Map<string, RawUpbitTicker>();
   for (const t of tickerJson as RawUpbitTicker[]) if (t && typeof t.market === "string") byMarket.set(t.market.toUpperCase(), t);
   const price = (m: string) => { const v = Number(byMarket.get(m)?.trade_price); return Number.isFinite(v) && v > 0 ? v : undefined; };

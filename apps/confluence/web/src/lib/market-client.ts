@@ -114,6 +114,13 @@ import { normalizePublicTrades, type PublicTrade } from "./order-flow";
  *     open bars dropped by close time; 6h/8h/12h/2d/4d built from shorter candles. USD volume from Upbit's own
  *     KRW-USDT and USDT-BTC markets (R21). Two gates (candles; market/ticker/book) at 8/s each.
  *
+ * Exchange-scan audit (28 Nov 2026):
+ *
+ * 26. GATE.IO SPOT (source "gate", gate.ts). USDT (default) and USDC books through the read-only relay, like
+ *     Upbit (CORS not probed). Candles in windows of up to 1,000 points walking back (overlapping one bar),
+ *     bars flagged open dropped; 6h/12h/1w/1M/2d/4d built from shorter candles (Monday weeks, calendar months).
+ *     One gate keeps every Gate request at 10/s.
+ *
  * 10. VOLUME IS DETECTED, NOT ASSUMED. `volumeBySymbol` reports whether each
  *     series carries real traded volume (tokenised assets and thin pairs
  *     often do not), so volume indicators are excluded instead of voting on
@@ -122,6 +129,7 @@ import { normalizePublicTrades, type PublicTrade } from "./order-flow";
  */
 import { macdHistogram, type Kline, type MacdHistogramPoint } from "./indicators";
 import { priorityOrder, runTiers } from "./progressive-scan";
+import { createRateGate, monotonicClock, type RateClock, type RateGate } from "./rate-gate";
 import { classifySymbol, inClass, type AssetClassFilter } from "./asset-classes";
 import {
   COINSPH_INTERVALS, COINSPH_MAX_ASSETS, COINSPH_MIN_USD_TURNOVER, CoinsphError, coinsphCooldown, coinsphGet, coinsphPassesThinRule,
@@ -139,6 +147,11 @@ import {
   UPBIT_CONCURRENCY, UPBIT_MAX_COUNT, UPBIT_PAUSE_MS, UpbitFeedError, fetchUpbitHistoryPage, fetchUpbitKlines, fetchUpbitOrderBook,
   fetchUpbitTickers, upbitCandlePath,
 } from "./upbit";
+// Exchange-scan audit (28 Nov 2026): Gate.io lives in gate.ts (the same import cycle as okx.ts).
+import {
+  GATE_CONCURRENCY, GATE_MAX_POINTS, GATE_PAUSE_MS, GateFeedError, fetchGateHistoryPage, fetchGateKlines, fetchGateOrderBook,
+  fetchGateTickers, gateInterval,
+} from "./gate";
 export type { AssetClassFilter } from "./asset-classes";
 import {
   BEST, DEFAULT_QUOTE, type DepegReading, type PriceCurrency, type QuoteMode, baseFromInput, baseOf, depegLevel, normalizeQuoteMode,
@@ -208,7 +221,7 @@ export const DATA_SOURCES = [
     // v2.6 (ADR-0013): public data only — no privateApi, never offered under 🔑 (R20).
     value: "coinsph",
     label: "Coins.ph (PH)",
-    note: "Public Philippine peso (PHP) spot tickers and OHLCV candles. Thin local market: pairs under $250k/day are not scored.",
+    note: "Public Philippine peso (PHP) spot tickers and OHLCV candles. Thin local market: pairs under $25k/day are not scored.",
     maxAssets: COINSPH_MAX_ASSETS,
   },
   // v2.8 (WP26): public data only — no privateApi, never offered under 🔑 (R20). okx.ts.
@@ -237,6 +250,13 @@ export const DATA_SOURCES = [
     label: "Upbit (KR)",
     note: "Public Korean won (KRW), USDT and BTC spot markets and OHLCV candles.",
     maxAssets: 100,
+  },
+  // Exchange-scan audit (28 Nov 2026): public data only — no privateApi, never offered under 🔑 (R20). gate.ts, via the relay.
+  {
+    value: "gate",
+    label: "Gate.io Spot",
+    note: "Public USDT and USDC spot tickers and OHLCV candles; 6h, 12h, 1w and 1M are built from shorter candles.",
+    maxAssets: 200,
   },
 ] as const;
 
@@ -572,6 +592,20 @@ function noteUsedWeight(res: Response, url: string): void {
   const wait = paceFromUsedWeight(res.headers.get("x-mbx-used-weight-1m"));
   if (wait > 0) binancePaceUntil = Math.max(binancePaceUntil, Date.now() + wait);
 }
+/**
+ * Exchange-scan audit of 28 Nov 2026 (finding B1): one shared gate for every request to api.bitget.com (tickers,
+ * symbols, candles, history pages, books; scan, delta, backfill, prefetch and detail alike). Bitget documents about
+ * 20 public market requests per second per IP [not re-verified on 28 Nov 2026: the doc page did not render]; the
+ * gate allows half of that, because six series page their history at once and one 429 halts the whole scan.
+ */
+export const BITGET_REQUESTS_PER_S = 10;
+/** The gate runs on rate-gate.ts's monotonic clock (a pinned or jumping Date.now never stalls it). */
+let bitgetGate: RateGate = createRateGate(BITGET_REQUESTS_PER_S, 1000, monotonicClock);
+/** Test hook: pace Bitget on `c` (null = the real monotonic clock), with a fresh gate. */
+export function setBitgetClockForTests(c: RateClock | null): void {
+  bitgetGate = createRateGate(BITGET_REQUESTS_PER_S, 1000, c ?? monotonicClock);
+}
+
 async function awaitBinancePace(url: string, signal?: AbortSignal): Promise<void> {
   if (!url.startsWith(BINANCE_BASE)) return;
   const target = binancePaceUntil;
@@ -611,8 +645,8 @@ export class RateLimitError extends Error {
  * Cooldown after a rate-limit response, per venue (v2.6; shared by scans and
  * backfills). A ban from one exchange no longer pauses the others.
  */
-export type Venue = "binance" | "bybit" | "bitget" | "coinsph" | "okx" | "coinbase" | "upbit" | "binance-fut";
-const rateLimitedUntil: Record<Venue, number> = { binance: 0, bybit: 0, bitget: 0, coinsph: 0, okx: 0, coinbase: 0, upbit: 0, "binance-fut": 0 };
+export type Venue = "binance" | "bybit" | "bitget" | "coinsph" | "okx" | "coinbase" | "upbit" | "gate" | "binance-fut";
+const rateLimitedUntil: Record<Venue, number> = { binance: 0, bybit: 0, bitget: 0, coinsph: 0, okx: 0, coinbase: 0, upbit: 0, gate: 0, "binance-fut": 0 };
 export function venueOf(source: string): Venue {
   if (source.startsWith("bybit")) return "bybit";
   if (source.startsWith("bitget")) return "bitget";
@@ -620,6 +654,7 @@ export function venueOf(source: string): Venue {
   if (source.startsWith("okx")) return "okx"; // okx and okx-perp share one host and one limit pool
   if (source === "coinbase") return "coinbase";
   if (source === "upbit") return "upbit";
+  if (source === "gate") return "gate";
   return "binance";
 }
 function venueOfUrl(url: string): Venue {
@@ -629,6 +664,7 @@ function venueOfUrl(url: string): Venue {
   if (url.startsWith(OKX_BASE)) return "okx";
   if (url.startsWith(COINBASE_BASE)) return "coinbase";
   if (url.startsWith("https://api.upbit.com")) return "upbit";
+  if (url.startsWith("https://api.gateio.ws")) return "gate";
   if (url.startsWith(FAPI_BASE)) return "binance-fut"; // v2.8 (WP25): its own pool, not the spot one
   return "binance";
 }
@@ -672,6 +708,7 @@ export function assertNotCoolingDown(source: string): void {
  */
 export async function fetchJson(url: string, label: string, signal?: AbortSignal): Promise<unknown> {
   await awaitBinancePace(url, signal);
+  if (url.startsWith(BITGET_BASE)) await bitgetGate.take(signal);
   const res = await fetch(url, { cache: "no-store", signal });
   noteUsedWeight(res, url);
   // Bybit signals an IP ban with HTTP 403 ("access too frequent", ~10 min).
@@ -778,7 +815,7 @@ export class StaleFeedError extends Error {
 function classify(error: unknown): FetchErrorReason {
   if (error instanceof RateLimitError) return "RATE_LIMIT";
   if (error instanceof StaleFeedError) return "STALE";
-  if (error instanceof UpbitFeedError) return "UNAVAILABLE";
+  if (error instanceof UpbitFeedError || error instanceof GateFeedError) return "UNAVAILABLE";
   if (error instanceof DOMException && error.name === "TimeoutError") return "TIMEOUT";
   const message = error instanceof Error ? error.message : "";
   if (/\b(4\d\d|5\d\d)\b/.test(message)) return "HTTP";
@@ -1355,6 +1392,7 @@ export function deltaSupported(source: DataSource, interval: string): boolean {
   if (source === "okx" || source === "okx-perp") { const m = okxBar(interval); return !!m && !m.aggregate; }
   if (source === "coinbase") { const m = coinbaseGranularity(interval); return !!m && !m.aggregate; }
   if (source === "upbit") { const m = upbitCandlePath(interval); return !!m && !m.aggregate; }
+  if (source === "gate") { const m = gateInterval(interval); return !!m && !m.aggregate; }
   return !(source === "bitget-perp" ? bitgetPerpGranularity(interval) : bitgetGranularity(interval)).aggregate;
 }
 
@@ -1367,6 +1405,7 @@ export function fetchSymbolKlines(source: DataSource, interval: string, symbol: 
   if (source === "okx" || source === "okx-perp") return fetchOkxKlines(source, symbol, interval, signal, bars, delta);
   if (source === "coinbase") return fetchCoinbaseKlines(symbol, interval, signal, bars, delta);
   if (source === "upbit") return fetchUpbitKlines(symbol, interval, signal, bars, delta);
+  if (source === "gate") return fetchGateKlines(symbol, interval, signal, bars, delta);
   return fetchBitgetKlines(symbol, interval, signal, bars, source === "bitget-perp", delta);
 }
 
@@ -1428,7 +1467,7 @@ export async function fetchDirectMarketData(
   const klines: Record<string, Kline[]> = {};
   const errors: FetchError[] = [];
   // Coins.ph: one request at a time; coinsph.ts spaces and budgets them. OKX pages each series (okx.ts).
-  const concurrency = source === "coinsph" ? 1 : source === "okx" || source === "okx-perp" ? OKX_CONCURRENCY : source === "coinbase" ? COINBASE_CONCURRENCY : source === "upbit" ? UPBIT_CONCURRENCY : 6;
+  const concurrency = source === "coinsph" ? 1 : source === "okx" || source === "okx-perp" ? OKX_CONCURRENCY : source === "coinbase" ? COINBASE_CONCURRENCY : source === "upbit" ? UPBIT_CONCURRENCY : source === "gate" ? GATE_CONCURRENCY : 6;
 
   let set: TickerSet;
   let coinsph: CoinsphTickerSet | null = null;
@@ -1439,6 +1478,7 @@ export async function fetchDirectMarketData(
   else if (source === "okx" || source === "okx-perp") set = await fetchOkxTickers(source, assets, limit, signal, assetClass, quote, floorUsd);
   else if (source === "coinbase") set = await fetchCoinbaseTickers(assets, limit, signal, assetClass, quote, floorUsd);
   else if (source === "upbit") set = await fetchUpbitTickers(assets, limit, signal, assetClass, quote, floorUsd);
+  else if (source === "gate") set = await fetchGateTickers(assets, limit, signal, assetClass, quote, floorUsd);
   else set = await fetchBitgetTickers(assets, limit, signal, assetClass, source === "bitget-perp", quote, floorUsd);
   const tickers = set.tickers;
   // Everything the scan line and banners need that is known once the list is chosen (PH premium comes at the end).
@@ -1472,7 +1512,7 @@ export async function fetchDirectMarketData(
     concurrency,
     signal,
     // Bitget allows ~20 public requests/s per IP; pace it harder (review S1). Coins.ph paces itself.
-    pauseMs: source === "coinsph" ? 0 : source === "bitget" || source === "bitget-perp" ? 350 : source === "okx" || source === "okx-perp" ? OKX_PAUSE_MS : source === "coinbase" ? COINBASE_PAUSE_MS : source === "upbit" ? UPBIT_PAUSE_MS : 120,
+    pauseMs: source === "coinsph" ? 0 : source === "bitget" || source === "bitget-perp" ? 350 : source === "okx" || source === "okx-perp" ? OKX_PAUSE_MS : source === "coinbase" ? COINBASE_PAUSE_MS : source === "upbit" ? UPBIT_PAUSE_MS : source === "gate" ? GATE_PAUSE_MS : 120,
     isHalt: (e) => e instanceof RateLimitError,
     onResult: (symbol, value) => {
       klines[symbol] = value;
@@ -1567,6 +1607,16 @@ function historyMapping(source: DataSource, interval: string): { upstream: strin
     if (!m) throw new Error(`Upbit has no ${interval} candles`);
     return { upstream: m.path, baseMs: m.baseMs, group: m.aggregate ?? 1, pageSize: UPBIT_MAX_COUNT };
   }
+  // Exchange-scan audit (28 Nov 2026): Gate.io serves 1m-8h and 1d natively; 6h, 12h, 1w (Monday), 1M (calendar)
+  // and 2d/4d are built from shorter candles.
+  if (source === "gate") {
+    const m = gateInterval(interval);
+    if (!m) throw new Error(`Gate.io has no ${interval} candles`);
+    return {
+      upstream: m.upstream, baseMs: m.baseMs, group: interval === "1M" ? 31 : m.aggregate ?? 1, pageSize: GATE_MAX_POINTS,
+      ...(m.aggregate ? { aggregate: (k: Kline[]) => aggregateCoinbase(k, interval, m.baseMs) } : {}),
+    };
+  }
   // Binance and Coins.ph serve 8h natively.
   const special = (source === "binance" || source === "coinsph") && interval === "8h" ? undefined : HISTORY_SYNTHETIC[interval];
   const base = special?.base ?? interval;
@@ -1613,6 +1663,8 @@ async function historyPage(
   if (source === "coinbase") return fetchCoinbaseHistoryPage(symbol, Number(upstream), endTime, signal);
   // Upbit: one 200-candle page before `endTime` through the relay; open bars removed (no flag — by close time).
   if (source === "upbit") return fetchUpbitHistoryPage(symbol, upstream, endTime, signal);
+  // Gate.io: one window of 1,000 points ending at `endTime` through the relay; bars flagged open removed.
+  if (source === "gate") return fetchGateHistoryPage(symbol, upstream, endTime, signal);
   let url: string;
   if (source === "binance") {
     url = `${BINANCE_BASE}/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${upstream}&endTime=${endTime}&limit=1000`;
@@ -1769,6 +1821,7 @@ export async function fetchOrderBook(source: DataSource, symbol: string, signal?
   if (source === "okx" || source === "okx-perp") return fetchOkxOrderBook(source, symbol, signal);
   if (source === "coinbase") return fetchCoinbaseOrderBook(symbol, signal);
   if (source === "upbit") return fetchUpbitOrderBook(symbol, signal);
+  if (source === "gate") return fetchGateOrderBook(symbol, signal);
   if (source === "bybit-spot" || source === "bybit-perp") {
     const cat = source === "bybit-perp" ? "linear" : "spot";
     const j = (await fetchJson(`${BYBIT_BASE}/v5/market/orderbook?category=${cat}&symbol=${s}&limit=50`, `Bybit depth ${symbol}`, signal)) as { result?: { b?: unknown; a?: unknown } };

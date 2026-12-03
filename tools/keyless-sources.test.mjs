@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { checkKeylessSources, ROOT } from "./checks/keyless-sources.mjs";
 
 const LIB = "apps/confluence/web/src/lib";
-const FILES = [`${LIB}/coinsph.ts`, `${LIB}/public-hosts.ts`, `${LIB}/native-relay.ts`, `${LIB}/okx.ts`, `${LIB}/coinbase.ts`, `${LIB}/upbit.ts`, `${LIB}/market-client.ts`, `${LIB}/private-api.ts`];
+const FILES = [`${LIB}/coinsph.ts`, `${LIB}/public-hosts.ts`, `${LIB}/native-relay.ts`, `${LIB}/okx.ts`, `${LIB}/coinbase.ts`, `${LIB}/upbit.ts`, `${LIB}/gate.ts`, `${LIB}/market-client.ts`, `${LIB}/private-api.ts`];
 
 function withFixture(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), "r20-"));
@@ -148,6 +148,52 @@ test("R20 flags an Upbit path outside the read allowlist in the Upbit module", (
     writeFileSync(p, readFileSync(p, "utf8") + '\nconst x = upbitGet("/v1/orders/chance", quoteGate, "x");\n');
     const r = checkKeylessSources(dir);
     assert.ok(r.findings.some((f) => f.includes("upbit.ts: Upbit path /v1/orders/chance outside the read allowlist")), r.findings.join("\n"));
+  }));
+
+// Exchange-scan audit (28 Nov 2026): Gate.io is relayed like Upbit and serves private endpoints on the same host.
+const GATE_BAD = {
+  "spot orders": 'gateGet("/api/v4/spot/orders?status=open")',
+  "spot accounts": "gateGet(`/api/v4/spot/accounts`)",
+  "wallet": 'get("/api/v4/wallet/total_balance")',
+  "a near miss of a listed path": 'get("/api/v4/spot/tickersx")',
+  "full URL literal": 'fetch("https://api.gateio.ws/api/v4/margin/loans")',
+  "after the proxy prefix": "fetch(`${GATE_PROXY_PREFIX}/api/v4/spot/my_trades`)",
+};
+for (const [name, src] of Object.entries(GATE_BAD)) {
+  test(`R20 flags a Gate.io path outside GATE_READ_PATHS: ${name}`, () =>
+    withFixture({ [`${LIB}/bad-gate.ts`]: `export const x = () => ${src};\n` }, (r) => {
+      assert.equal(r.ok, false);
+      assert.ok(r.findings.some((f) => f.startsWith(`${LIB}/bad-gate.ts: Gate.io path /api/v4/`) && f.endsWith("outside the read allowlist")), r.findings.join("\n"));
+    }));
+}
+
+test("R20 allows the Gate.io read paths with their query strings", () =>
+  withFixture({
+    [`${LIB}/good-gate.ts`]: [
+      'get("/api/v4/spot/currency_pairs")', 'get("/api/v4/spot/tickers")',
+      "get(`/api/v4/spot/candlesticks?currency_pair=${p}&interval=1h`)", "get(`/api/v4/spot/order_book?currency_pair=${p}&limit=100`)",
+    ].map((l) => `export const a${Math.random().toString(36).slice(2)} = () => ${l};`).join("\n"),
+  }, (r) => assert.deepEqual(r.findings, [])));
+
+test("R20 flags key handling in the Gate.io module", () =>
+  withFixture({}, (r0, dir) => {
+    const p = join(dir, `${LIB}/gate.ts`);
+    writeFileSync(p, readFileSync(p, "utf8") + '\nconst h = { KEY: k, SIGN: createHmac("sha512", s) };\n');
+    const r = checkKeylessSources(dir);
+    assert.ok(r.findings.includes(`${LIB}/gate.ts: key/signature/auth handling in a public source`), r.findings.join("\n"));
+  }));
+
+test("R20 flags a privateApi profile on the Gate.io source", () =>
+  withFixture({}, (r0, dir) => {
+    const p = join(dir, `${LIB}/market-client.ts`);
+    writeFileSync(p, readFileSync(p, "utf8").replace('label: "Gate.io Spot",', 'label: "Gate.io Spot",\n    privateApi: "gate",'));
+    const r = checkKeylessSources(dir);
+    assert.ok(r.findings.includes("market-client.ts: gate has a privateApi profile"), r.findings.join("\n"));
+  }));
+
+test("R20 flags the private-API code mentioning Gate.io", () =>
+  withFixture({ [`${LIB}/private-api.ts`]: 'export const GATE = "https://api.gateio.ws";\n' }, (r) => {
+    assert.ok(r.findings.some((f) => f.includes("private-api.ts: mentions Gate.io")), r.findings.join("\n"));
   }));
 
 // v2.8 (WP25): the market-radar modules are public-source modules too.
