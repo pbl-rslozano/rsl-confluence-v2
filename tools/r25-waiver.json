@@ -1,8 +1,8 @@
 {
-  "@note": "Owner waiver for release check R25 (ADR-0020 rule; ADR-0023 for 2.8.1). Applies to this version only; delete this file to re-block a release while tier-1 strings are pending native review.",
-  "version": "2.8.1",
+  "@note": "Owner waiver for release check R25 (ADR-0020 rule; ADR-0023 for 2.8.1, renumbered 2.8.2). Applies to this version only; delete this file to re-block a release while tier-1 strings are pending native review.",
+  "version": "2.8.2",
   "adr": "docs/adr/0023-release-2.8.1-translations-pending-review.md",
   "owner": "rsLozano",
   "date": "2026-12-03",
-  "reason": "Owner decision of 3 Dec 2026: 2.8.1 ships its translations as drafts without native validation, like 2.8.0; nothing is CERTIFIED and the Arabic strings stay @pendingReview."
+  "reason": "Owner decision of 3 Dec 2026: 2.8.1 ships its translations as drafts without native validation, like 2.8.0; renumbered 2.8.2 the same day (2.8.1 has no installers). Nothing is CERTIFIED and the Arabic strings stay @pendingReview."
 }

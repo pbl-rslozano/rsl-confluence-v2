@@ -319,3 +319,25 @@ test("the evaluator reads the expression forms the workflows use", () => {
   assert.equal(evaluate("(github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))", RELEASE_COMMIT), true);
   assert.equal(evaluate("!(inputs.publish)", dispatch("refs/heads/main", false)), true);
 });
+
+// 2.8.2 (3 Dec 2026): the repository has GitHub immutable releases — a release is locked the moment it is published, so
+// assets must be attached to a DRAFT first. v2.8.1-windows was published before its installers were uploaded and can
+// never take them. Every step that creates a release creates a draft, uploads, and only then publishes.
+test("every release is created as a draft, filled, and published only after its assets are uploaded", () => {
+  let n = 0;
+  for (const [file, text] of Object.entries(WORKFLOWS)) {
+    for (const m of text.matchAll(/gh release create [^\n]*/g)) {
+      n++;
+      assert.match(m[0], /--draft\b/, `${file}: ${m[0].slice(0, 80)}`);
+    }
+    const creates = [...text.matchAll(/gh release create /g)].length;
+    if (!creates || file === "promote-desktop.yml") continue; // promote-desktop only ever makes drafts
+    const scripts = text.split(/gh release create /).slice(1);
+    for (const s of scripts) {
+      const up = s.indexOf("gh release upload");
+      const pub = s.indexOf('gh release edit "$tag" --draft=false');
+      assert.ok(up > 0 && pub > up, `${file}: publish only after upload`);
+    }
+  }
+  assert.ok(n >= 8, `release create steps found: ${n}`);
+});

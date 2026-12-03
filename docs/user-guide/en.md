@@ -1,11 +1,11 @@
 <!-- wp:WP11 --> <!-- wp:WP16 -->
-# rsL Confluence Terminal 2.8.1 — User guide
+# rsL Confluence Terminal 2.8.2 — User guide
 
 The rsL Confluence Terminal is a multi-indicator market scanner. For every asset it runs 18 indicator votes on **closed bars**, combines them into a score from −100 to +100, and shows a **Master Signal**. It also records every signal so you can measure, over weeks, whether the signals would have helped you.
 
 > **Important.** The Terminal is an analysis tool, not financial advice. It reads public market prices only and never places an order on any exchange. Paper trading is simulated.
 
-**New in 2.8.1:** four **chart studies** you can tick in the chart's **Indicators** menu (SuperTrend arrows, Darvas
+**New in 2.8.2** (the 2.8.1 changes; 2.8.1 itself has no installers): four **chart studies** you can tick in the chart's **Indicators** menu (SuperTrend arrows, Darvas
 boxes, Auto Fibonacci and the Elliott impulse; display only, they never vote); **Gate.io** as a source; **Coins.ph** scans
 score the main peso pairs again; **Upbit** no longer stops on its second request; **Bitget** stays inside its request
 limit. The Windows and macOS installers are still **not signed** (see *Unsigned installers* in §1).
@@ -46,7 +46,7 @@ The Windows and macOS installers of 2.8.0 are **not signed** (see *Unsigned inst
 ## 1. Install
 | Device | How |
 |---|---|
-| **Windows 10/11** | Run the `.msi` (or `-setup.exe`) installer from the latest Windows release. 2.8.1 is not code-signed: if SmartScreen says *Windows protected your PC*, choose **More info → Run anyway** (see *Unsigned installers* below). |
+| **Windows 10/11** | Run the `.msi` (or `-setup.exe`) installer from the latest Windows release. 2.8.2 is not code-signed: if SmartScreen says *Windows protected your PC*, choose **More info → Run anyway** (see *Unsigned installers* below). |
 | **Mac (macOS 15+)** | Open the `.dmg` (named `…-unnotarized.dmg`) and drag the app to Applications. The Mac build is ad-hoc signed and not notarized by Apple, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway** (see *Unsigned installers* below). |
 | **Linux (64-bit)** | From the Linux release: `.deb` for Debian/Ubuntu (`sudo apt install ./<file>.deb`), `.rpm` for Fedora/openSUSE (`sudo dnf install ./<file>.rpm`), or the `.AppImage` for any distribution (`chmod +x` it, then run it). The packages are not signed; compare the file with its `.sha256`. |
 | **Android 10+** | Install the release `.apk`. Allow "install unknown apps" for your file manager once. **Coming from v2.6:** see *Android: moving from v2.6* below. |
@@ -1105,4 +1105,4 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 ✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 
 ---
-Powered by rsL Confluence Terminal · 2.8.1 · build 20261203 — Created by rsLozano
+Powered by rsL Confluence Terminal · 2.8.2 · build 20261203 — Created by rsLozano
