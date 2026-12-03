@@ -1,5 +1,16 @@
 # v2.8.1 — in progress
 
+Chart studies (plan WP30, ADR-0022), owner decisions of 1 and 3 Dec 2026. Engine unchanged (`5c30b5c39f5ba3f2`).
+
+- **Four chart overlays, each a tick box in Indicators, off by default and display only:** **SuperTrend arrows**,
+  **Darvas boxes**, **Auto Fibonacci** and **Elliott impulse, 3 swing sizes**. They never vote, log, alert or change the
+  score. Each is drawn only from the bar on which it became known, so nothing already drawn changes when new bars close
+  (chart replay included). SuperTrend arrows repeat vote 6's 10/3 calculation and are tested against it; the engine
+  files are untouched. Fixed settings, no inputs: see the user guide. 19 new keys in all 18 catalogs (Arabic drafts
+  pending review). Acceptance CS-1 … CS-5; unit tests `chart-studies.test.mjs`; no new host or dependency.
+- **Recorder test fix:** the alert dedupe/cooldown test now uses the fixture's clock. With the wall clock it failed from
+  3 Dec 2026, because state older than the retention window was pruned before the direction flip it checks.
+
 Exchange-scan fixes and Gate.io (owner request of 28 Nov 2026; ADR-0021, ADR-0003 amendment "Gate.io"). Builds on the
 WP26 venues. Engine unchanged.
 

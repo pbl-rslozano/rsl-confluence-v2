@@ -1482,7 +1482,9 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && document.querySelectorAll("tbody tr").length === 1, null, { timeout: 15000 });
     const stockText = await p.locator("tbody").textContent();
-    const sessionNote = await p.locator('[role="note"]').count();
+    // Count the market-hours note itself: other notes (such as the macro-event notice before a scheduled release) can
+    // share the banner area on some days and must not change this check's result.
+    const sessionNote = await p.locator('[role="note"]').filter({ hasText: "The underlying market closes after hours" }).count();
     record("M-5", "Stocks class lists the tokenised stock with a class badge and the market-hours note", /TSLAB/.test(stockText) && sessionNote === 1, stockText.slice(0, 60));
     await p.getByRole("combobox", { name: "Asset class" }).click();
     await p.getByRole("option", { name: "All classes" }).click();
@@ -3011,6 +3013,138 @@ async function hdPinnedBoxes(w, h, lang) {
     record("RV-3", "Reflect + Heikin-Ashi + projection with zoom and pan, then all off and Reset view, gives the default SVG back; Reflect is remembered across a reload (ct-chart-optin-v1) and Reset to defaults clears it",
       allOn.reflect === "1" && allOn.ha === 1 && allOn.simZoomed > 0 && allOn.zoomed && svgBack === svgDefaultCanon && !!stored && stored.includes("reflect") && afterReload === "1" && afterReset === null && !(storedReset ?? "").includes("reflect"),
       { allOn, back: svgBack === svgDefaultCanon, len: [svgDefaultCanon.length, svgBack.length], stored, afterReload, afterReset, storedReset });
+    await c.close();
+  }
+
+  /* ===== v2.8.1 (ADR-0022): chart studies — SuperTrend arrows, Darvas boxes, Auto Fibonacci, Elliott impulse ===== */
+  /* acceptance-ids: CS-1, CS-2, CS-3, CS-4, CS-5 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    // Swinging Binance candles (a rising wave with noise), so every study has swings, flips and boxes to draw.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      let px = 100, sd = [...(u.searchParams.get("symbol") || "X")].reduce((a, ch) => a + ch.charCodeAt(0), 3);
+      const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+      const rows = [];
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= Math.exp(0.0004 + 0.012 * Math.sin(i / 9) + r() * 0.008);
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.003), String(Math.min(o, px) * 0.997), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    const btcRow = p.getByRole("button", { name: /^BTC/ }).first();
+    const rowText = () => p.locator("tbody tr").filter({ has: p.getByRole("button", { name: /^BTC/ }) }).first().textContent().then((x) => x ?? "").catch(() => "");
+    const rowBefore = await rowText();
+    await btcRow.click();
+    const chart = p.getByTestId("price-chart");
+    await chart.waitFor({ timeout: 15000 });
+    const svg = chart.locator("svg").first();
+    await p.mouse.move(1, 1);
+    await p.waitForTimeout(500);
+    const canon = (e) => { const c2 = e.cloneNode(true); for (const el of [c2, ...c2.querySelectorAll("[style]")]) { const st = el.getAttribute("style"); if (st !== null) el.setAttribute("style", st.split(";").map((d) => d.trim()).filter(Boolean).sort().join("; ")); } return c2.outerHTML; };
+    await p.evaluate(`window.__csCanon = ${canon}`);
+    const svgDefault = await svg.evaluate((e) => window.__csCanon(e));
+    const LABELS = { supertrend: "SuperTrend arrows (display only)", darvas: "Darvas boxes (display only)", fib: "Auto Fibonacci (display only)", elliott: "Elliott impulse, 3 swing sizes (display only)" };
+    const box = (id) => chart.getByRole("checkbox", { name: LABELS[id], exact: true });
+    const openMenu = () => chart.getByRole("button", { name: "Indicators", exact: true }).click();
+    const setMenu = async (want) => { if (((await box("fib").count()) > 0) !== want) await openMenu(); };
+
+    // CS-1: four tick boxes, all off by default; nothing stored, nothing drawn, no clip path.
+    await setMenu(true);
+    const offAll = [];
+    for (const id of Object.keys(LABELS)) offAll.push((await box(id).count()) === 1 && !(await box(id).isChecked()));
+    const storedDefault = await p.evaluate(() => { try { return localStorage.getItem("ct-chart-optin-v1"); } catch { return null; } });
+    const drawnDefault = await chart.locator("[data-study]").count();
+    const clipDefault = await svg.locator("clipPath").count();
+    await setMenu(false);
+    record("CS-1", "Chart studies: four tick boxes (SuperTrend arrows, Darvas boxes, Auto Fibonacci, Elliott impulse), all off by default, nothing stored and nothing drawn",
+      offAll.every(Boolean) && !(storedDefault ?? "").match(/supertrend|darvas|fib|elliott/) && drawnDefault === 0 && clipDefault === 0, { offAll, storedDefault, drawnDefault, clipDefault });
+
+    // CS-2: each tick box draws its own clipped group; the note says the studies never vote.
+    const drawn = {};
+    for (const id of Object.keys(LABELS)) {
+      await setMenu(true);
+      await box(id).check();
+      await setMenu(false);
+      await p.waitForTimeout(250);
+      const g = chart.locator(`[data-study="${id}"]`);
+      drawn[id] = { n: await g.count(), clip: (await g.first().getAttribute("clip-path").catch(() => null)) ?? "" };
+    }
+    const arrows = await chart.locator('[data-study="supertrend"] [data-st]').count();
+    const lines = await chart.locator('[data-study="supertrend"] path:not([data-st])').count();
+    const note = (await p.getByTestId("study-notes").textContent().catch(() => "")) ?? "";
+    record("CS-2", "Ticking each study draws it inside the price-pane clip (SuperTrend line and arrows, Darvas, Fibonacci, Elliott), and the note says studies never vote",
+      Object.values(drawn).every((d) => d.n === 1 && d.clip.startsWith("url(#st-clip-")) && lines > 0 && note.includes("never vote"), { drawn, arrows, lines, note: note.slice(0, 120) });
+
+    // CS-4: with every study on, the BTC row (score and signal) is unchanged and the engine id is the shipped one.
+    await p.keyboard.press("Escape").catch(() => null);
+    await p.waitForTimeout(300);
+    const rowAfter = await rowText();
+    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click().catch(() => null);
+    await p.waitForSelector("text=Signals recorded", { timeout: 15000 }).catch(() => null);
+    const ledgerText = (await p.locator('[role="dialog"]').first().textContent().catch(() => "")) ?? "";
+    await p.keyboard.press("Escape").catch(() => null);
+    record("CS-4", "Studies are display only: with all four on, the BTC row (score and signal) reads the same and the ledger engine id stays 5c30b5c39f5ba3f2",
+      rowBefore.length > 20 && rowAfter === rowBefore && ledgerText.includes("Engine 5c30b5c39f5ba3f2"), { rowBefore: rowBefore.slice(0, 80), rowAfter: rowAfter.slice(0, 80), engine: (ledgerText.match(/Engine [0-9a-f]{16}/) || ["none"])[0] });
+
+    // CS-5: chart replay with every study on — stepping forward never changes anything already drawn that is still in view.
+    await p.getByRole("button", { name: /^BTC/ }).first().click();
+    await chart.waitFor({ timeout: 15000 });
+    let replayOk = false, replayInfo = {};
+    const replayBtn = p.getByRole("button", { name: "Open chart replay" });
+    if (await replayBtn.isVisible().catch(() => false)) {
+      await replayBtn.click();
+      const rc = p.getByRole("region", { name: "Chart replay" });
+      const items = () => rc.locator("[data-sig]").evaluateAll((els) => els.map((e) => ({ sig: e.getAttribute("data-sig"), tend: Number(e.getAttribute("data-tend")) })));
+      const from = () => rc.locator("[data-study]").first().getAttribute("data-from").then(Number).catch(() => NaN);
+      await rc.locator("[data-study]").first().waitFor({ timeout: 10000 }).catch(() => null);
+      const before = await items();
+      for (let i = 0; i < 8; i++) { await p.getByRole("button", { name: "Next bar", exact: true }).click(); await p.waitForTimeout(80); }
+      await p.waitForTimeout(300);
+      const after = await items();
+      const afterFrom = await from();
+      const afterSigs = new Set(after.map((x) => x.sig));
+      const mustStay = before.filter((x) => Number.isFinite(afterFrom) && x.tend >= afterFrom);
+      const lost = mustStay.filter((x) => !afterSigs.has(x.sig));
+      replayInfo = { before: before.length, after: after.length, mustStay: mustStay.length, lost: lost.slice(0, 5), afterFrom };
+      replayOk = before.length >= 2 && mustStay.length >= 2 && lost.length === 0 && (await rc.locator("[data-study]").count()) === 4;
+      await p.getByRole("button", { name: "Close chart replay", exact: true }).click();
+    }
+    record("CS-5", "Chart replay with all four studies on: stepping forward 8 bars leaves every study mark still in view unchanged (no repaint)", replayOk, replayInfo);
+
+    // CS-3: all off gives the default SVG back; the choice survives a reload; Reset to defaults clears it.
+    await setMenu(true);
+    for (const id of Object.keys(LABELS)) await box(id).uncheck();
+    await setMenu(false);
+    await chart.getByRole("button", { name: "Reset view" }).click().catch(() => null);
+    await p.mouse.move(1, 1);
+    await p.waitForTimeout(400);
+    const svgBack = await svg.evaluate((e) => window.__csCanon(e));
+    const noteGone = (await p.getByTestId("study-notes").count()) === 0;
+    await setMenu(true);
+    await box("darvas").check();
+    const stored = await p.evaluate(() => { try { return localStorage.getItem("ct-chart-optin-v1"); } catch { return null; } });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByRole("button", { name: /^BTC/ }).first().click();
+    await chart.waitFor({ timeout: 15000 });
+    await p.waitForTimeout(500);
+    const afterReload = await chart.locator('[data-study="darvas"]').count();
+    await setMenu(true);
+    await chart.getByRole("button", { name: "Reset to defaults" }).click();
+    await p.waitForTimeout(300);
+    const afterReset = await chart.locator("[data-study]").count();
+    record("CS-3", "All studies off gives the default SVG back (no empty group or clip path); a ticked study is remembered across a reload (ct-chart-optin-v1) and Reset to defaults clears it",
+      svgBack === svgDefault && noteGone && (stored ?? "").includes("darvas") && afterReload === 1 && afterReset === 0,
+      { back: svgBack === svgDefault, len: [svgDefault.length, svgBack.length], noteGone, stored, afterReload, afterReset });
     await c.close();
   }
 

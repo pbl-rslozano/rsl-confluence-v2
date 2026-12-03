@@ -1,98 +1,118 @@
-# rsL Confluence Terminal · 2.5.0 (build 20261107)
+# rsL Confluence Terminal · 2.8.0 (build 20261118)
 
-A multi-indicator crypto market scanner: 18 indicator votes per asset on closed bars, combined into one Master Signal. It is an analysis tool, not financial advice, and it never places orders.
+A multi-indicator market scanner for crypto, with tokenised stocks, FX and commodities where exchanges list them.
+Each asset gets 18 indicator votes on **closed bars only**, combined into one Master Signal. Every signal is recorded
+and measured after costs. It is an analysis tool with paper trading only, **not financial advice**, and it **never
+places an order** on any exchange.
 
-It is built from one web core with thin native shells:
+## What it does
+- **Scanner.** Up to 200 assets per source (100 by default), loaded progressively (watch list or top 10 first, then
+  batches of 20), on timeframes from 1 minute to 1 month. Public market data from seven exchanges, keyless: no account, no API key needed.
+- **Measurement.** A signal ledger records every scored bar with its engine id and measures it after fees and
+  slippage; replay backtests, a trials register, deflated Sharpe, shuffle and momentum benchmarks.
+- **Paper trading (simulated only).** Risk engine, proposals and approval, simulated fills, journal, kill switch and a
+  10 % drawdown lock. No order is ever sent.
+- **Context beside the score (never a vote).** Scenarios (possible next moves simulated from the asset's own past, not
+  a forecast), a Fund trend line, a Market radar, and Confluence v2 as a challenger engine shown on request.
+- **Your data stays yours.** History stays on the device; optional encrypted backup to a cloud store you bring.
+- **Everywhere.** Windows, macOS, Linux, Android, iPhone and the web, in 18 languages, light and dark themes.
 
-- **Tauri 2** for Windows and macOS
-- **Capacitor 8** for iPhone, iPad and Android
+## Download
+Builds for each platform are on the [Releases](https://github.com/pbl-rslozano/rsl-confluence-v2/releases) page
+(`v2.8.0-windows`, `-macos`, `-linux`, `-android`, `-iphone`, `-web`).
+
+| Platform | Package | Signing (2.8.0) |
+|---|---|---|
+| Windows | `.msi`, `-setup.exe` | unsigned (SmartScreen shows *Unknown publisher*) |
+| macOS 15+ | universal `.dmg` | ad-hoc signed, not notarised (*Open Anyway* in Settings) |
+| Linux | `.AppImage`, `.deb`, `.rpm` | — |
+| Android | `.apk`, `.aab` | signed (new key from 2.8.0: uninstall 2.7.0 once, back up first) |
+| iPhone | `.ipa` | unsigned, for sideloading |
+| Web | PWA zip with SBOM and evidence | — |
+
+## How it is built
+One TypeScript web core holds all product logic; thin shells host it:
+
+- **Next.js 16** static export (engine, UI, rsL identity, 18 catalogs)
+- **Tauri 2** for Windows, macOS and Linux (isolation pattern, path-scoped capabilities)
+- **Capacitor 8** for Android and iPhone
 - an installable **PWA** for any browser
+- Node companions that reuse the same engine files: a headless recorder with optional alerts, and a read-only
+  Claude connection (MCP, no network, no orders)
 
-The common parts come from the rsL Core Kit: storage, audit, identity, i18n, brand and platform.
+The common parts come from the rsL Core Kit 1.2.0: storage, audit, identity, i18n, brand and platform.
 
-Personal edition (ADR-0004): no licence key; © rsLozano, all rights reserved (`LICENSE`); third-party components keep their own licences (`THIRD-PARTY-NOTICES.txt`); credit line "Created by rsLozano".
+## Rules the code enforces
+Every release must pass the release checks (`node tools/release-check.mjs --with-tests`) and the browser acceptance
+suite; a build that breaks a rule fails.
 
-New in v2.2:
-- **Signal ledger and replay backtest.** Every signal is recorded and measured after costs. See `docs/measurement.md`.
-- **Asset classes.** RWA, tokenised stocks, FX and commodities from the same exchanges, plus Bitget perpetuals (v2.3). See `docs/asset-classes.md`.
-- **Research hygiene (v2.3).** Trials register and deflated Sharpe, label-shuffle and momentum benchmarks, PBO in replay, pre-registration, outcome snapshots, measured slippage.
-- **Paper trading (v2.3).** Risk engine, proposals, approval, simulated fills, journal, kill switch — no orders are ever sent. See `docs/paper-trading.md`.
-- **Phones, theme, languages (v2.5).** Expand list and compact phone header; System / Light / Dark theme (ADR-0011); readable language menu with vendored script fonts; rsL icon on Android and iPhone (release check R13); translation statuses with reviewer certification (`docs/translation-review.md`). Contributors and AI agents: read `AGENTS.md` first.
+- **No order path anywhere** (R12): no exchange order, withdrawal or transfer endpoint in any package; Claude and other
+  LLMs are never in an order path.
+- **Known network hosts only** (R8, R11, R16): every host is in ADR-0003, the CSP and the public-host table.
+- **Keyless public sources** (R20): scanning never signs in; optional private keys are read-only and held by a local
+  gateway.
+- **Closed bars only**: every score, ledger row and paper fill uses the last finished candle.
+- **Supply chain** (R1–R3, R9, R24): no secrets in the repo or builds, exact pinned versions, committed lockfiles,
+  lifecycle scripts off, SBOM, third-party notices.
+- **Acceptance checks cannot disappear** (R14) without an ADR.
+
+## Run the app without building
+1. Install **Node.js LTS** once (https://nodejs.org).
+2. Unzip `rsL-Confluence-2.8.0-pwa.zip` from the `v2.8.0-web` release into a folder.
+3. Double-click **`Start-Confluence-Terminal.cmd`** (Windows) or run `./start-confluence-terminal.sh` (macOS/Linux).
+   The app opens on `http://127.0.0.1:8770/`, reachable from this computer only. Keep the launcher window open.
+
+Opening `index.html` directly from the folder does not work: the scan worker and the offline cache need http.
+
+## Quick start (developers)
+Requires Node 22.5 or later and pnpm 10.34.9. Contributors and AI agents: read `AGENTS.md` first (all changes go
+branch → pull request → merge from `main`).
+```
+pnpm install --frozen-lockfile
+pnpm --filter @rsl/confluence-web dev          # browser dev server
+pnpm test && pnpm lint                         # kit · engine · measurement · paper · venues · gateway · recorder · MCP · tools
+node tools/release-check.mjs --with-tests      # release checks R1–R25
+pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
+pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
+pnpm build:pwa                                 # → dist/rsL-Confluence-2.8.0-pwa.zip (+ .sha256)
+pnpm build:desktop                             # Tauri (needs Rust + platform toolchain)
+```
+Acceptance: build static, serve `apps/confluence/web/out` on `127.0.0.1:8770`, then run
+`node tools/e2e/acceptance.cjs`. Release builds are produced by `.github/workflows/release.yml`.
 
 ## Layout
 ```
 rsl-confluence/
 ├─ packages/
-│  ├─ core/                 rsL Core Kit 1.2.0 — changed only by KIT-xxx decisions (KIT-MANIFEST.sha256, 22 tests)
-│  └─ adapters/             tauri/ · capacitor/ · web/  — the only place native plugins are imported
+│  ├─ core/        rsL Core Kit 1.2.0 — changed only by KIT-xxx decisions (KIT-MANIFEST.sha256)
+│  └─ adapters/    tauri/ · capacitor/ · web/ — the only place native plugins are imported
 ├─ apps/confluence/
-│  ├─ web/                  Next.js 16 static export (engine, UI, rsL identity, 18 catalogs)
-│  ├─ desktop/              src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/, icons/), isolation/
-│  ├─ mobile/               capacitor.config.ts (android/ and ios/ are generated in CI)
-│  ├─ gateway/              optional localhost gateway for read-only exchange API profiles
-│  ├─ recorder/             v2.3 headless forward-test recorder + optional Telegram/webhook alerts (Node)
-│  └─ mcp/                  v2.3 read-only Claude connection (MCP stdio server; no network, no orders)
-├─ docs/                    adr/, runbooks/, user-guide/ (en, ar), security-controls.md, acceptance.md, …
-├─ tools/                   release-check.mjs, sbom.mjs, package-pwa.mjs, apply-native-config.mjs, check-egress.mjs,
-│                           egress-manifest.json, fetch-binance-archive.mjs, e2e/
-└─ .github/workflows/release.yml
+│  ├─ web/         Next.js 16 static export
+│  ├─ desktop/     src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/), isolation/
+│  ├─ mobile/      capacitor.config.ts (android/ and ios/ are generated in CI)
+│  ├─ gateway/     optional localhost gateway for read-only exchange API profiles
+│  ├─ recorder/    headless forward-test recorder + optional Telegram/webhook alerts
+│  └─ mcp/         read-only Claude connection (MCP stdio server)
+├─ docs/           adr/, runbooks/, user-guide/ (en, ar), security-controls.md, …
+├─ tools/          release-check.mjs, checks/, e2e/, egress-manifest.json, sbom.mjs, …
+└─ .github/workflows/
 ```
-
-## Run the app (no build needed)
-1. Install **Node.js LTS** once (https://nodejs.org).
-2. Unzip `rsL-Confluence-<version>-pwa.zip` (e.g. `rsL-Confluence-2.8.0-pwa.zip`) into a folder.
-3. Double-click **`Start-Confluence-Terminal.cmd`** (Windows) or run `./start-confluence-terminal.sh` (macOS/Linux). The app opens on `http://127.0.0.1:8770/`, reachable from this computer only. Keep the launcher window open; close it to stop.
-4. Optional: in Chrome/Edge use *Install app* in the address bar for a desktop icon (start the launcher first each time).
-
-Opening `index.html` directly from the folder does not work: the scan worker and the offline cache need http. Desktop (.msi/.dmg) and Android (.apk) installers are produced by CI (`.github/workflows/release.yml`) and are not part of this build.
-
-## Quick start (developers)
-Requires Node 22.5 or later and pnpm 10.34.9.
-```
-pnpm install --frozen-lockfile
-pnpm --filter @rsl/confluence-web dev          # browser dev server
-pnpm test                                      # kit · engine · measurement v2.2 + v2.3 · paper · FVG · 18 catalogs · gateway · recorder · MCP · archive · egress
-pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
-npm run gateway                                # optional localhost gateway (read-only API profiles)
-pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
-pnpm archive -- --list                         # archived symbols incl. delisted (survivorship-safe replay data)
-pnpm typecheck && pnpm lint
-pnpm build:pwa                                 # → dist/rsL-Confluence-2.8.0-pwa.zip (+ .sha256)
-pnpm sbom && node tools/release-check.mjs --with-tests
-pnpm build:desktop                             # Tauri (needs Rust + platform toolchain)
-pnpm --filter @rsl/confluence-mobile sync      # Capacitor (then open android/ or ios/)
-```
-Acceptance: serve `apps/confluence/web/out` on `127.0.0.1:8770`, then run `pnpm e2e`. The latest run is in `docs/acceptance.md`.
 
 ## Docs
-- **ADRs:**
-  - 0001 shells
-  - 0002 data model
-  - 0003 network allowlist
-  - 0004 personal edition
-  - 0005 kit packaging and updater
-  - 0006 features not used
-  - 0007 measurement layer
-- **Security:** `docs/security-controls.md` (ASVS 5.0 / MASVS v2.1)
-- **Runbooks:** release and sign, rotate a key, restore from backup, migrate legacy data
 - **User guides:** `docs/user-guide/en.md`, `docs/user-guide/ar.md`
-- **Port audit:** `docs/port-audit.md`
-- **Translation review:** `docs/translation-review.md`
-- **Kit issue:** `docs/kit-issues/KIT-001.md`
-- **Measurement:** `docs/measurement.md`
-- **Asset classes:** `docs/asset-classes.md`
-- **Paper trading (simulated only):** `docs/paper-trading.md`, ADR-0010
-- **Headless recorder and alerts:** `docs/recorder.md`, ADR-0008
-- **Read-only Claude connection (MCP):** `docs/claude-mcp.md`, ADR-0009
-- **Archive downloader (survivorship-safe replay data):** `tools/fetch-binance-archive.mjs`
+- **Architecture decisions:** `docs/adr/` (0001–0020), among them 0003 network allowlist, 0004 personal edition,
+  0007 measurement layer, 0010 paper execution, 0014 build protection, 0016 scenarios, 0017 Confluence v2,
+  0018 new venues, 0019 cloud backup
+- **Security:** `docs/security-controls.md` (ASVS 5.0 / MASVS v2.1)
+- **Measurement and paper trading:** `docs/measurement.md`, `docs/paper-trading.md`, `docs/asset-classes.md`
+- **Recorder and Claude connection:** `docs/recorder.md`, `docs/claude-mcp.md`
+- **Runbooks:** release and sign, phone builds, rotate a key, restore from backup, migrate legacy data
+- **Translations:** `docs/translation-review.md` (tier-1 translations of 2.8.0 are pending review, ADR-0020)
+- **Releases:** `CHANGELOG.md`, `docs/github-platform-releases.md`
 
-## Not verified
-These items need CI or devices; they were not run in the build environment.
-- Tauri desktop compile and installers (no WebKitGTK here; `Cargo.lock` resolved, `tauri.conf.json` valid against the CLI schema)
-- Isolation-hook behaviour and capability enforcement at runtime
-- SQLite storage on real desktop and mobile builds
-- Capacitor native builds: Gradle and Xcode. The projects were generated and hardened, but not compiled.
-- Code signing and notarisation (no certificates yet)
-- Device tests on iPhone, iPad and Android, including the 3D monogram on iPad
-- `.rslbak` file association behaviour
-- Live exchange responses for the v2.2 asset classes (instrument types, weekend bars) and a replay on real history; WebKit (Safari) run of the acceptance suite
+## Licence
+Personal edition (ADR-0004): © rsLozano, all rights reserved (`LICENSE`). The source is published for reading; no
+licence is granted to copy, modify, publish or distribute it without written permission. Third-party components keep
+their own licences (`THIRD-PARTY-NOTICES.txt`). Exchange names only identify markets; no affiliation or endorsement.
+
+Created by rsLozano.
