@@ -1,4 +1,4 @@
-# rsL Confluence Terminal · 2.8.0 (build 20261118)
+# rsL Confluence Terminal · 2.8.1 (build 20261203)
 
 A multi-indicator market scanner for crypto, with tokenised stocks, FX and commodities where exchanges list them.
 Each asset gets 18 indicator votes on **closed bars only**, combined into one Master Signal. Every signal is recorded
@@ -7,7 +7,7 @@ places an order** on any exchange.
 
 ## What it does
 - **Scanner.** Up to 200 assets per source (100 by default), loaded progressively (watch list or top 10 first, then
-  batches of 20), on timeframes from 1 minute to 1 month. Public market data from seven exchanges, keyless: no account, no API key needed.
+  batches of 20), on timeframes from 1 minute to 1 month. Public market data from eight exchanges, keyless: no account, no API key needed.
 - **Measurement.** A signal ledger records every scored bar with its engine id and measures it after fees and
   slippage; replay backtests, a trials register, deflated Sharpe, shuffle and momentum benchmarks.
 - **Paper trading (simulated only).** Risk engine, proposals and approval, simulated fills, journal, kill switch and a
@@ -19,9 +19,10 @@ places an order** on any exchange.
 
 ## Download
 Builds for each platform are on the [Releases](https://github.com/pbl-rslozano/rsl-confluence-v2/releases) page
-(`v2.8.0-windows`, `-macos`, `-linux`, `-android`, `-iphone`, `-web`).
+(`v2.8.1-windows`, `-macos`, `-linux`, `-android`, `-iphone`, `-web`). 2.8.1 is published for Windows first; the other
+platforms follow once it is confirmed, until then their latest build is 2.8.0.
 
-| Platform | Package | Signing (2.8.0) |
+| Platform | Package | Signing (2.8.x) |
 |---|---|---|
 | Windows | `.msi`, `-setup.exe` | unsigned (SmartScreen shows *Unknown publisher*) |
 | macOS 15+ | universal `.dmg` | ad-hoc signed, not notarised (*Open Anyway* in Settings) |
@@ -58,7 +59,7 @@ suite; a build that breaks a rule fails.
 
 ## Run the app without building
 1. Install **Node.js LTS** once (https://nodejs.org).
-2. Unzip `rsL-Confluence-2.8.0-pwa.zip` from the `v2.8.0-web` release into a folder.
+2. Unzip `rsL-Confluence-<version>-pwa.zip` from the latest `-web` release (for example `v2.8.0-web`) into a folder.
 3. Double-click **`Start-Confluence-Terminal.cmd`** (Windows) or run `./start-confluence-terminal.sh` (macOS/Linux).
    The app opens on `http://127.0.0.1:8770/`, reachable from this computer only. Keep the launcher window open.
 
@@ -74,7 +75,7 @@ pnpm test && pnpm lint                         # kit · engine · measurement ·
 node tools/release-check.mjs --with-tests      # release checks R1–R25
 pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
 pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
-pnpm build:pwa                                 # → dist/rsL-Confluence-2.8.0-pwa.zip (+ .sha256)
+pnpm build:pwa                                 # → dist/rsL-Confluence-2.8.1-pwa.zip (+ .sha256)
 pnpm build:desktop                             # Tauri (needs Rust + platform toolchain)
 ```
 Acceptance: build static, serve `apps/confluence/web/out` on `127.0.0.1:8770`, then run
@@ -100,14 +101,14 @@ rsl-confluence/
 
 ## Docs
 - **User guides:** `docs/user-guide/en.md`, `docs/user-guide/ar.md`
-- **Architecture decisions:** `docs/adr/` (0001–0020), among them 0003 network allowlist, 0004 personal edition,
+- **Architecture decisions:** `docs/adr/` (0001–0023), among them 0003 network allowlist, 0004 personal edition,
   0007 measurement layer, 0010 paper execution, 0014 build protection, 0016 scenarios, 0017 Confluence v2,
-  0018 new venues, 0019 cloud backup
+  0018 new venues, 0019 cloud backup, 0021 exchange-scan fixes and Gate.io, 0022 chart studies
 - **Security:** `docs/security-controls.md` (ASVS 5.0 / MASVS v2.1)
 - **Measurement and paper trading:** `docs/measurement.md`, `docs/paper-trading.md`, `docs/asset-classes.md`
 - **Recorder and Claude connection:** `docs/recorder.md`, `docs/claude-mcp.md`
 - **Runbooks:** release and sign, phone builds, rotate a key, restore from backup, migrate legacy data
-- **Translations:** `docs/translation-review.md` (tier-1 translations of 2.8.0 are pending review, ADR-0020)
+- **Translations:** `docs/translation-review.md` (tier-1 translations of 2.8.x are pending review, ADR-0020, ADR-0023)
 - **Releases:** `CHANGELOG.md`, `docs/github-platform-releases.md`
 
 ## Licence
