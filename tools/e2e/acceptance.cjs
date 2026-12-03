@@ -1482,7 +1482,9 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && document.querySelectorAll("tbody tr").length === 1, null, { timeout: 15000 });
     const stockText = await p.locator("tbody").textContent();
-    const sessionNote = await p.locator('[role="note"]').count();
+    // Count the market-hours note itself: other notes (such as the macro-event notice before a scheduled release) can
+    // share the banner area on some days and must not change this check's result.
+    const sessionNote = await p.locator('[role="note"]').filter({ hasText: "The underlying market closes after hours" }).count();
     record("M-5", "Stocks class lists the tokenised stock with a class badge and the market-hours note", /TSLAB/.test(stockText) && sessionNote === 1, stockText.slice(0, 60));
     await p.getByRole("combobox", { name: "Asset class" }).click();
     await p.getByRole("option", { name: "All classes" }).click();
