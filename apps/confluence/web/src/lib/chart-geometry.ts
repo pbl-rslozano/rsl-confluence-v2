@@ -133,3 +133,15 @@ export function priceY(price: number, g: { lo: number; hi: number; top: number; 
 export function spanRect(a: number, b: number): { y: number; h: number } {
   return { y: Math.min(a, b), h: Math.abs(a - b) };
 }
+
+/**
+ * v2.8.1 (ADR-0022): position of a series bar on the drawn axis, in bucket units. `i` is the slice index (bar index
+ * minus the view start), `n` the slice length, `k` bars per drawn candle (end-aligned, as bucketBars). The result is
+ * fractional only for bars outside the slice (chart studies extrapolate there and the price-pane clip cuts them);
+ * inside the slice it is the bucket that holds the bar.
+ */
+export function bucketPos(i: number, n: number, k: number): number {
+  const nb = Math.ceil(n / k);
+  if (i >= 0 && i < n) return Math.max(0, nb - 1 - Math.floor((n - 1 - i) / k));
+  return nb - 1 - (n - 1 - i) / k;
+}

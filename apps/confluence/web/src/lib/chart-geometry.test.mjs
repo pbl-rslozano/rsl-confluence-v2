@@ -160,3 +160,18 @@ test("spanRect never collapses a reflected body", () => {
     assert.equal(b.y, priceY(Math.max(o, c), g));
   }
 });
+
+test("bucketPos: maps a bar to the drawn candle that holds it (ADR-0022)", async () => {
+  const { bucketPos } = await import("./chart-geometry.ts");
+  const slice = bars(23);
+  for (const k of [1, 2, 3, 5]) {
+    const { ends } = bucketBars(slice, k);
+    for (let i = 0; i < slice.length; i++) {
+      const b = bucketPos(i, slice.length, k);
+      assert.ok(Number.isInteger(b) && b >= 0 && b < ends.length, `k=${k} i=${i}`);
+      assert.ok(ends[b] >= i && (b === 0 || ends[b - 1] < i), `k=${k} i=${i} → bucket ${b}`);
+    }
+  }
+  assert.equal(bucketPos(-1, 10, 1), -1, "left of the view extrapolates");
+  assert.equal(bucketPos(12, 10, 1), 12, "right of the view extrapolates");
+});
