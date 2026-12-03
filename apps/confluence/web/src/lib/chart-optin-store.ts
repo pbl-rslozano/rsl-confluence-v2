@@ -7,7 +7,8 @@
  * `useChartOptIn()` user through a tiny subscription; other tabs through the `storage` event.
  */
 export const OPTIN_KEY = "ct-chart-optin-v1";
-export const OPTIN_IDS = ["fund-ribbon", "fund-panel", "heikin-ashi", "reflect"] as const;
+/** v2.8.1 (ADR-0022): the four chart studies append here; they are display only and never vote. */
+export const OPTIN_IDS = ["fund-ribbon", "fund-panel", "heikin-ashi", "reflect", "supertrend", "darvas", "fib", "elliott"] as const;
 export type ChartOptIn = (typeof OPTIN_IDS)[number];
 
 const NONE: readonly ChartOptIn[] = Object.freeze([]) as readonly ChartOptIn[];

@@ -11,7 +11,8 @@ import { formatAxisTicks } from "@/lib/money";
 import { useRsl } from "@/rsl/RslContext";
 import { clearChartOptIn, useChartOptIn } from "@/lib/chart-optin";
 import { OPTIN_IDS } from "@/lib/chart-optin-store";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/use-media-query";
+import { computeStudies, darvasLayer, overLayers, studyNotes, studyRange, type StudyGeometry } from "./chart-studies";
 import {
   type ChartProjection, type PlayAction, type PlayState, SC_PLAY_MS,
   bandsAtSlots, bucketBars, bucketForward, heikinAshi, initialTab, playLabel, playReducer, plotFrac, plotSpan, priceY, projectionSlots, spanRect,
@@ -84,7 +85,10 @@ const RIBBON_H = 6;
 const RIBBON_COLOURS = { up: "#34d399", down: "#fb7185", grey: "#71717a" } as const;
 
 /** Indicators-menu labels of the opt-in rows. */
-const OPTIN_LABELS = { "fund-ribbon": "chart.fundRibbon", "fund-panel": "chart.fundPanel", "heikin-ashi": "chart.heikinAshi", reflect: "chart.reflect" } as const;
+const OPTIN_LABELS = {
+  "fund-ribbon": "chart.fundRibbon", "fund-panel": "chart.fundPanel", "heikin-ashi": "chart.heikinAshi", reflect: "chart.reflect",
+  supertrend: "chart.supertrend", darvas: "chart.darvas", fib: "chart.fib", elliott: "chart.elliott",
+} as const;
 
 const LAYERS = {
   "ema-fast": "Fast EMA",
@@ -159,6 +163,16 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   const showHa = optIns.has("heikin-ashi");
   const reflect = optIns.has("reflect");
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  // v2.8.1 (ADR-0022): chart studies, display only. Computed on the full series of real closed candles, once per data
+  // or toggle change (not on every pan), and drawn only from the bar on which each became known.
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const showSt = optIns.has("supertrend");
+  const showDv = optIns.has("darvas");
+  const showFib = optIns.has("fib");
+  const showEw = optIns.has("elliott");
+  const studies = useMemo(() => computeStudies(klines, { supertrend: showSt, darvas: showDv, fib: showFib, elliott: showEw }), [klines, showSt, showDv, showFib, showEw]);
+  const anyStudy = showSt || showDv || showFib || showEw;
+  const clipId = `st-clip-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const total = klines.length;
   const [view, setView] = useState<ChartView>(() => initialView(total, visible));
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -344,6 +358,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       if (showBollinger) { yield* bbUpper; yield* bbLower; }
       for (const s of series) yield* s.values;
       if (haSlice) for (const c of haSlice) { yield c.low; yield c.high; }
+      yield* studyRange(studies, start, v.end, klines.length);
       if (simOn) {
         for (const b of projection.bands.slice(0, projection.horizon)) { yield b.p025; yield b.p975; }
         for (const p of simPaths!) for (const c of p.candles) { yield c.low; yield c.high; }
@@ -412,14 +427,20 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       timeTicks.push({ x: x(idx), label: fmtTime(bars[idx].time) });
     }
     const sim = simOn ? { slots, paths: simPaths!, bands: bandsAtSlots(projection.bands.slice(0, projection.horizon), k), anchor: bars[bars.length - 1].close } : null;
-    return { slice: bars, ha: haBars, sim, perBar: k, x, y, bodyW, step, bbUpper: bbU, bbLower: bbL, histogram, histTop, histZero, histY, volY, volTop, ticks, timeTicks, series, ribbon, panel, marks };
-  }, [klines, start, v.end, hidden, periods, showBollinger, showMacd, priceH, chartW, formatAxis, convertPrice, showRibbon, fundTrend, showPanel, fundSize, panelScores, showHa, projection, reflect]);
+    return { slice: bars, ha: haBars, sim, perBar: k, ends: bucketEnds, n: slice.length, x, y, bodyW, step, bbUpper: bbU, bbLower: bbL, histogram, histTop, histZero, histY, volY, volTop, ticks, timeTicks, series, ribbon, panel, marks };
+  }, [klines, start, v.end, hidden, periods, showBollinger, showMacd, priceH, chartW, formatAxis, convertPrice, showRibbon, fundTrend, showPanel, fundSize, panelScores, showHa, projection, reflect, studies]);
 
   /* Static layers are memoised: moving the pointer re-renders only the crosshair and readout (review #6). */
   const layers = useMemo(() => {
     if (!model) return null;
     const { slice, ha, x, y, bodyW, step, bbUpper, bbLower, histogram, histTop, histZero, histY, volY, volTop, ticks, timeTicks, series, ribbon, panel, marks } = model;
     const panelTop = volTop + (showVolume ? VOL_H : 0);
+    // v2.8.1 (ADR-0022): chart studies. Nothing is emitted (no group, no clip path) while every study is off.
+    const sg: StudyGeometry | null = anyStudy ? {
+      klines, start, n: model.n, k: model.perBar, ends: model.ends, bars: slice, x, y, step,
+      top: PAD_T, height: priceH, left: PAD_L, plotW: slice.length * step,
+    } : null;
+    const stText = { t: (key: string) => t(key), formatPrice, formatTime: fmtTime, phone: isPhone };
     const viewH = panelTop + (panel ? PANEL_H : 0) + PAD_B;
     let bandPath = "";
     let firstUp = true;
@@ -500,6 +521,12 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
               Volume
             </text>
           </g>}
+          {sg && (
+            <defs>
+              <clipPath id={clipId}><rect x={PAD_L} y={PAD_T} width={sg.plotW} height={priceH} /></clipPath>
+            </defs>
+          )}
+          {sg && darvasLayer(studies, sg, stText, clipId)}
           <g data-testid="price-candles" data-ha={ha ? "1" : undefined}>
             {(ha ?? slice).map((c, i) => {
               const color = c.close >= c.open ? "#34d399" : "#fb7185";
@@ -514,6 +541,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
               );
             })}
           </g>
+          {sg && overLayers(studies, sg, stText, clipId)}
           {ribbon && <g data-fund="ribbon">
             {ribbon.map((val, i) => {
               const st = ribbonStyle(val);
@@ -613,7 +641,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
           ))}
       </>
     );
-  }, [model, showBollinger, showMacd, showVolume, viewW, chartW, t, fundRankLabel, reflect]);
+  }, [model, showBollinger, showMacd, showVolume, viewW, chartW, t, fundRankLabel, reflect, anyStudy, klines, start, priceH, studies, clipId, isPhone, formatPrice]);
 
   /* v2.8 (WP22): projection. Static part (area, bands, median, "now", label) is memoised apart from the
      candles, which change with the tab and the Play state only. */
@@ -960,6 +988,11 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       </div>
       {(showRibbon || showPanel) && fundTrendNote && <p className="mt-1 px-1 text-[10px] text-zinc-500" data-testid="fund-trend-note">{fundTrendNote}</p>}
       {showPanel && panelNote && <p className="mt-1 px-1 text-[10px] text-zinc-500" data-testid="fund-panel-note">{panelNote}</p>}
+      {anyStudy && (
+        <p className="mt-1 px-1 text-[10px] text-zinc-500" data-testid="study-notes">
+          {[t("chart.studiesNote"), ...studyNotes(studies, (key) => t(key))].join(" · ")}
+        </p>
+      )}
 
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
