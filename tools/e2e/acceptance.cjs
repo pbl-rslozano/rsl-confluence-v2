@@ -3486,6 +3486,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await lab.getByRole("tab", { name: "1 Build" }).click();
     await lab.getByLabel("Strategy name").fill("SL flips");
     await lab.getByRole("button", { name: "Save strategy", exact: true }).click();
+    // "Saved." appears once the write has completed; reloading before it would race the write.
+    await lab.getByRole("status").filter({ hasText: "Saved." }).waitFor({ timeout: 10000 }).catch(() => null);
     await p.reload({ waitUntil: "domcontentloaded" });
     await waitRows(p);
     await p.getByTestId("ws-lab").click();
