@@ -12,11 +12,11 @@ let ctx;
 before(async () => { ctx = await fixtureClient(); });
 after(async () => { await ctx.close(); rmSync(ctx.fx.dir, { recursive: true, force: true }); });
 
-test("tools/list: exactly the seven analyst tools, read-only except log_trial", async () => {
+test("tools/list: exactly the eight analyst tools, read-only except log_trial", async () => {
   const { tools } = await ctx.client.listTools();
   const names = tools.map((t) => t.name).sort();
   assert.deepEqual(names, [...TOOL_NAMES].sort());
-  assert.deepEqual(names, ["latest_signals", "ledger_overview", "list_trials", "log_trial", "performance_report", "query_ledger", "recorder_health"]);
+  assert.deepEqual(names, ["explain_rules", "latest_signals", "ledger_overview", "list_trials", "log_trial", "performance_report", "query_ledger", "recorder_health"]);
   for (const t of tools) {
     const words = t.name.split("_");
     assert.ok(!words.some((w) => /^(order|orders|trade|buy|sell|withdraw|transfer|delete|remove|edit|update|key|keys|place|cancel)$/.test(w)), t.name);
@@ -217,4 +217,47 @@ test("every response ends with the disclaimer, errors included", async () => {
     const res = await ctx.raw(name, args);
     assert.ok(res.content[0].text.endsWith(DISCLAIMER), `${name} ${JSON.stringify(args)}`);
   }
+});
+
+// v2.9 (WP33): explain_rules validates and describes with the app's own condition library.
+test("explain_rules: a valid rule set gets its id, timeframes and plain-English conditions", async () => {
+  const rules = { v: 1, tfs: ["4h", "1d"], root: { op: "all", items: [
+    { kind: "ma", params: { type: "ema", len: 200, side: "above" }, tf: 1 },
+    { kind: "rsi", params: { lo: 40, hi: 60 }, within: 3 },
+    { kind: "squeeze", params: {}, not: true },
+  ] } };
+  const r = await ctx.call("explain_rules", { rules });
+  assert.equal(r.valid, true);
+  assert.match(r.id, /^[0-9a-f]{16}$/);
+  assert.deepEqual(r.timeframes, ["4h", "1d"]);
+  assert.deepEqual(r.conditions.map((c) => [c.path, c.timeframe]), [["0", "1d"], ["1", "4h"], ["2", "4h"]]);
+  assert.equal(r.conditions[0].text, "Close above EMA 200");
+  assert.match(r.conditions[1].text, /RSI \(14\) between 40 and 60 \(on any of the last 3 closed candles\)/);
+  assert.match(r.conditions[2].text, /^NOT: Bollinger/);
+  assert.ok(r.notes.some((n) => /never change a vote/.test(n)));
+});
+
+test("explain_rules: an invalid rule set lists the validator's errors; exactly one input is required", async () => {
+  const r = await ctx.call("explain_rules", { rules: { v: 1, tfs: ["4h", "1h"], root: { op: "all", items: [{ kind: "rsi", params: { lo: 70, hi: 30 } }] } } });
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => /ascend/.test(e)) && r.errors.some((e) => /rsi lo must be below hi/.test(e)), JSON.stringify(r.errors));
+  const both = await ctx.client.callTool({ name: "explain_rules", arguments: {} });
+  assert.equal(both.isError, true);
+  assert.match(both.content[0].text, /exactly one of rules or chart_read/);
+  assert.ok(both.content[0].text.endsWith(DISCLAIMER));
+});
+
+test("explain_rules: a copied chart read becomes sentences plus the preset Scan for this setup would use", async () => {
+  const chart_read = { app: "rsL Confluence Terminal", kind: "chart-read", v: 1, read: { v: 1, tf: "4h", bar: Date.UTC(2026, 11, 4), regime: "bull", preset: "bullTrend",
+    items: [{ id: "trend", dir: "up", since: 6 }, { id: "fib", lo: 0.5, hi: 0.618 }, { id: "ledger", n: 41, h: 6, mean: 0.006, lo: -0.002, hi: 0.014 }] } };
+  const r = await ctx.call("explain_rules", { chart_read });
+  assert.equal(r.valid, true);
+  assert.equal(r.regime, "Bullish trend");
+  assert.equal(r.sentences[0], "SuperTrend up, 6 candles since it turned.");
+  assert.equal(r.sentences[1], "Price is in the 50 %–61.8 % zone of the last confirmed swing.");
+  assert.match(r.sentences[2], /41 similar setups, mean 0.60 % after fees over 6 candles \(bootstrap 95 % range -0.20 … 1.40 %\)/);
+  assert.equal(r.scanForThisSetup.valid, true);
+  assert.equal(r.scanForThisSetup.conditions.length, 4);
+  const bad = await ctx.call("explain_rules", { chart_read: { hello: 1 } });
+  assert.equal(bad.valid, false);
 });

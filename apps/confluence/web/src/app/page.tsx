@@ -84,7 +84,7 @@ import {
   createBatcher, initialRows, liveOnly, priorityOrder, PRIORITY_TOP, ProgressiveRows, recordable, rememberedTickers, rememberTickers,
   UI_BATCH_MS, type Freshness,
 } from "@/lib/progressive-scan";
-import { displaySeries, loadStoredSeries, prefetchOtherTimeframes, type SeriesCache } from "@/lib/progressive-load";
+import { displaySeries, loadStoredSeries, prefetchOtherTimeframes, seriesKey, type SeriesCache } from "@/lib/progressive-load";
 import {
   barCloseTime,
   contiguousTail,
@@ -119,6 +119,7 @@ import { ScannerInbox } from "@/components/scanner-inbox";
 import { ScannerWatchlists, type Watchlist } from "@/components/scanner-watchlists";
 import { SavedScans } from "@/components/saved-scans";
 import { FilterBar, RuleCell } from "@/components/filter-bar";
+import { ChartReadSection } from "@/components/chart-read";
 import { useRuleScan } from "@/lib/use-rule-scan";
 import { rebaseRules } from "@/lib/rule-scan";
 import { validateRuleSet, type RuleSet } from "@/lib/conditions";
@@ -1580,6 +1581,12 @@ export default function Home() {
   const filterRules = activeRules && activeRules.root.items.length > 0 ? activeRules : null;
   const ruleScan = useRuleScan({ rows, rules: filterRules, source: scanSrc, baseTf: scanTf, cache: seriesCache, profile: scoringProfile });
 
+  // v2.9 (WP33): chart read — higher-timeframe series the session already has for the open asset, and the ledger rows.
+  const detailSrc = detailAsset?.src, detailPair = detailAsset?.pair;
+  const readCached = useCallback((tf: string) => (detailSrc && detailPair ? seriesCache.get(seriesKey(detailSrc, tf, detailPair)) : undefined), [seriesCache, detailSrc, detailPair]);
+  const readLedgerRows = useCallback(() => ledgerStore.all(), [ledgerStore]);
+  const scanForSetup = useCallback((rs: RuleSet) => { setRules(rs); setRulesOpen(true); setDetailAsset(null); }, []);
+
   /* ---- derived / filtered / sorted ---- */
   const visible = useMemo(() => {
     let r = rows;
@@ -2553,6 +2560,10 @@ export default function Home() {
               )}
 
               {!chartReplay && <>
+              {/* v2.9 (WP33): rule-based chart read, collapsed; display only. */}
+              {detailAsset.klines.length > 1 && (
+                <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} t={t} />
+              )}
               {/* reversal + trend panel */}
               <ReversalPanel r={detailAsset.reversal} />
 

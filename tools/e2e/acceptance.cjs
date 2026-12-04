@@ -3411,6 +3411,75 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.9 (WP33, ADR-0024): chart read — collapsed, rule-based, display only ===== */
+  /* acceptance-ids: CR-1, CR-2, CR-3, CR-4 */
+  {
+    const c = await newContext(browser);
+    await c.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin });
+    await mockExchanges(c);
+    // A steady uptrend with small swings on every symbol, so the regime is a clear bullish trend.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      const rows = [];
+      let px = 100;
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= 1.004 + 0.003 * Math.sin(i / 5);
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.001), String(Math.min(o, px) * 0.999), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.getByRole("button", { name: /^BTC/ }).first().click();
+    await p.getByTestId("price-chart").waitFor({ timeout: 15000 });
+    const read = p.getByTestId("chart-read");
+    await read.waitFor({ timeout: 10000 });
+    const badge = p.getByTestId("regime-badge");
+    // CR-1: present after the chart, closed, its summary carries the regime badge and the display-only note.
+    const cr1 = await read.evaluate((el) => {
+      const chart = document.querySelector('[data-testid="price-chart"]');
+      return { open: el.open, after: !!chart && !!(chart.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING), summary: el.querySelector("summary")?.textContent ?? "",
+        itemsVisible: !!el.querySelector('[data-testid="chart-read-items"]')?.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }) };
+    });
+    cr1.regime = await badge.getAttribute("data-regime");
+    record("CR-1", "Chart read at rest: one collapsed section after the price chart; its summary shows \"Chart read\", the regime badge (Regime: Bullish trend on a steady uptrend) and \"Rule-based · display only · not a forecast\"; no sentences visible",
+      cr1.open === false && cr1.after && cr1.regime === "bull" && /Chart read/.test(cr1.summary) && /Regime: Bullish trend/.test(cr1.summary) && /Rule-based · display only · not a forecast/.test(cr1.summary) && !cr1.itemsVisible, cr1);
+    // CR-2: opened, rule-based sentences and the owner's ledger line (no matured setups in a fresh ledger).
+    await read.locator("summary").click();
+    await p.waitForFunction(() => !/reading…/.test(document.querySelector('[data-testid="chart-read-items"] [data-item="ledger"]')?.textContent ?? "reading…"), null, { timeout: 15000 }).catch(() => null);
+    const items = await read.locator('[data-testid="chart-read-items"] li').evaluateAll((li) => li.map((x) => [x.getAttribute("data-item"), x.textContent.trim()]));
+    const ids = items.map((x) => x[0]);
+    const text = (id) => items.find((x) => x[0] === id)?.[1] ?? "";
+    record("CR-2", "Chart read opened: sentences for the trend (SuperTrend up), the trend strength (trending, efficiency ratio and ADX) and the owner's ledger (no setup with a known outcome yet in a fresh ledger)",
+      /^Trend: SuperTrend up/.test(text("trend")) && /^Strength: trending \(efficiency ratio [\d.]+, ADX [\d.]+\)$/.test(text("strength")) && /^Your ledger: no .*setup on this asset and timeframe with a known outcome yet$/.test(text("ledger")) && ids.at(-1) === "ledger",
+      { items });
+    // CR-4: Copy for Claude puts a display-only JSON on the clipboard (asset, timeframe, the read; no keys).
+    await read.getByRole("button", { name: "Copy for Claude", exact: true }).click();
+    const copied = await read.getByRole("status").textContent().catch(() => "");
+    const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+    let payload = null; try { payload = JSON.parse(clip); } catch { /* not JSON */ }
+    record("CR-4", "Copy for Claude: the clipboard holds the chart read as JSON (kind chart-read, v 1, pair, source, timeframe, engine id, the read with its items, a display-only note) and nothing secret; the sheet confirms",
+      !!payload && payload.kind === "chart-read" && payload.v === 1 && payload.pair === "BTCUSDT" && payload.source === "binance" && payload.timeframe === "4h" && /^[0-9a-f]{16}$/.test(payload.engine)
+        && payload.read?.regime === "bull" && Array.isArray(payload.read?.items) && payload.read.items.length >= 2 && /never an order/.test(payload.note) && !/key|secret|token|password/i.test(Object.keys(payload).join(",")) && /^Copied/.test(copied ?? ""),
+      payload ? { keys: Object.keys(payload), items: payload.read?.items?.map((x) => x.id), copied } : { clip: clip.slice(0, 80) });
+    // CR-3: Scan for this setup closes the sheet and puts the regime's preset into the scanner filters.
+    await read.getByRole("button", { name: "Scan for this setup", exact: true }).click();
+    await p.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    const bar = p.getByTestId("filter-bar");
+    await bar.waitFor({ timeout: 10000 }).catch(() => null);
+    await p.waitForFunction(() => /match/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? ""), null, { timeout: 30000 }).catch(() => null);
+    const cr3 = { dialog: await p.locator('[role="dialog"]').count(), chips: await bar.getByTestId("rule-chip").count(), tfs: await bar.getByTestId("rule-tf").allTextContents(),
+      status: ((await p.getByTestId("rule-status").textContent().catch(() => "")) ?? "").trim(), pressed: await p.getByTestId("rules-toggle").getAttribute("aria-pressed") };
+    record("CR-3", "Scan for this setup: the sheet closes and the filter bar holds the Bullish trend preset (4 conditions) on the chart's 4h timeframe; the list is filtered (\"N of M match\", BTC among the matches)",
+      cr3.dialog === 0 && cr3.chips === 4 && cr3.tfs.map((x) => x.trim()).join(",") === "4h" && /^[1-9]\d* of \d+ match/.test(cr3.status) && cr3.pressed === "true" && (await p.getByRole("button", { name: /^BTC/ }).count()) > 0, cr3);
+    await c.close();
+  }
+
   /* ===== v2.9 (WP32): scanner rules on a venue with a tight request limit (Upbit through the web relay, Origin pacing) ===== */
   /* acceptance-ids: FS-5 */
   {

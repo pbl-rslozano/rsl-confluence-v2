@@ -13,7 +13,8 @@ import type { Kline } from "./indicators";
 import type { EngineView, EvalResult, RuleSet } from "./conditions";
 import { ruleId } from "./conditions";
 import { tfMs } from "./conditions-tf";
-import { evaluateRow, fetchEstimate, htfFromBase, missingTfs, regimeOf, ruleNeedsFetch, type Regime } from "./rule-scan";
+import { evaluateRow, fetchEstimate, missingTfs, regimeOf, ruleNeedsFetch, type Regime } from "./rule-scan";
+import { knownHtfSeries } from "./chart-read";
 import { loadSeries, seriesKey, type SeriesCache } from "./progressive-load";
 import { scoreSeries } from "./scan-pipeline";
 import { usesDirectFetch, type DataSource } from "./market-client";
@@ -61,11 +62,6 @@ function engineTfs(rs: RuleSet): Set<number> {
   return out;
 }
 
-/** A cached higher-timeframe series is usable when its newest bar closed no earlier than one interval before the base close. */
-function freshEnough(k: readonly Kline[] | undefined, htfMs: number, baseClose: number): boolean {
-  const last = k?.at(-1);
-  return !!last && baseClose - (last.time + htfMs) < htfMs;
-}
 
 interface Computed {
   results: Map<string, EvalResult>;
@@ -82,18 +78,10 @@ function computeRuleScan(
   const regimes = new Map<string, (Regime | null)[]>();
   const missing: { pair: string; tf: string }[] = [];
   if (!rules) return { results, regimes, missing };
-  const baseMs = tfMs(baseTf) ?? 0;
   const needEngine = engineTfs(rules);
   for (const row of rows) {
     if (!row.klines.length) continue;
-    const baseClose = row.klines.at(-1)!.time + baseMs;
-    const htfSeries = rules.tfs.map((tf, j) => {
-      if (j === 0) return row.klines;
-      const local = htfFromBase(row.klines, baseTf, tf);
-      if (local) return local;
-      const cached = cache.get(seriesKey(source, tf, row.pair));
-      return freshEnough(cached, tfMs(tf) ?? 0, baseClose) ? cached : undefined;
-    });
+    const htfSeries = rules.tfs.map((tf, j) => (j === 0 ? row.klines : knownHtfSeries(row.klines, baseTf, tf, cache.get(seriesKey(source, tf, row.pair)))));
     const r = evaluateRow(rules, row, (j) => htfSeries[j], {
       engineFor: (j, k) => (needEngine.has(j) ? (i: number) => {
         if (i !== k.length - 1) return null;

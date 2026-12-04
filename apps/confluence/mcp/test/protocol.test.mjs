@@ -60,7 +60,7 @@ async function roundTrip(t, srv) {
   srv.notify("notifications/initialized", {});
 
   const list = await srv.request("tools/list", {});
-  assert.equal(list.result.tools.length, 7);
+  assert.equal(list.result.tools.length, 8);
 
   const ov = await srv.request("tools/call", { name: "ledger_overview", arguments: {} });
   const text = ov.result.content[0].text;

@@ -16,6 +16,13 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   series, ask first with an estimate and offer **View on** Binance, OKX, Bybit or Gate.io (owner decision, 4 Dec 2026).
   Kept on the device and carried by saved scans. 85 new keys in all 18 catalogs (Arabic drafts pending review);
   acceptance FS-1 … FS-6; unit tests `rule-scan.test.mjs`. Workspace tabs move to WP34 (ruling, see the plan).
+- **WP33 chart read:** a collapsed **Chart read** row under the chart with the regime badge (Bullish trend, Bearish trend,
+  Squeeze, Sideways range, Mixed). Opened: rule-based lines for SuperTrend, trend strength (efficiency ratio, ADX),
+  Darvas, Fibonacci, Elliott, the next two timeframes and the owner's own ledger for the same setup (after fees, 6
+  candles, bootstrap 95 % range from 5 setups). **Scan for this setup** fills the scanner filters with the regime's
+  preset; **Copy for Claude** copies the read as JSON. The read-only analyst server gains `explain_rules` (eighth tool,
+  ADR-0009 amendment; server 2.4.0). Display only. 31 new keys in all 18 catalogs (Arabic drafts pending review);
+  acceptance CR-1 … CR-4; unit tests `chart-read.test.mjs` and the server's `explain_rules` tests.
 
 # v2.8.2 — 3 December 2026 · build 20261203
 
