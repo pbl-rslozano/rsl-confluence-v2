@@ -76,7 +76,7 @@ interface Computed {
 /** Answer every row on what is known now; list the higher-timeframe series undecided rows still need. */
 function computeRuleScan(
   rows: readonly RuleScanRow[], rules: RuleSet | null, source: DataSource, baseTf: string, cache: SeriesCache,
-  profile: ScoringProfile | null, engineMemo: Map<string, EngineView>, failed: Set<string>,
+  profile: ScoringProfile | null, engineMemo: Map<string, EngineView>, failed: Set<string>, regimeMemo: Map<string, Regime | null>,
 ): Computed {
   const results = new Map<string, EvalResult>();
   const regimes = new Map<string, (Regime | null)[]>();
@@ -108,7 +108,17 @@ function computeRuleScan(
       } : undefined),
     });
     results.set(row.pair, r);
-    regimes.set(row.pair, rules.tfs.map((tf, j) => (htfSeries[j] ? regimeOf(htfSeries[j]!, tf) : null)));
+    regimes.set(row.pair, rules.tfs.map((tf, j) => {
+      const k = htfSeries[j];
+      if (!k?.length) return null;
+      // Memo per series state: regime tags are recomputed only when a series gains a bar.
+      const key = `${source}|${tf}|${row.pair}|${k.at(-1)!.time}|${k.length}`;
+      if (!regimeMemo.has(key)) {
+        if (regimeMemo.size > 4000) regimeMemo.clear();
+        regimeMemo.set(key, regimeOf(k, tf));
+      }
+      return regimeMemo.get(key)!;
+    }));
     for (const j of missingTfs(r)) {
       if (!failed.has(`${source}|${rules.tfs[j]}|${row.pair}`)) missing.push({ pair: row.pair, tf: rules.tfs[j] });
     }
@@ -130,13 +140,14 @@ export function useRuleScan({ rows, rules, source, baseTf, cache, profile }: {
   // Session memos (stable objects): engine results of higher-timeframe series, and series that could not be fetched.
   const [engineMemo] = useState(() => new Map<string, EngineView>());
   const [failed] = useState(() => new Set<string>());
+  const [regimeMemo] = useState(() => new Map<string, Regime | null>());
 
   const id = useMemo(() => (rules ? ruleId(rules) : null), [rules]);
 
   const computed = useMemo(() => {
     void tick; // re-run when fetched series land in the cache
-    return computeRuleScan(rows, rules, source, baseTf, cache, profile, engineMemo, failed);
-  }, [rows, rules, source, baseTf, cache, profile, tick, engineMemo, failed]);
+    return computeRuleScan(rows, rules, source, baseTf, cache, profile, engineMemo, failed, regimeMemo);
+  }, [rows, rules, source, baseTf, cache, profile, tick, engineMemo, failed, regimeMemo]);
 
   const decision = ruleNeedsFetch(source, computed.missing.length);
   const canFetch = usesDirectFetch();
@@ -145,7 +156,7 @@ export function useRuleScan({ rows, rules, source, baseTf, cache, profile }: {
   // One fetch run per scanned row set, rule set, venue and approval. Progress (missing shrinking as series land) does
   // not restart it; a new scan or a changed rule set does.
   useEffect(() => {
-    const todo = computeRuleScan(rows, rules, source, baseTf, cache, profile, engineMemo, failed).missing;
+    const todo = computeRuleScan(rows, rules, source, baseTf, cache, profile, engineMemo, failed, regimeMemo).missing;
     const want = ruleNeedsFetch(source, todo.length);
     if (!canFetch || want === "none" || (want === "ask" && !approved)) return;
     const ac = new AbortController();
@@ -173,7 +184,7 @@ export function useRuleScan({ rows, rules, source, baseTf, cache, profile }: {
       if (!ac.signal.aborted) { setChecking(null); setTick((x) => x + 1); }
     })();
     return () => { ac.abort(); if (flush !== null) window.clearTimeout(flush); setChecking(null); };
-  }, [rows, rules, baseTf, profile, approved, canFetch, source, cache, engineMemo, failed]);
+  }, [rows, rules, baseTf, profile, approved, canFetch, source, cache, engineMemo, failed, regimeMemo]);
 
   // A new rule set or venue starts without remembered failures.
   useEffect(() => { failed.clear(); }, [id, source, failed]);
