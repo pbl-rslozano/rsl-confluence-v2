@@ -13,7 +13,7 @@ import { useRsl } from "../RslContext";
 import { Flag } from "./Flags";
 import { useMediaQuery, PHONE_QUERY } from "@/lib/use-media-query";
 import { HeaderTip } from "@/components/header-tip";
-import { languageShown } from "@/lib/language-gate";
+import { languageShown, releasedLanguage } from "@/lib/language-gate";
 import { CATALOGS } from "../i18n/catalogs";
 
 export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; onPicked?: () => void }) {
@@ -99,7 +99,8 @@ export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; o
             <Flag code={l.flag} />
             <span lang={l.code} dir={l.dir} className="lang-native font-medium">{l.native}</span>
             <span className="text-xs text-zinc-400">{l.english}</span>
-            {i18n.status(l.code) === "DRAFT" && <span className="ms-auto rounded border border-amber-500/40 px-1 text-[10px] uppercase text-amber-300">{t("lang.draft")}</span>}
+            {/* v2.9: anything not released (incl. an owner-approved tier-1 catalog still awaiting native review) reads as a draft. */}
+            {(i18n.status(l.code) === "DRAFT" || (i18n.status(l.code) === "APPROVED" && !releasedLanguage(l.code, CATALOGS))) && <span className="ms-auto rounded border border-amber-500/40 px-1 text-[10px] uppercase text-amber-300">{t("lang.draft")}</span>}
             {i18n.status(l.code) === "MACHINE-CHECKED" && <span className="ms-auto rounded border border-sky-500/40 px-1 text-[10px] text-sky-300">{t("lang.machineChecked")}</span>}
             {i18n.status(l.code) === "CERTIFIED" && <span className="ms-auto rounded border border-emerald-500/40 px-1 text-[10px] text-emerald-300">{t("lang.certified")}</span>}
           </li>
