@@ -120,7 +120,8 @@ Alerts are configured **only** through environment variables. The recorder never
 | Variable | |
 |---|---|
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Create a bot with @BotFather and send it a message. Get the chat id from `getUpdates`, or use a group id such as `-100…`. |
-| `ALERT_WEBHOOK_URL` | Your own **https** endpoint. It receives a JSON POST: `{ source, kind, text, disclaimer, pair, src, tf, ac, cfg, score, barOpen, barClose }`. |
+| `ALERT_WEBHOOK_URL` | Your own **https** endpoint. It receives a JSON POST: `{ schema: 1, source, kind, text, disclaimer, pair, src, tf, ac, cfg, score, barOpen, barClose, execution: "none" }` (v2.9: `schema` and `execution` added; workspace rule alerts use the schema below). |
+| `ALERT_WEBHOOK_SECRET` | Optional, at least 16 characters (recorder 2.6.0). Every webhook body is then signed: header `x-rsl-timestamp` (ms) and `x-rsl-signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with this secret. Check it on your endpoint and reject old timestamps. A shorter secret turns webhooks off. The secret lives only in the recorder's environment, is redacted from logs and is never written to disk. |
 | `ALERT_COOLDOWN_BARS` | Default `6`: the same series and alert kind stays quiet for this many bars. |
 | `ALERT_MAX_PER_CYCLE` | Default `10`: any further alerts in the same cycle are summarised in one message. |
 
@@ -212,6 +213,31 @@ event to `workspace-inbox.json`. Catch-up rows establish prior state.
 The recorder writes the revision, cursors and latest events atomically.
 Import the inbox file through **Alert inbox**. For a signal absent from
 the local ledger, import the recorder ledger and reopen the event.
+
+### Rule, strategy and regime alerts (v2.9, recorder 2.6.0)
+
+In the terminal, **Paper & Alerts → Export for the recorder** saves `workspace-rules.json` **version 2**: the switched-on
+alert rules made with **Alert me** (a saved scan's filters, a strategy's entry, a chart read's regime), each with its
+exchange, timeframe, pairs (empty = every pair the recorder scores) and channel. Place it in the recorder output folder,
+in place of a version 1 file; score-crossing and rank-rise entries may be copied into its `rules` list and keep working.
+(The local gateway's **Deploy active rule** still writes version 1 files only; use the file for version 2.)
+
+The recorder rebuilds every rule with the app's own library and ignores any whose id does not match its definition. On
+each newest closed bar of its own exchange and timeframe it evaluates the rule exactly as the app does — higher
+timeframes are built from the recorded candles, otherwise the rule is not answered — and an alert fires on the edge
+only: the rule holds now and did not on the bar before (a regime: the tag changed). Catch-up bars never alert. Each alert
+is written once to `workspace-inbox.json` (import it through **Alert inbox**) and, for `telegram` or `webhook` rules,
+sent to that channel only (if it is configured above). The webhook body is:
+
+```json
+{ "schema": 1, "source": "rsl-confluence-recorder", "kind": "rule-alert", "alert": "rules|strategy|regime",
+  "ruleId": "…16 hex…", "name": "…", "pair": "BTCUSDT", "src": "binance", "tf": "4h", "barOpen": 0, "barClose": 0,
+  "score": 0, "engine": "…", "side": "long (strategy only)", "regime": { "from": "range", "to": "bull" },
+  "text": "…", "execution": "none", "disclaimer": "analysis only — not financial advice" }
+```
+
+`execution` is always `"none"`: an alert is information. Nothing in the recorder places, relays or prepares an order;
+a live-bot option is reserved for a later build and would need its own owner decision (ADR-0025).
 
 ## Sequenced depth replay pilot
 

@@ -39,6 +39,16 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   turns the strategy's entry signals into paper proposals labelled with its name, through the unchanged owner-approval
   flow and risk engine. **Alert me** stays locked until the test passes (an early override is recorded). 32 new keys in
   all 18 catalogs (Arabic drafts pending review); acceptance FT-1 … FT-4; unit tests `forward-test.test.mjs`.
+- **WP36 alerts and the Paper & Alerts workspace (ADR-0025):** a third workspace with alert rules (channel, on/off,
+  **Export for the recorder**), recent alerts, the paper account (equity, positions, locks), forward tests and the
+  ledger. **Alert me** on saved scans with filters, on strategies (only after their forward test passed, or an early
+  override that is recorded) and on a chart read's regime. One rule definition (`alert-rules.ts`) is evaluated by the
+  app on each scan (in-app inbox) and by the recorder: closed candles, edge only (just became true; regime changed).
+  **Recorder 2.6.0:** `workspace-rules.json` version 2 (rules rebuilt by the app's library, ids checked), Telegram or a
+  **signed webhook** (HMAC-SHA256 with `ALERT_WEBHOOK_SECRET`; payload schema 1 with `"execution": "none"`; signal
+  webhooks gain `schema` and `execution` too). The browser contacts no alert host. Live bots: reserved, not built.
+  47 new keys in all 18 catalogs (Arabic drafts pending review); acceptance AL-1 … AL-5; unit tests
+  `alert-rules.test.mjs` and the recorder's workspace-rules v2 and signed-webhook tests.
 
 # v2.8.2 — 3 December 2026 · build 20261203
 

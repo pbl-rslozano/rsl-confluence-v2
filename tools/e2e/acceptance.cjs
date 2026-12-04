@@ -3660,6 +3660,149 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.9 (WP36, ADR-0025): Paper & Alerts — Alert me, in-app inbox, recorder file; information only, no order ===== */
+  /* acceptance-ids: AL-1, AL-2, AL-3, AL-4, AL-5 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    // Zigzag candles: the newest closed candle is up and the one before down, so "% change over 1 candle ≥ 0" has just become true.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      let px = 100 + [...(u.searchParams.get("symbol") || "X")].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 50;
+      const rows = [];
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= (n - 1 - i) % 2 === 0 ? 1.02 : 0.981;
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.002), String(Math.min(o, px) * 0.998), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
+    const p = await c.newPage();
+    const urls = [];
+    p.on("request", (rq) => urls.push(rq.url()));
+    const putPrefs = (id, doc) => p.evaluate(([key, value]) => new Promise((resolve) => {
+      const open = indexedDB.open("rsl-conf");
+      open.onerror = () => resolve(false);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("preferences", "readwrite");
+        tx.objectStore("preferences").put(value, key);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); resolve(false); };
+      };
+    }), [id, doc]);
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    const rowsN = await p.locator("tbody tr:has(td button)").count();
+    const ws = p.getByTestId("paper-alerts");
+    // AL-1: a third workspace in the list toolbar; at rest: the information-only banner, no rules, recent alerts, paper account, forward tests, ledger.
+    const tabs = await p.locator('[role="group"] [data-testid^="ws-"]').allTextContents();
+    await p.getByTestId("ws-alerts").click();
+    await ws.waitFor({ timeout: 10000 });
+    await p.getByTestId("al-equity").waitFor({ timeout: 10000 }).catch(() => null);
+    const al1 = {
+      tabs, tableVisible: await p.locator("table.market-table").isVisible(), banner: ((await p.getByTestId("al-banner").textContent()) ?? "").trim(),
+      none: await p.getByTestId("al-none").count(), exportDisabled: await p.getByTestId("al-export").isDisabled(),
+      sections: await Promise.all(["al-recent", "al-paper", "al-forward", "al-ledger"].map((id) => p.getByTestId(id).count())),
+      equity: ((await p.getByTestId("al-equity").textContent().catch(() => "")) ?? "").trim(), locks: ((await p.getByTestId("al-locks").textContent().catch(() => "")) ?? "").trim(),
+    };
+    record("AL-1", "Workspaces Scanner · Strategy Lab · Paper & Alerts in the list toolbar; Paper & Alerts replaces the list and shows the banner (information only, never an order; Telegram and webhooks only by the recorder), no alert rules (export disabled), recent alerts, the paper account (equity, no locks), forward tests and the ledger",
+      tabs.join("|") === "Scanner|Strategy Lab|Paper & Alerts" && !al1.tableVisible && /never place or relay an order/.test(al1.banner) && /only by the recorder/.test(al1.banner)
+        && al1.none === 1 && al1.exportDisabled && al1.sections.every((n) => n === 1) && /^Equity [\d,]+\.\d\d$/.test(al1.equity) && al1.locks === "No locks", al1);
+    // AL-2: Alert me on a saved scan with filters → an inbox rule on that scan's exchange and timeframe, switched on.
+    await p.getByTestId("ws-scanner").click();
+    await p.getByTestId("rules-toggle").click();
+    const bar = p.getByTestId("filter-bar");
+    await bar.waitFor({ timeout: 10000 });
+    await bar.getByRole("button", { name: "+ Condition", exact: true }).click();
+    const ed = p.getByTestId("rule-editor");
+    await ed.getByLabel("Condition").selectOption("change");
+    await ed.getByLabel("Bars", { exact: true }).fill("1");
+    await ed.getByLabel("Value", { exact: true }).fill("0");
+    await ed.getByRole("button", { name: "Add", exact: true }).click();
+    await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+    await p.getByLabel("Scan name").fill("Up candles");
+    await p.getByRole("button", { name: "Save current scan", exact: true }).click();
+    const alertBtn = p.getByRole("button", { name: "Alert me · Up candles", exact: true });
+    await alertBtn.waitFor({ timeout: 10000 }).catch(() => null);
+    await alertBtn.click().catch(() => null);
+    const notice = ((await p.getByTestId("saved-notice").textContent().catch(() => "")) ?? "").trim();
+    await p.getByRole("button", { name: "Saved scans", exact: true }).click(); // the panel is a popover: its button closes it
+    await p.getByTestId("ws-alerts").click();
+    await ws.waitFor({ timeout: 10000 });
+    const rule = p.getByTestId("al-rule").first();
+    const al2 = { notice, rules: await p.getByTestId("al-rule").count(), kind: await rule.getAttribute("data-kind").catch(() => null), text: ((await rule.textContent().catch(() => "")) ?? ""),
+      on: await rule.getByTestId("al-on").isChecked().catch(() => null), channel: await rule.getByTestId("al-channel").inputValue().catch(() => null) };
+    record("AL-2", "Alert me on a saved scan with filters (\"Up candles\": % change over 1 candle ≥ 0): \"Alert added\"; Paper & Alerts lists one Scan filters rule on Binance Spot · 4h for all scanned pairs, switched on, channel In-app inbox",
+      /^Alert added/.test(notice) && al2.rules === 1 && al2.kind === "rules" && /Up candles/.test(al2.text) && /Scan filters/.test(al2.text) && /Binance Spot · 4h/.test(al2.text) && /all scanned pairs/.test(al2.text) && al2.on === true && al2.channel === "inbox", al2);
+    // AL-3: in-app — the rule is checked on the scan's closed candles; each pair where it just became true lands in the inbox once.
+    await p.waitForFunction(() => document.querySelectorAll('[data-testid="al-event"]').length > 0, null, { timeout: 30000 }).catch(() => null);
+    const events1 = await p.getByTestId("al-event").allTextContents();
+    await p.getByTestId("ws-scanner").click();
+    await p.getByRole("button", { name: "Refresh", exact: true }).click().catch(() => null);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    await p.getByRole("button", { name: "Alert inbox", exact: true }).click();
+    await p.waitForFunction(() => document.querySelectorAll('section[aria-label="Alert inbox"] li').length > 0, null, { timeout: 10000 }).catch(() => null);
+    const inbox = await p.locator('section[aria-label="Alert inbox"] li').allTextContents();
+    await p.getByRole("button", { name: "Alert inbox", exact: true }).click();
+    await p.getByTestId("ws-alerts").click();
+    const events2 = await p.getByTestId("al-event").allTextContents();
+    const al3 = { rowsN, events: events1.length, again: events2.length, sample: events1[0] ?? "", inbox: inbox.length };
+    record("AL-3", "In-app: on the scan's closed candles every scanned pair where the rule just became true raises one alert (\"Up candles · filters matched\"), listed under Recent alerts and in the header's Alert inbox; scanning again adds none for the same candle",
+      al3.events === rowsN && al3.again === rowsN && /Up candles · filters matched/.test(al3.sample) && al3.inbox >= rowsN, al3);
+    // AL-4: channel and on/off persist; a regime alert from the chart read; a strategy alert only after its test passed or an early override (recorded).
+    await rule.getByTestId("al-channel").selectOption("telegram");
+    await rule.getByTestId("al-on").uncheck();
+    await rule.getByTestId("al-on").check();
+    const strategy = { v: 1, side: "long", entry: { v: 1, tfs: ["4h"], root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: 0 } }] } }, exit: null, stopAtr: 2, takeProfitR: null, maxBars: null, riskPct: 0.5, maxOpen: 3 };
+    const now = await p.evaluate(() => Date.now());
+    await putPrefs("forward-tests-v1", { version: 1, items: [{ v: 1, id: "00000000000000c3", name: "AL strategy", strategy, source: "binance", tf: "4h", universe: ["BTCUSDT", "ETHUSDT"], startedAt: now - 86400000,
+      decisionDate: now - 86400000 + 90 * 86400000, minDays: 90, rule: { minAvgNet: 0, minTrades: 30 }, stoppedAt: null, paper: false, alertOverrideAt: null }] });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByTestId("ws-alerts").click();
+    await ws.waitFor({ timeout: 10000 });
+    const kept = { channel: await p.getByTestId("al-rule").first().getByTestId("al-channel").inputValue().catch(() => null), on: await p.getByTestId("al-rule").first().getByTestId("al-on").isChecked().catch(() => null) };
+    const ftItem = ws.getByTestId("ft-item").first();
+    await ftItem.waitFor({ timeout: 10000 }).catch(() => null);
+    const lockedBtn = await ftItem.getByTestId("ft-alert").isDisabled().catch(() => null);
+    await ftItem.getByTestId("ft-alerts-early").click();
+    await ftItem.getByTestId("ft-alerts-early-yes").click();
+    const unlocked = await ftItem.getByTestId("ft-alert").isEnabled().catch(() => null);
+    await ftItem.getByTestId("ft-alert").click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-testid="al-rule"][data-kind="strategy"]').length === 1, null, { timeout: 10000 }).catch(() => null);
+    const stratText = ((await p.locator('[data-testid="al-rule"][data-kind="strategy"]').textContent().catch(() => "")) ?? "");
+    await p.getByTestId("ws-scanner").click();
+    await p.locator("tbody tr:has(td button)").first().locator("td button").first().click();
+    await p.getByTestId("price-chart").waitFor({ timeout: 15000 }).catch(() => null);
+    const read = p.getByTestId("chart-read");
+    await read.locator("summary").click();
+    await p.getByTestId("read-alert").click();
+    const readStatus = ((await read.getByRole("status").filter({ hasText: /Alert/ }).textContent().catch(() => "")) ?? "").trim();
+    await p.keyboard.press("Escape");
+    await p.getByTestId("ws-alerts").click();
+    await ws.waitFor({ timeout: 10000 });
+    const al4 = { kept, lockedBtn, unlocked, stratText, readStatus, kinds: await p.getByTestId("al-rule").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-kind")).sort()) };
+    record("AL-4", "Channel (Telegram) and on/off survive a reload; a strategy's Alert me is disabled while its forward test runs, becomes available after \"Allow alerts early\" (confirmed) and the rule records it; the chart read's \"Alert me on regime change\" adds a Regime change rule for that pair",
+      kept.channel === "telegram" && kept.on === true && lockedBtn === true && unlocked === true && /Strategy entry/.test(stratText) && /allowed before its test passed/.test(stratText)
+        && /^Alert added/.test(readStatus) && al4.kinds.join(",") === "regime,rules,strategy", al4);
+    // AL-5: Export for the recorder — workspace-rules.json v2 with the switched-on rules and their channels, no secret; nothing sent from the browser.
+    await p.locator('[data-testid="al-rule"][data-kind="regime"]').getByTestId("al-on").uncheck();
+    const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), p.getByTestId("al-export").click()]);
+    const file = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    const exported = ((await p.getByTestId("al-rules").getByRole("status").textContent().catch(() => "")) ?? "").trim();
+    const sent = urls.filter((u) => /api\.telegram\.org|hooks\.|webhook|\/order|private/i.test(u));
+    const al5 = { name: dl.suggestedFilename(), version: file.version, kinds: (file.rules ?? []).map((r) => `${r.kind}:${r.channel}`).sort(), secret: /token|secret|password|apiKey|webhook_url/i.test(JSON.stringify(file)), exported, sent };
+    record("AL-5", "Export for the recorder: workspace-rules.json version 2 with only the switched-on rules (scan filters → Telegram, strategy → inbox; the switched-off regime rule left out), no token, secret or URL; the browser sent nothing to Telegram, a webhook or an order endpoint",
+      al5.name === "workspace-rules.json" && al5.version === 2 && al5.kinds.join(",") === "rules:telegram,strategy:inbox" && !al5.secret && /^2 switched-on rules saved as workspace-rules\.json/.test(exported) && sent.length === 0, al5);
+    await c.close();
+  }
+
   /* ===== v2.9 (WP33, ADR-0024): chart read — collapsed, rule-based, display only ===== */
   /* acceptance-ids: CR-1, CR-2, CR-3, CR-4, SL-5 */
   {
