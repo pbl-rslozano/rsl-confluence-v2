@@ -43,7 +43,7 @@ function expectedLive(klBySym, rec) {
     const p = detectHistoricalPattern(kl, { volumeAvailable: true, intervalMs: IV, currentConfluence: score.confluence, currentReversal: score.reversal });
     const row = toLedgerRow(kl, score, {
       src: "binance", tf: "4h", pair: u.symbol, ac, intervalMs: IV, closeTime: last.time + IV, rank: u.rank, quoteVolume: u.qv,
-      appVersion: "recorder-2.5.1", live: true, recordedAt: rec, underlyingClosed: barWhileClosed(ac, last.time, IV),
+      appVersion: "recorder-2.6.0", live: true, recordedAt: rec, underlyingClosed: barWhileClosed(ac, last.time, IV),
       universeRank: FULL_RANK[u.symbol], rankSource: "live", pattern: { direction: p.direction, confidence: p.confidence },
     });
     Object.assign(row, enrich(row, kl, { intervalMs: IV, btc: klBySym.BTCUSDT, basis: undefined, rs: rsMap.get(u.symbol) ?? null, split: "split" in score ? Boolean(score.split) : false }));
@@ -194,7 +194,7 @@ test("catch-up after a gap scores every missed closed bar with the full ENGINE_B
       const s = scoreSeries(window, { intervalMs: IV, volumeAvailable: true, assetClass: ac });
       const exp = toLedgerRow(window, s, {
         src: "binance", tf: "4h", pair: u.symbol, ac, intervalMs: IV, closeTime: row.t + IV, rank: u.rank, quoteVolume: u.qv,
-        appVersion: "recorder-2.5.1", live: true, recordedAt: t2, underlyingClosed: barWhileClosed(ac, row.t, IV),
+        appVersion: "recorder-2.6.0", live: true, recordedAt: t2, underlyingClosed: barWhileClosed(ac, row.t, IV),
         universeRank: FULL_RANK[u.symbol], rankSource: "now",
       });
       Object.assign(exp, enrich(exp, kl.slice(0, j + 1), { intervalMs: IV, btc: merged.BTCUSDT, rs: null }));

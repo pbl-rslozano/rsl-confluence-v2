@@ -48,3 +48,41 @@ test("rank rise requires consecutive bars and the same ranked universe membershi
     assert.deepEqual([event.kind, event.previousRank, event.rank], ["rank-rise", 3, 1]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("v2.9 (WP36): workspace-rules v2 — a rule alert on the newest closed bar, once, routed to its channel; forged ids and other pairs ignored", async () => {
+  const { makeAlertRule, alertDeployment } = await import("../src/engine.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "confluence-v2-"));
+  try {
+    const IV = 4 * 3_600_000, T0 = Date.UTC(2026, 0, 5);
+    const zig = (n) => { let p = 100; return Array.from({ length: n }, (_, i) => { const o = p; p *= (n - 1 - i) % 2 === 0 ? 1.02 : 0.98; return { time: T0 + i * IV, open: o, high: Math.max(o, p) * 1.002, low: Math.min(o, p) * 0.998, close: p, volume: 1000 }; }); };
+    const up = { v: 1, tfs: ["4h"], root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: 0 } }] } };
+    const rule = makeAlertRule({ kind: "rules", name: "Up bars", source: "binance", tf: "4h", symbols: [], rules: up, now: T0, channel: "webhook" });
+    const inboxOnly = makeAlertRule({ kind: "rules", name: "Only BTC", source: "binance", tf: "4h", symbols: ["ETHUSDT"], rules: { ...up, name: "x" }, now: T0 });
+    const deployment = alertDeployment([rule, inboxOnly], T0);
+    deployment.rules.push({ ...deployment.rules[0], id: "0000000000000000", name: "forged" });
+    deployment.rules.push({ id: "legacy", source: "binance", timeframe: "4h", symbols: ["BTCUSDT"], threshold: 70 });
+    writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(deployment));
+    const k = zig(60);
+    const last = k.at(-1);
+    const live = (src = "binance") => [{ row: { src, tf: "4h", pair: "BTCUSDT", ac: "crypto", t: last.time, tc: last.time + IV - 1, sc: 50, cfg: "fixture" } }];
+    const routed = [];
+    const opts = { klinesOf: () => k, intervalMs: IV, profile: null, route: (e, ch) => { routed.push([e.name, ch]); return true; } };
+    assert.equal(evaluateWorkspaceAlerts(dir, [], live("okx"), undefined, opts), 0, "another source is not evaluated");
+    assert.equal(evaluateWorkspaceAlerts(dir, [], live(), undefined, opts), 1, "one event: the forged rule and the other pair's rule do not fire");
+    assert.equal(evaluateWorkspaceAlerts(dir, [], live(), undefined, opts), 0, "never twice for the same bar (restart-safe)");
+    const inbox = JSON.parse(readFileSync(join(dir, "workspace-inbox.json"), "utf8"));
+    const e = inbox.events.find((x) => x.kind === "rules");
+    assert.equal(e.name, "Up bars");
+    assert.equal(e.pair, "BTCUSDT");
+    assert.equal(e.barOpen, last.time);
+    assert.equal(e.score, 50);
+    assert.deepEqual(routed, [["Up bars", "webhook"]]);
+    // Catch-up rows never alert.
+    const dir2 = mkdtempSync(join(tmpdir(), "confluence-v2b-"));
+    writeFileSync(join(dir2, "workspace-rules.json"), JSON.stringify(deployment));
+    assert.equal(evaluateWorkspaceAlerts(dir2, live().map((x) => x.row), [], undefined, opts), 0);
+    rmSync(dir2, { recursive: true, force: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

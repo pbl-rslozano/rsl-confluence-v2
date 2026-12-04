@@ -63,6 +63,10 @@ import { chunk, packKlines, type ScanJob, type ScanJobResult } from "@/lib/scan-
 import type { V2Result } from "@/lib/confluence-v2";
 import { createLedgerStore } from "@/lib/signal-ledger";
 import { useForwardTests } from "@/lib/use-forward-tests";
+import { useAlertRules } from "@/lib/use-alert-rules";
+import { makeAlertRule } from "@/lib/alert-rules";
+import { forwardProgress, type ForwardTest } from "@/lib/forward-test";
+import { PaperAlerts } from "@/components/paper-alerts";
 import { createIndexedDBAdapter } from "@rsl/core-kit/core/rsl-storage.js";
 import { emptyReversal, floorLabel, suppressedConfluence, thinNote, type SeriesScore } from "@/lib/scan-pipeline";
 import { emptySignal, patternAbstainKey } from "@/lib/pattern-signal";
@@ -118,7 +122,7 @@ import {
 } from "@/lib/preferences-store";
 import { ScannerInbox } from "@/components/scanner-inbox";
 import { ScannerWatchlists, type Watchlist } from "@/components/scanner-watchlists";
-import { SavedScans } from "@/components/saved-scans";
+import { SavedScans, type ScanInputs } from "@/components/saved-scans";
 import { FilterBar, RuleCell } from "@/components/filter-bar";
 import { ChartReadSection } from "@/components/chart-read";
 import { StrategyLab } from "@/components/strategy-lab";
@@ -593,7 +597,7 @@ export default function Home() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesReady, setRulesReady] = useState(false);
   // v2.9 (WP34): workspace switch (Scanner · Strategy Lab) and a strategy handed over by "Test in Strategy Lab".
-  const [workspace, setWorkspace] = useState<"scanner" | "lab">("scanner");
+  const [workspace, setWorkspace] = useState<"scanner" | "lab" | "alerts">("scanner");
   const [labInit, setLabInit] = useState<Strategy | null>(null);
   /** v2.8 (WP27): the paper simulator's scan heartbeat — set when a scan completes, live rows only. */
   const [paperRows, setPaperRows] = useState<AssetRow[]>([]);
@@ -1590,6 +1594,22 @@ export default function Home() {
   const forward = useForwardTests({ port: rsl.port, rows, source: scanSrc, tf: scanTf, cache: seriesCache, profile: scoringProfile });
   const paperStrategyEntries = useMemo(() => (scanSrc === dataSource && scanTf === timeframe ? forward.entries : []), [forward.entries, scanSrc, scanTf, dataSource, timeframe]);
   const sourceLabelOf = useCallback((s: string) => SOURCE_LABELS[s] ?? s, []);
+  // v2.9 (WP36): alert rules, evaluated in the app on each scan (inbox); Telegram/webhook only via the recorder.
+  const alertRules = useAlertRules({ port: rsl.port, rows, source: scanSrc, tf: scanTf, cfg: activeConfigId, cache: seriesCache, profile: scoringProfile });
+  const addAlert = alertRules.add;
+  const alertSavedScan = useCallback(async (name: string, inputs: ScanInputs) => {
+    const rs = inputs.rules ? rebaseRules(inputs.rules, inputs.timeframe) : null;
+    if (!rs) return false;
+    try { return await addAlert(makeAlertRule({ kind: "rules", name, source: inputs.dataSource, tf: inputs.timeframe, symbols: [], rules: rs, now: Date.now() })); }
+    catch { return false; }
+  }, [addAlert]);
+  const alertStrategy = useCallback((ft: ForwardTest) => {
+    const passed = forwardProgress(ft, forward.logs[`${ft.id}|${ft.source}|${ft.tf}|${ft.startedAt}`] ?? [], Date.now()).status === "passed";
+    try {
+      void addAlert(makeAlertRule({ kind: "strategy", name: ft.name || ft.id, source: ft.source, tf: ft.tf, symbols: ft.universe, strategy: ft.strategy, now: Date.now(),
+        earlyOverrideAt: passed ? null : ft.alertOverrideAt }));
+    } catch { /* an invalid strategy cannot become an alert */ }
+  }, [addAlert, forward.logs]);
 
   // v2.9 (WP33): chart read — higher-timeframe series the session already has for the open asset, and the ledger rows.
   const detailSrc = detailAsset?.src, detailPair = detailAsset?.pair;
@@ -1921,6 +1941,7 @@ export default function Home() {
               fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
             <SavedScans port={rsl.port}
               current={{ timeframe, dataSource, universeLimit, assetClass, sortKey, sortDir, search, monitorAssets, rules }}
+              onAlert={alertSavedScan} alertLabel={{ button: t("al.alertMe"), added: t("al.added"), full: t("al.full") }}
               onApply={(preset) => {
                 setWatchlistScope(null);
                 setTimeframe(preset.timeframe);
@@ -2205,10 +2226,10 @@ export default function Home() {
           <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-500">
             {/* v2.9 (WP34): workspaces live in the list toolbar, so the header and the list at rest keep their layout. */}
             <div role="group" aria-label={t("ws.region")} className="flex shrink-0 gap-0.5">
-              {(["scanner", "lab"] as const).map((w) => (
+              {(["scanner", "lab", "alerts"] as const).map((w) => (
                 <button key={w} type="button" aria-pressed={workspace === w} data-testid={`ws-${w}`} onClick={() => setWorkspace(w)}
                   className={`rsl-touch h-7 rounded px-2 text-xs ${workspace === w ? "bg-zinc-800 font-semibold text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
-                  {t(w === "scanner" ? "ws.scanner" : "ws.lab")}
+                  {t(`ws.${w}`)}
                 </button>
               ))}
             </div>
@@ -2291,7 +2312,14 @@ export default function Home() {
                 t={t} formatDate={rsl.i18n.formatDate} />
             </div>
           )}
-          <div className={`min-h-0 flex-1 overflow-auto custom-scroll${workspace === "lab" ? " hidden" : ""}`}>
+          {workspace === "alerts" && (
+            <div className="min-h-0 flex-1 overflow-auto custom-scroll">
+              <PaperAlerts alerts={alertRules} forward={forward} paperStore={paperStore} source={scanSrc} tf={scanTf}
+                onOpenPaper={() => setPaperOpen(true)} onOpenLedger={() => setLedgerOpen(true)} onAlertStrategy={alertStrategy}
+                sourceLabelOf={sourceLabelOf} t={t} formatDate={rsl.i18n.formatDate} />
+            </div>
+          )}
+          <div className={`min-h-0 flex-1 overflow-auto custom-scroll${workspace !== "scanner" ? " hidden" : ""}`}>
             <table className="market-table w-full min-w-[1180px] border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-900 shadow-[0_1px_0_0_rgb(63_63_70)]">
                 <tr className="text-left text-xs uppercase tracking-wider text-zinc-500">
@@ -2590,7 +2618,8 @@ export default function Home() {
               {!chartReplay && <>
               {/* v2.9 (WP33): rule-based chart read, collapsed; display only. */}
               {detailAsset.klines.length > 1 && (
-                <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} onTestLab={testInLab} t={t} />
+                <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} onTestLab={testInLab}
+                  onAlert={async () => { try { return await addAlert(makeAlertRule({ kind: "regime", name: `${detailAsset.pair} · ${detailAsset.tf}`, source: detailAsset.src, tf: detailAsset.tf, symbols: [detailAsset.pair], now: Date.now() })); } catch { return false; } }} t={t} />
               )}
               {/* reversal + trend panel */}
               <ReversalPanel r={detailAsset.reversal} />

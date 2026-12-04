@@ -47,3 +47,5 @@ export { DEFAULT_THRESHOLDS as DEFAULT_RADAR_THRESHOLDS } from "../../web/src/li
 // v2.8 Step 4b (WP25 part 2): the liquidation websockets (continuous mode only); the recorder gives them a guarded constructor.
 export { createLiquidationFeed } from "../../web/src/lib/radar/liquidation-feed.ts";
 export { LIQ_BASELINE_HOURS, LIQ_HOUR_MS } from "../../web/src/lib/radar/liquidations.ts";
+// v2.9 (WP36): workspace alert rules (workspace-rules.json v2) — the app's own definition and evaluation (closed bars only).
+export { makeAlertRule, alertEdge, alertSeries, alertDeployment, webhookPayload, ALERT_CHANNELS } from "../../web/src/lib/alert-rules.ts";

@@ -64,7 +64,8 @@ const VARS = { version: "2.5.2", build: "20261108", size: "19.4 MB", event: "FOM
   done: 12, ma: "EMA 200", op: "≥", req: 74, state: "BUY", tfs: "4h, 1d", tf: "4h", x: 30, // v2.9 (WP32): scanner rules
   er: "0.42", adx: "27.5", tags: "4h Bull · 1d Range", mean: "+0.61 %", signal: "BUY", // v2.9 (WP33): chart read
   id: "9f41c2ab07d3e615", fee: 10, slip: 5, funding: " and funding", pair: "BTCUSDT", reason: "stop", error: "timeout", // v2.9 (WP34): Strategy Lab
-  day: 12, closed: 31, open: 2, avg: "+0.42 %" }; // v2.9 (WP35): forward tests
+  day: 12, closed: 31, open: 2, avg: "+0.42 %", // v2.9 (WP35): forward tests
+  side: "long" }; // v2.9 (WP36): alerts
 const PROTECTED = ["BTC", "ETH", "SQLite", "IndexedDB", "localStorage", "JSON", "PNG", "JPEG", "SVG", "Bybit", "A–Z", "Coins.ph", "USDT", "SHA-256"]; // v2.6: +Coins.ph, USDT, SHA-256
 const wanted = process.argv.slice(2);
 const codes = wanted.length ? wanted : readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));

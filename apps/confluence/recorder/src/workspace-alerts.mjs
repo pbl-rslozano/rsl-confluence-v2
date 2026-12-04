@@ -1,10 +1,30 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readJson, writeJsonAtomic } from "./store.mjs";
+import { alertEdge, alertSeries, makeAlertRule, webhookPayload } from "./engine.mjs";
 
-export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking) {
+const RULE_KINDS = new Set(["rules", "strategy", "regime"]);
+
+/**
+ * v2.9 (WP36): a workspace-rules v2 entry as the app's AlertRule, or null. The rule is rebuilt and validated by the app's
+ * own library and its id must match its definition, so an edited file cannot slip a different rule in under an old id.
+ */
+function v2Rule(entry) {
+  try {
+    const r = makeAlertRule({ kind: entry.kind, name: entry.name ?? "", source: entry.source, tf: entry.timeframe, symbols: entry.symbols ?? [],
+      rules: entry.rules, strategy: entry.strategy, now: 0, channel: ["inbox", "telegram", "webhook"].includes(entry.channel) ? entry.channel : "inbox" });
+    return r.id === entry.id ? r : null;
+  } catch { return null; }
+}
+
+/**
+ * `opts` (v2.9, WP36): klinesOf(pair) → the closed candles scored this cycle, intervalMs, profile, and
+ * route(event, channel) → hands Telegram/webhook rules to the alerter (inbox rules are only written to the inbox).
+ */
+export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = null) {
   const deployment = readJson(join(outDir, "workspace-rules.json"), null);
-  if (deployment?.version !== 1 || !Array.isArray(deployment.rules)) return 0;
+  if ((deployment?.version !== 1 && deployment?.version !== 2) || !Array.isArray(deployment.rules)) return 0;
+  const v2 = deployment.version === 2 ? deployment.rules.filter((rule) => rule && RULE_KINDS.has(rule.kind)).map(v2Rule).filter(Boolean) : [];
   const rules = deployment.rules.filter((rule) => rule && /^[\w-]{1,80}$/.test(rule.id) &&
     typeof rule.source === "string" && typeof rule.timeframe === "string" &&
     Array.isArray(rule.symbols) && (rule.kind === "rank-rise"
@@ -55,6 +75,26 @@ export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking) {
         }
       }
       if (cursor) cursors[key] = cursor;
+    }
+  }
+
+  // v2.9 (WP36): rule, strategy and regime edges on the newest closed bar (live rows only; catch-up never alerts).
+  if (v2.length && opts?.klinesOf) {
+    const seen = new Set(events.map((e) => e.id));
+    for (const rule of v2) {
+      const only = rule.symbols.length ? new Set(rule.symbols) : null;
+      for (const row of liveRows) {
+        if (row.src !== rule.source || row.tf !== rule.tf || (only && !only.has(row.pair)) || row.sup) continue;
+        const k = opts.klinesOf(row.pair);
+        if (!k?.length || k[k.length - 1].time !== row.t) continue;
+        const e = alertEdge(rule, row.pair, alertSeries(rule, k, opts.intervalMs, row.ac ?? "crypto", opts.profile ?? null),
+          { score: row.sc, cfg: row.cfg, intervalMs: opts.intervalMs });
+        if (!e || seen.has(e.id)) continue;
+        seen.add(e.id);
+        events.push(e);
+        added++;
+        if (rule.channel !== "inbox" && opts.route) opts.route({ ...e, payload: webhookPayload(e) }, rule.channel);
+      }
     }
   }
 

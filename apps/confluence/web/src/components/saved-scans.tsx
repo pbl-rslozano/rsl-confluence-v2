@@ -33,12 +33,18 @@ function readPresets(value: unknown): Preset[] {
   });
 }
 
-export function SavedScans({ port, current, onApply }: { port: Port; current: ScanInputs; onApply: (inputs: ScanInputs) => void }) {
+export function SavedScans({ port, current, onApply, onAlert, alertLabel }: {
+  port: Port; current: ScanInputs; onApply: (inputs: ScanInputs) => void;
+  /** v2.9 (WP36): "Alert me" on a saved scan that carries scanner filters; returns whether it was added. */
+  onAlert?: (name: string, inputs: ScanInputs) => Promise<boolean>;
+  alertLabel?: { button: string; added: string; full: string };
+}) {
   const [open, setOpen] = useState(false);
   const [presets, setPresets] = useState<Preset[] | null>(null);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -101,12 +107,17 @@ export function SavedScans({ port, current, onApply }: { port: Port; current: Sc
             </button>
           </form>
           {error && <p role="alert">{error}</p>}
+          {notice && <p role="status" data-testid="saved-notice">{notice}</p>}
           <ul className="grid max-h-64 gap-2 overflow-auto">
             {presets?.map((preset) => (
               <li key={preset.id} className="grid gap-1 border-t border-zinc-700 pt-1">
                 <span className="break-all">{preset.name}</span>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" aria-label={"Apply " + preset.name} onClick={() => onApply(preset.inputs)}>Apply</button>
+                  {onAlert && alertLabel && preset.inputs.rules && (
+                    <button type="button" data-testid="saved-alert" aria-label={alertLabel.button + " · " + preset.name}
+                      onClick={() => { void onAlert(preset.name, preset.inputs).then((ok) => setNotice(ok ? alertLabel.added : alertLabel.full)); }}>{alertLabel.button}</button>
+                  )}
                   <button type="button" aria-label={"Rename " + preset.name} onClick={() => { setEditing(preset.id); setName(preset.name); }}>Rename</button>
                   <button type="button" disabled={busy} aria-label={"Delete " + preset.name}
                     onClick={() => { void persist(presets.filter((item) => item.id !== preset.id)); }}>Delete</button>

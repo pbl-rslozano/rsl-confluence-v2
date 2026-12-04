@@ -25,11 +25,13 @@ function Confirm({ text, label, onYes, t, testid }: { text: string; label: strin
   );
 }
 
-export function ForwardTestList({ tests, logs, now, onAct, sourceLabel, t, formatDate }: {
+export function ForwardTestList({ tests, logs, now, onAct, onAlert, sourceLabel, t, formatDate }: {
   tests: readonly ForwardTest[];
   logs: Readonly<Record<string, readonly Trade[]>>;
   now: number;
   onAct: (key: string, action: ForwardAction) => void;
+  /** v2.9 (WP36): "Alert me" on the strategy — enabled once the test passed or alerts were allowed early (recorded). */
+  onAlert?: (ft: ForwardTest) => void;
   sourceLabel: (source: string) => string;
   t: T;
   formatDate: (d: Date, o?: Intl.DateTimeFormatOptions) => string;
@@ -68,6 +70,10 @@ export function ForwardTestList({ tests, logs, now, onAct, sourceLabel, t, forma
               <span className="ms-auto text-zinc-400" data-testid="ft-alerts">
                 {p.status === "passed" ? t("ft.alertsPassed") : ft.alertOverrideAt !== null ? t("ft.alertsEarly", { date: day(ft.alertOverrideAt) }) : t("ft.alertsLocked")}
               </span>
+              {onAlert && (
+                <button type="button" data-testid="ft-alert" disabled={!p.alertsAllowed || p.status === "stopped"} onClick={() => onAlert(ft)}
+                  title={p.alertsAllowed ? undefined : t("ft.alertsLocked")} className="h-7 rounded border border-zinc-700 px-2 text-xs disabled:opacity-50">{t("ft.alertMe")}</button>
+              )}
               {p.status !== "passed" && ft.alertOverrideAt === null && p.status !== "stopped" && (
                 <Confirm testid="ft-alerts-early" label={t("ft.allowEarly")} text={t("ft.allowConfirm")} onYes={() => onAct(key, "alerts-early")} t={t} />
               )}

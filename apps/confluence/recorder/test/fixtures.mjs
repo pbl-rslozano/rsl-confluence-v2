@@ -77,7 +77,7 @@ const json = (body, status = 200, headers = {}) =>
  * @param {object[]} [o.bybitInstruments]
  * @param {(sym: string) => object} [o.openInterest]  Bybit open-interest payload per symbol
  * @param {(req: { url: URL, body: any, headers: any }) => Response} [o.telegram]
- * @param {(req: { url: URL, body: any }) => Response} [o.webhook]
+ * @param {(req: { url: URL, body: any, raw: string, headers: Record<string, string> }) => Response} [o.webhook]
  */
 export function mockExchange(o = {}) {
   const calls = [];
@@ -94,7 +94,7 @@ export function mockExchange(o = {}) {
       return o.telegram ? o.telegram({ url, body, headers: init.headers }) : json({ ok: true, result: { message_id: calls.length } });
     }
     if (url.host.endsWith(".test")) {
-      return o.webhook ? o.webhook({ url, body: init.body ? JSON.parse(init.body) : null }) : new Response("", { status: 204 });
+      return o.webhook ? o.webhook({ url, body: init.body ? JSON.parse(init.body) : null, raw: init.body ?? "", headers: init.headers ?? {} }) : new Response("", { status: 204 });
     }
 
     const limit = Math.min(1000, Number(url.searchParams.get("limit") || 200));

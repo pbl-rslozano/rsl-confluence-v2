@@ -705,6 +705,23 @@ A backtest only shows the past. A forward test follows a strategy on candles tha
 - **Alert me** (the strategy alerts of the next step) stays locked until the test has passed. **Allow alerts early** asks first and records the date of that choice on the test.
 - **Stop test** asks first; the test and its log are kept, frozen and marked Stopped.
 
+<!-- wp:WP36 -->
+### Paper & Alerts (v2.9)
+The third workspace in the list toolbar gathers what runs on its own: **alert rules**, **recent alerts**, the **paper account** at a glance (equity, open positions, closed trades, locks; **Open paper trading** opens the paper window), **forward tests** (as in the Strategy Lab) and the **signal ledger** (**Open signal ledger**). Alerts are **information only**: they never place, relay or prepare an order, and they never change a score or a vote.
+
+**Alert me** creates an alert rule in three places:
+- **Saved scans** (section 9): a saved scan that carries scanner filters has **Alert me**. The rule watches every pair the scan scores on that exchange and timeframe.
+- **Forward tests:** a strategy's **Alert me** stays disabled until its forward test has **passed**. **Allow alerts early** (with a confirmation) unlocks it before that; the rule then shows "allowed before its test passed" with the date. The rule watches the test's assets and uses the strategy's entry rules and side.
+- **Chart read:** **Alert me on regime change** watches that pair on the chart's exchange and timeframe.
+
+An alert fires once, on a **closed** candle, when the rule has **just become true** (it did not hold on the candle before); a regime alert fires when the regime tag changes. Higher timeframes are built from the scan's own candles or taken from candles already loaded.
+
+**Channels.** Each rule has **On** and a **Channel**:
+- **In-app inbox:** the app checks the rules on every scan of their exchange and timeframe and writes new alerts to **Recent alerts** and the header's **Alert inbox**. This works only while the terminal is open.
+- **Telegram** and **Webhook (signed):** sent only by the **recorder** (section 13), which runs while the terminal is closed. **Export for the recorder** saves the switched-on rules as `workspace-rules.json` (version 2); place it in the recorder's output folder. Telegram and webhook settings (bot token, chat id, webhook address and its signing secret) are set only in the recorder's environment — never in the app, never in the file. Every webhook carries `"execution": "none"`. Every alert, whatever its channel, is also written to the recorder's inbox file (import it with **Alert inbox**).
+
+A live-trading bot is **not** part of this version: the option is reserved for a later build and would need its own owner decision (ADR-0025).
+
 ## 10. Alerts
 ### Reversal alerts (🔔)
 When a scan finds new reversals with MOD or HIGH confidence, the 🔔 list shows them (up to 12), replacing the previous list. The same asset and direction stays quiet for six bars. Click an alert to open that asset; **Clear alerts** empties the list. The list is kept while the app is open; there are no sound or system notifications.
