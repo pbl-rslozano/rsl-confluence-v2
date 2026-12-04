@@ -473,7 +473,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
@@ -527,7 +531,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
@@ -581,7 +589,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
@@ -635,7 +647,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
@@ -727,7 +743,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
@@ -790,7 +810,11 @@ jobs:
             gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Confluence Terminal $version — $PLATFORM" --notes-file "$notes"
           else
             target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null || gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
-            node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA"
+            action="$(node tools/release-policy.mjs "$DRAFT" "$(gh release view "$tag" --json isDraft --jq .isDraft)" "$target" "$GITHUB_SHA")"
+            if [ "$action" = skip ]; then
+              echo "::notice::$tag is already published for this commit (immutable release): nothing to do"
+              exit 0
+            fi
           fi
           mapfile -d '' assets < <(find release-files -type f -print0)
           gh release upload "$tag" "${assets[@]}" --clobber
