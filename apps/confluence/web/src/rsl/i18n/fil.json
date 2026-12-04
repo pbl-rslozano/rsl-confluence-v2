@@ -1120,5 +1120,8 @@
   "al.added": "Naidagdag ang alerto. Tingnan ang Paper at mga Alerto.",
   "al.full": "Walang naidagdag na alerto (puno ang listahan o hindi magagamit dito ang tuntunin).",
   "ft.alertMe": "Abisuhan ako",
-  "read.alert": "Abisuhan ako kapag nagbago ang rehimen"
+  "read.alert": "Abisuhan ako kapag nagbago ang rehimen",
+  "about.drafts": "Ipakita ang mga draft na salin (hindi pa nasusuri ng katutubong nagsasalita)",
+  "about.draftsNote": "Naka-off (default): Ingles lang at mga wikang sertipikado ng katutubong tagasuri. Naka-on: lahat ng wika, may markang draft o machine-checked; maaaring mali ang pananalita.",
+  "lang.hiddenNote": "Lilitaw ang {n} pang wika kapag nasuri na ng katutubong nagsasalita (Tungkol)."
 }

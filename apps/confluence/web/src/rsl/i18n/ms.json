@@ -1120,5 +1120,8 @@
   "al.added": "Amaran ditambah. Lihat Kertas & Amaran.",
   "al.full": "Tiada amaran ditambah (senarai penuh atau peraturan tidak boleh digunakan di sini).",
   "ft.alertMe": "Maklumkan saya",
-  "read.alert": "Maklumkan saya apabila rejim berubah"
+  "read.alert": "Maklumkan saya apabila rejim berubah",
+  "about.drafts": "Tunjukkan terjemahan draf (belum disemak penutur asli)",
+  "about.draftsNote": "Mati (lalai): hanya bahasa Inggeris dan bahasa yang disahkan oleh penyemak penutur asli. Hidup: semua bahasa, ditanda draf atau disemak mesin; perkataan mungkin salah.",
+  "lang.hiddenNote": "{n} bahasa lagi akan muncul selepas disemak penutur asli (Perihal)."
 }

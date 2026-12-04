@@ -1120,5 +1120,8 @@
   "al.added": "Alert added. See Paper & Alerts.",
   "al.full": "No alert added (the list is full or the rule cannot be used here).",
   "ft.alertMe": "Alert me",
-  "read.alert": "Alert me on regime change"
+  "read.alert": "Alert me on regime change",
+  "about.drafts": "Show draft translations (not reviewed by a native speaker)",
+  "about.draftsNote": "Off (default): only English and languages certified by a native-speaking reviewer are offered. On: every language, marked draft or machine-checked; wording may be wrong.",
+  "lang.hiddenNote": "{n} more languages appear after a native speaker has reviewed them (About)."
 }

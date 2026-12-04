@@ -1120,5 +1120,8 @@
   "al.added": "Alarm hinzugefügt. Siehe Papier & Alarme.",
   "al.full": "Kein Alarm hinzugefügt (die Liste ist voll oder die Regel ist hier nicht nutzbar).",
   "ft.alertMe": "Benachrichtigen",
-  "read.alert": "Bei Regimewechsel benachrichtigen"
+  "read.alert": "Bei Regimewechsel benachrichtigen",
+  "about.drafts": "Übersetzungsentwürfe anzeigen (nicht von Muttersprachlern geprüft)",
+  "about.draftsNote": "Aus (Standard): nur Englisch und von Muttersprachlern zertifizierte Sprachen. An: alle Sprachen, als Entwurf oder maschinell geprüft markiert; die Formulierungen können falsch sein.",
+  "lang.hiddenNote": "{n} weitere Sprachen erscheinen nach der Prüfung durch Muttersprachler (Info)."
 }

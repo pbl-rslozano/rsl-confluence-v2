@@ -46,7 +46,7 @@ export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean
 
 function AboutBody({ cloudBackup }: { cloudBackup?: CloudBackupProps }) {
   const rsl = useRsl();
-  const { t, id, info, port, audit, platform, i18n } = rsl;
+  const { t, id, info, port, audit, platform, i18n, showDrafts, setShowDrafts } = rsl;
   const [verify, setVerify] = useState<{ intact: boolean; count: number; brokenAt: number | null } | null>(null);
   const [headRef, setHeadRef] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -182,6 +182,12 @@ function AboutBody({ cloudBackup }: { cloudBackup?: CloudBackupProps }) {
 
         <section className="pt-3">
           <h3 className="mb-2 text-sm font-semibold">{t("about.languages")}</h3>
+          {/* v2.9 (owner, 5 Dec 2026): uncertified languages are hidden unless this per-device switch is on. */}
+          <label className="mb-1 flex items-center gap-2 text-xs">
+            <input type="checkbox" data-testid="draft-langs" checked={showDrafts} onChange={(e) => setShowDrafts(e.target.checked)} />
+            {t("about.drafts")}
+          </label>
+          <p className="mb-2 text-[11px] text-zinc-400">{t("about.draftsNote")}</p>
           <ul className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
             {LANGUAGES.map((l) => (
               <li key={l.code} className="flex items-center gap-2">

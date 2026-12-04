@@ -1120,5 +1120,8 @@
   "al.added": "Avviso aggiunto. Vedi Carta e avvisi.",
   "al.full": "Nessun avviso aggiunto (l'elenco è pieno o la regola non è utilizzabile qui).",
   "ft.alertMe": "Avvisami",
-  "read.alert": "Avvisami al cambio di regime"
+  "read.alert": "Avvisami al cambio di regime",
+  "about.drafts": "Mostra le traduzioni in bozza (non riviste da madrelingua)",
+  "about.draftsNote": "Disattivato (predefinito): solo l'inglese e le lingue certificate da un revisore madrelingua. Attivato: tutte le lingue, segnate come bozza o controllo automatico; il testo può essere errato.",
+  "lang.hiddenNote": "Altre {n} lingue compariranno dopo la revisione di un madrelingua (Informazioni)."
 }

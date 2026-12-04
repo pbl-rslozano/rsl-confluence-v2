@@ -13,11 +13,16 @@ import { bindPreferencesPort } from "@/lib/preferences-store";
 import { Splash } from "./components/Splash";
 import { FirstRunWizard } from "./components/FirstRunWizard";
 import { UpdateProvider } from "./UpdateContext";
+import { CATALOGS } from "./i18n/catalogs";
+import { effectiveLanguage, languageShown, readShowDrafts, writeShowDrafts } from "@/lib/language-gate";
 
 interface RslValue extends BootResult {
   t: (key: string, vars?: Record<string, unknown>) => string;
   lang: string;
   setLang: (code: string) => Promise<void>;
+  /** v2.9 (owner, 5 Dec 2026): per-device "Show draft translations (not reviewed)"; off → English and certified languages only. */
+  showDrafts: boolean;
+  setShowDrafts: (on: boolean) => void;
   id: Identity;
   setIdentity: (next: Identity) => Promise<{ ok: boolean; errors: string[] }>;
   announce: (msg: string) => void;
@@ -41,6 +46,7 @@ export function RslProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BootResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lang, setLangState] = useState("en");
+  const [showDrafts, setShowDraftsState] = useState(() => readShowDrafts());
   const [id, setId] = useState<Identity | null>(null);
   const [splashDone, setSplashDone] = useState(false);
   const [wizard, setWizard] = useState(false);
@@ -120,7 +126,18 @@ export function RslProvider({ children }: { children: ReactNode }) {
       lastBackupAt,
       announce,
       t: (key, vars) => state.i18n.t(key, vars),
+      showDrafts,
+      setShowDrafts: (on) => {
+        writeShowDrafts(on);
+        setShowDraftsState(on);
+        // Off: a hidden language falls back to English (the stored preference is kept); on: the preference comes back.
+        const pref = state.identity.get().operator.preferredLang || "en";
+        const next = effectiveLanguage(pref, on, CATALOGS);
+        if (next !== state.i18n.lang) state.i18n.setLang(next);
+        void state.audit.append({ actorId: actor(), event: "identity.language", record: "identity", reason: `draft translations ${on ? "shown" : "hidden"}` });
+      },
       setLang: async (code) => {
+        if (!languageShown(code, showDrafts, CATALOGS)) return;
         const before = state.i18n.lang;
         state.i18n.setLang(code);
         const cur = state.identity.get();
@@ -145,7 +162,7 @@ export function RslProvider({ children }: { children: ReactNode }) {
         setLastBackupAt(at);
       },
     };
-  }, [state, id, lang, online, lastBackupAt, announce, menuHandlers]);
+  }, [state, id, lang, showDrafts, online, lastBackupAt, announce, menuHandlers]);
 
   const finishWizard = useCallback(async () => {
     if (!state) return;
