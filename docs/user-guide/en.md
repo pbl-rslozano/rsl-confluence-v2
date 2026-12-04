@@ -396,6 +396,20 @@ Four overlays for the detail chart. In **Indicators** tick **SuperTrend arrows (
 
 With several studies on, the chart gets busy: hiding the moving averages in **Indicators** helps. Evidence for Fibonacci ratios and Elliott counts is weak; treat them as drawings, and use the signal ledger to judge anything that matters to you.
 
+<!-- wp:WP33 -->
+### Chart read (v2.9)
+Under the chart, a collapsed **Chart read** row shows the **regime** of the newest closed candle: Bullish trend, Bearish trend, Squeeze, Sideways range or Mixed (the same presets as the scanner filters, on the chart's timeframe), or "not enough candles yet". Click the row to open it. Each line is worked out from fixed rules on closed candles; it is **display only and not a forecast**, and it never changes a vote, the score, the ledger or an order.
+
+- **Trend:** SuperTrend up or down and how many candles ago it last turned.
+- **Strength:** trending, ranging or in between, from the efficiency ratio (40) and ADX (14), with both values.
+- **Structure:** inside an active Darvas box, or closed above or below one in the last 20 candles.
+- **Fibonacci:** the zone of the last confirmed swing the price is in (for example 50–61.8 %), or beyond one of its ends.
+- **Elliott:** an impulse confirmed in the last 50 candles, with its swing size.
+- **Higher timeframes:** the regime of the next two timeframes (for example 4h and 1d on a 1h chart) when the app already has their candles, and whether they agree.
+- **Your ledger:** for the same asset, timeframe, engine and signal (for example BUY): how many recorded setups have a known outcome and their average after fees over 6 candles, with a 95 % range from 5 setups on. A thin or empty line simply means there is not enough history yet.
+
+**Scan for this setup** closes the sheet and puts the matching preset into the scanner filters. **Copy for Claude** copies the read (asset, timeframe, engine id, the lines above) as text you can paste into Claude; it holds no keys or personal data. With the read-only analyst connected (see docs/claude-mcp.md), Claude can also check and explain a copied read or a rule set with its `explain_rules` tool.
+
 ### Chart replay
 **Open chart replay** steps through the saved history one bar at a time. Use **Play replay** / **Pause replay**, **Next bar** and **Speed** (1×, 2×, 4×). The replay chart zooms and goes full screen like the main chart. To practise, choose side (long or short), size, stop % and target %, then **Queue replay trade**; it fills at the next bar's open. When a bar touches both the stop and the target, the stop counts first.
 

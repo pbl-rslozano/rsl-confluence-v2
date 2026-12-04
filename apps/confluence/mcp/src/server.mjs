@@ -13,9 +13,10 @@ import { LedgerStore } from "./store.mjs";
 import { loadMetricsLib, DEFAULT_LIB_PATH } from "./lib-loader.mjs";
 import { ledgerOverview, queryLedger, latestSignals, performanceReport, recorderHealth, tidy } from "./analysis.mjs";
 import { appendTrial, readTrials, countHypotheses, DECISIONS } from "./trials.mjs";
+import { explainRuleSet, explainChartRead } from "./rules.mjs";
 
 export const SERVER_NAME = "rsl-confluence-analyst";
-export const SERVER_VERSION = "2.3.0";
+export const SERVER_VERSION = "2.4.0"; // v2.9 (WP33): explain_rules
 export const DISCLAIMER = "Analysis only — not financial advice.";
 /** Largest tool response text (characters) before rows are trimmed. */
 export const MAX_RESPONSE_CHARS = 120_000;
@@ -126,6 +127,11 @@ const schemas = {
     limit: z.number().int().min(1).max(500).optional(),
     decision: z.enum(DECISIONS).optional(),
   }).strict(),
+  // v2.9 (WP33): exactly one of the two, each a JSON object as the app produces it.
+  explain_rules: z.object({
+    rules: z.record(z.string().max(64), z.unknown()).optional().describe("A scanner rule set (v 1, tfs, root) as saved by the app"),
+    chart_read: z.record(z.string().max(64), z.unknown()).optional().describe("The JSON the app's Copy for Claude puts on the clipboard (or its read object)"),
+  }).strict(),
 };
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -217,6 +223,14 @@ export function createServer({ dataDir, libPath = DEFAULT_LIB_PATH }) {
       const byDecision = {};
       for (const t of trials) byDecision[t.decision] = (byDecision[t.decision] ?? 0) + 1;
       return tidy({ total: trials.length, hypotheses, byDecision, malformedLines: bad, trials: shown });
+    });
+
+  tool("explain_rules", "Explain a rule set or chart read",
+    "Validate and describe in plain English a scanner rule set or a chart read copied from the app (Copy for Claude): its conditions per timeframe, its fingerprint id, or the read's sentences and the preset 'Scan for this setup' would use. Reads no file and changes nothing; rules never vote and never place an order.",
+    READ_ONLY,
+    async (a) => {
+      if (!!a.rules === !!a.chart_read) throw new Error("give exactly one of rules or chart_read");
+      return a.rules ? explainRuleSet(a.rules, libPath) : explainChartRead(a.chart_read, libPath);
     });
 
   return server;

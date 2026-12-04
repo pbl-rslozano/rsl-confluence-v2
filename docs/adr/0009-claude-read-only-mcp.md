@@ -28,3 +28,10 @@ The project's rule on orders also stands: no order route exists until a recorded
 - The candle-cache reader is tolerant because the recorder format is still being finalised. Once it is fixed, the accepted layouts can be narrowed.
 - Ledger rows enter Claude conversations, which the owner should treat as sharing that data with the Claude service.
 - Moving to L2 (Claude proposing trades) is a separate decision. It requires G1 to pass first, and goes through the gateway risk engine with nonce-bound human approval and Claude outside the order path.
+
+## Amendment — v2.9 (4 Dec 2026, ADR-0024): `explain_rules`
+An eighth tool, `explain_rules`, validates and describes a scanner rule set or a chart read copied from the app. It is
+read-only (no file read, no write, no network), uses the app's own condition library, and keeps every rule above: it
+cannot trade, move funds, hold keys or change a setting. The tool-name test still rejects order, transfer, key, delete
+and edit names, and now pins eight tools.
+

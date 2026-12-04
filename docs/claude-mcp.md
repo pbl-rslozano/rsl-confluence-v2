@@ -48,6 +48,7 @@ Every response ends with **"Analysis only — not financial advice."**, includin
 | `recorder_health` | Reports heartbeat age and status: stale after 3 × its `intervalMs`, or 30 min by default. It also shows the last errors and the newest ledger, rankings and derivs records. |
 | `log_trial` | Appends `{id, at, hypothesis, config, metric, decision, ref?}` to `trials.jsonl`. The server sets `id` and `at`. Unknown fields are rejected, and so are control characters and a config over 4 KB. A later verdict is a **new** entry with `ref` set to the earlier id. This is the only write. |
 | `list_trials` | Lists the register newest first, with counts by decision and the hypothesis count used for the DSR. |
+| `explain_rules` | v2.9 (ADR-0024). Give exactly one of `rules` (a scanner rule set as the app saves it) or `chart_read` (what the app's **Copy for Claude** puts on the clipboard). For a rule set: valid or the validator's errors, the 16-hex rule id, timeframes, all/any, and each condition in plain English with its timeframe. For a chart read: its sentences, the regime and the preset that **Scan for this setup** would use. It uses the app's own condition library, reads no file and changes nothing. |
 
 Why a beta-residual IC: within one cross-section, subtracting BTC's return from every pair shifts all returns by the same amount, so the ranks do not change. A plain BTC-excess rank IC therefore equals the raw IC. The informative version ranks score against `gross − β × BTC gross`. β is taken from the recorded `beta` field, which v2.3 rows carry. Otherwise it is a rolling 100-bar beta from cached candles up to the signal bar, so there is no look-ahead.
 
@@ -111,7 +112,7 @@ Choose a scope:
 - `--scope project`: written to `.mcp.json`, shared through git. Do not commit personal paths.
 - `--scope user`: all projects
 
-Inside a session, `/mcp` shows the server and its seven tools.
+Inside a session, `/mcp` shows the server and its eight tools.
 
 Try it without real data:
 ```
@@ -147,7 +148,7 @@ h = 6, beta-residual BTC-excess rank IC, decision date [2027-02-05].
 ```
 
 ## Safety notes
-- **No write or trade tools, by design.** The tool list is fixed at seven, and a test fails if any tool name suggests orders, transfers, deletes or edits. The only write appends one line to `trials.jsonl` with `O_APPEND`/`O_NOFOLLOW`. It never truncates, rewrites or deletes, and a test checks that every other file in the data folder is byte-for-byte unchanged after all tools have run.
+- **No write or trade tools, by design.** The tool list is fixed at eight, and a test fails if any tool name suggests orders, transfers, deletes or edits. The only write appends one line to `trials.jsonl` with `O_APPEND`/`O_NOFOLLOW`. It never truncates, rewrites or deletes, and a test checks that every other file in the data folder is byte-for-byte unchanged after all tools have run.
 - **No network.** `test/guards.test.mjs` fails if server code, or the reused `ledger-metrics.ts`, imports or uses any of the following:
   - `fetch`, `http`, `https`, `http2`, `net`, `tls`, `dgram`, `dns`, `child_process`, `cluster`, `worker_threads` or `inspector`
   - `require`, or `process.binding`
