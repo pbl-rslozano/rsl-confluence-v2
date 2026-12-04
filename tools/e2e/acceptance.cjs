@@ -3297,6 +3297,196 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.9 (WP32, ADR-0024): scanner filter bar — rules filter the list only, never a vote ===== */
+  /* acceptance-ids: FS-1, FS-2, FS-3, FS-4, FS-6 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    const dataRows = () => p.locator("tbody tr:has(td button)");
+    const allRows = await dataRows().count();
+    const toggle = p.getByTestId("rules-toggle");
+    const bar = p.getByTestId("filter-bar");
+    const status = () => p.getByTestId("rule-status").textContent().then((x) => (x ?? "").trim()).catch(() => "");
+    const settled = () => p.waitForFunction(() => /match/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? ""), null, { timeout: 90000, polling: 250 }).catch(() => null);
+    const stored = () => p.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("rsl-conf");
+      open.onerror = () => resolve(undefined);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const g = db.transaction("preferences", "readonly").objectStore("preferences").get("scan-rules-v1");
+          g.onsuccess = () => { db.close(); resolve(g.result); };
+          g.onerror = () => { db.close(); resolve(undefined); };
+        } catch { db.close(); resolve(undefined); }
+      };
+    }));
+
+    // FS-1: at rest one Filters button in the list toolbar, not pressed; no bar, no Rules column, the list unchanged.
+    const fs1 = { toggle: await toggle.count(), pressed: await toggle.getAttribute("aria-pressed"), bar: await bar.count(), col: await p.getByTestId("col-rules").count(), rows: allRows };
+    record("FS-1", "Scanner filters at rest: one Filters button in the list toolbar (not pressed), no filter bar, no Rules column, every scanned row listed",
+      fs1.toggle === 1 && fs1.pressed === "false" && fs1.bar === 0 && fs1.col === 0 && allRows >= 4, fs1);
+
+    // FS-2: a preset fills the bar with its conditions; the list shows exactly the matching rows, each marked ✓.
+    await toggle.click();
+    await bar.waitFor({ timeout: 10000 });
+    const hint = await status();
+    await bar.getByRole("combobox", { name: "Preset" }).selectOption("bullTrend");
+    await settled();
+    const st2 = await status();
+    const m2 = /(\d+) of (\d+) match/.exec(st2);
+    const shown2 = await dataRows().count();
+    const marks2 = await p.locator('[data-testid="rule-cell"] > span:first-child').allTextContents();
+    const fs2 = { hint, status: st2, chips: await bar.getByTestId("rule-chip").count(), shown: shown2, col: await p.getByTestId("col-rules").count(),
+      pressed: await toggle.getAttribute("aria-pressed"), marks: [...new Set(marks2.map((x) => x.replace(/Matches|Does not match|Could not be checked/, "").trim()))] };
+    record("FS-2", "Preset Bullish trend: 4 condition chips, the status reads \"N of M match\" with M = every scanned row, the list shows exactly N rows, each marked ✓ in a Rules column; the Filters button shows as pressed",
+      fs2.chips === 4 && !!m2 && Number(m2[2]) === allRows && shown2 === Number(m2[1]) && (shown2 === 0 || (fs2.col === 1 && fs2.marks.length === 1 && fs2.marks[0] === "✓")) && fs2.pressed === "true" && /never change a score/.test(hint), fs2);
+
+    // FS-3: + Condition adds a chip, its × removes it, Clear restores the full list.
+    await bar.getByRole("button", { name: "+ Condition", exact: true }).click();
+    const ed = p.getByTestId("rule-editor");
+    await ed.waitFor({ timeout: 5000 });
+    await ed.getByLabel("Condition").selectOption("rsi");
+    await ed.getByLabel("From").fill("0");
+    await ed.getByLabel("To").fill("100");
+    await ed.getByRole("button", { name: "Add", exact: true }).click();
+    const chipsAdded = await bar.getByTestId("rule-chip").count();
+    const added = (await bar.getByTestId("rule-chip").last().textContent()) ?? "";
+    await bar.getByRole("button", { name: "Remove condition: RSI between 0 and 100", exact: true }).click();
+    const chipsRemoved = await bar.getByTestId("rule-chip").count();
+    await bar.getByRole("button", { name: "Clear", exact: true }).click();
+    await p.waitForFunction((n) => document.querySelectorAll("tbody tr:has(td button)").length === n, allRows, { timeout: 10000 }).catch(() => null);
+    const fs3 = { chipsAdded, added, chipsRemoved, rowsAfterClear: await dataRows().count(), col: await p.getByTestId("col-rules").count(), barStill: await bar.count(),
+      pressed: await toggle.getAttribute("aria-pressed") };
+    record("FS-3", "+ Condition adds an RSI 0–100 chip tagged 4h; its × removes it; Clear empties the rules: every row listed again, no Rules column, the bar stays open",
+      chipsAdded === 5 && /4h\s*RSI between 0 and 100/.test(added) && chipsRemoved === 4 && fs3.rowsAfterClear === allRows && fs3.col === 0 && fs3.barStill === 1 && fs3.pressed === "false", fs3);
+
+    // FS-4: a higher timeframe (1d on the 4h scan) is fetched for the undecided rows only; every row then has a 4h and a 1d tag.
+    await bar.getByRole("combobox", { name: "+ Timeframe" }).selectOption("1d");
+    await bar.getByRole("button", { name: "+ Condition", exact: true }).click();
+    await ed.getByLabel("Condition").selectOption("rsi");
+    await ed.getByLabel("From").fill("0");
+    await ed.getByLabel("To").fill("100");
+    await ed.getByLabel("Timeframe").selectOption("1");
+    await ed.getByRole("button", { name: "Add", exact: true }).click();
+    await settled();
+    const st4 = await status();
+    const m4 = /(\d+) of (\d+) match/.exec(st4);
+    const tags = await p.locator('[data-testid="rule-cell"]').evaluateAll((cells) => cells.map((cell) => [...cell.querySelectorAll("[data-regime]")].map((x) => x.textContent.trim().split(/\s+/)[0])));
+    const fs4 = { status: st4, tfChips: await bar.getByTestId("rule-tf").count(), shown: await dataRows().count(), tags: tags.slice(0, 2), limit: await p.getByTestId("rule-limit").count() };
+    record("FS-4", "Adding 1d to the 4h scan and an RSI 0–100 condition on 1d: the 1d candles are fetched without a prompt on Binance (within the budget), every row matches (none left unknown), each Rules cell carries a 4h and a 1d tag",
+      fs4.tfChips === 2 && !!m4 && Number(m4[1]) === allRows && !/could not be checked/.test(st4) && fs4.shown === allRows && fs4.limit === 0 && tags.length === allRows && tags.every((x) => x.join(",") === "4h,1d"), fs4);
+
+    // FS-6: kept across a reload (stored as scan-rules-v1), carried by a saved scan, and the bar fits a 390 px phone.
+    const keptBefore = await stored();
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await bar.waitFor({ timeout: 10000 }).catch(() => null);
+    const afterReload = { chips: await bar.getByTestId("rule-chip").count(), tfs: await bar.getByTestId("rule-tf").count(), pressed: await toggle.getAttribute("aria-pressed") };
+    await p.getByRole("button", { name: "Saved scans" }).click();
+    await p.getByLabel("Scan name").fill("FS rules");
+    await p.getByRole("button", { name: "Save current scan" }).click();
+    await p.getByRole("button", { name: "Apply FS rules" }).waitFor({ timeout: 5000 }).catch(() => null);
+    await bar.getByRole("button", { name: "Clear", exact: true }).click();
+    const cleared = await bar.getByTestId("rule-chip").count();
+    await p.getByRole("button", { name: "Apply FS rules" }).click();
+    await bar.getByTestId("rule-chip").first().waitFor({ timeout: 5000 }).catch(() => null);
+    const applied = { chips: await bar.getByTestId("rule-chip").count(), tfs: await bar.getByTestId("rule-tf").count() };
+    await p.getByRole("button", { name: "Saved scans" }).click();
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(300);
+    const phone = await p.evaluate(() => {
+      const b = document.querySelector('[data-testid="filter-bar"]');
+      const r = b?.getBoundingClientRect();
+      return { barRight: r ? Math.round(r.right) : -1, barLeft: r ? Math.round(r.left) : -1, docScroll: document.documentElement.scrollWidth, vw: innerWidth };
+    });
+    const fs6 = { stored: keptBefore && keptBefore.rules ? keptBefore.rules.tfs : keptBefore, afterReload, cleared, applied, phone };
+    record("FS-6", "The rules survive a reload (stored as scan-rules-v1), a saved scan carries them (Clear, then Apply brings both timeframes and the condition back), and at 390 px the bar stays inside the screen with no page-wide horizontal scroll",
+      Array.isArray(fs6.stored) && fs6.stored.join(",") === "4h,1d" && afterReload.chips === 1 && afterReload.tfs === 2 && afterReload.pressed === "true" && cleared === 0 && applied.chips === 1 && applied.tfs === 2
+        && phone.barLeft >= 0 && phone.barRight <= phone.vw && phone.docScroll <= phone.vw, fs6);
+    await c.close();
+  }
+
+  /* ===== v2.9 (WP32): scanner rules on a venue with a tight request limit (Upbit through the web relay, Origin pacing) ===== */
+  /* acceptance-ids: FS-5 */
+  {
+    const c = await newContext(browser, { timezoneId: "UTC" });
+    await mockExchanges(c);
+    // Upbit answers through /x/upbit with "Remaining-Req: group=origin" (the web/desktop case: one request per ~12.5 s).
+    // Daily and weekly candles are held (never answered), so the background prefetch cannot fill the 1d series the rules need.
+    const held = [];
+    const UP = ["BTC", "ETH"];
+    await c.route(/^https:\/\/api\.upbit\.com\//, (route) => route.abort());
+    await c.route(/\/x\/upbit\/v1\//, (route) => {
+      const u = new URL(route.request().url());
+      const path0 = u.pathname.replace(/^\/x\/upbit/, "");
+      if (/^\/v1\/candles\/(days|weeks)/.test(path0)) { held.push(path0); return undefined; }
+      const json = (b) => route.fulfill({ status: 200, contentType: "application/json", headers: { "Remaining-Req": "group=origin; min=59; sec=0" }, body: JSON.stringify(b) });
+      if (path0 === "/v1/market/all") return json([...UP.map((b) => ({ market: `KRW-${b}` })), { market: "KRW-USDT" }]);
+      if (path0 === "/v1/ticker/all") {
+        const t = (market, price, vol) => ({ market, opening_price: price / 1.01, trade_price: price, prev_closing_price: price / 1.01, signed_change_rate: 0.01, acc_trade_price_24h: vol, timestamp: Date.now() });
+        return json([...UP.map((b, i) => t(`KRW-${b}`, 101, 1e12 - i * 1e9)), t("KRW-USDT", 1377, 5e11)]);
+      }
+      const m = path0.match(/^\/v1\/candles\/minutes\/(\d+)$/);
+      if (m) {
+        const step = Number(m[1]) * 60e3, market = u.searchParams.get("market") || "KRW-X";
+        const count = Math.min(200, Number(u.searchParams.get("count") || 1));
+        const forming = Math.floor(Date.now() / step) * step;
+        const to = u.searchParams.get("to") ? Math.min(Date.parse(u.searchParams.get("to")), forming + step) : forming + step;
+        const s0 = [...market].reduce((a, ch) => a + ch.charCodeAt(0), 7);
+        const px = (i) => 100 * Math.exp(0.03 * Math.sin((i + s0) / 9));
+        const rows = [];
+        for (let t = Math.floor((to - 1) / step) * step; rows.length < count; t -= step) {
+          const i = Math.floor(t / step), o = px(i), cl = px(i + 1);
+          rows.push({ market, candle_date_time_utc: new Date(t).toISOString().slice(0, 19), opening_price: o, high_price: Math.max(o, cl) * 1.002, low_price: Math.min(o, cl) * 0.998,
+            trade_price: cl, timestamp: t === forming ? Date.now() : t + 1000, candle_acc_trade_price: 1000 * cl, candle_acc_trade_volume: 1000, unit: Number(m[1]) });
+        }
+        return json(rows);
+      }
+      if (path0 === "/v1/orderbook") return json([{ market: u.searchParams.get("markets") || "KRW-X", timestamp: Date.now(), orderbook_units: [{ ask_price: 101.1, bid_price: 100.9, ask_size: 50, bid_size: 50 }] }]);
+      return route.fulfill({ status: 404, contentType: "text/html", body: "<html>Not found</html>" });
+    });
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.locator('header [role="combobox"]').nth(1).click();
+    await p.getByRole("option", { name: "Upbit (KR)", exact: true }).click();
+    await p.waitForFunction(() => /KRW-ETH|ETH/.test(document.querySelector("tbody")?.textContent ?? "") && !/BTCUSDT/.test(document.querySelector("tbody")?.textContent ?? "")
+      && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 180000, polling: 500 }).catch(() => null);
+    const bar = p.getByTestId("filter-bar");
+    await p.getByTestId("rules-toggle").click();
+    await bar.waitFor({ timeout: 10000 });
+    await bar.getByRole("combobox", { name: "+ Timeframe" }).selectOption("1d");
+    await bar.getByRole("button", { name: "+ Condition", exact: true }).click();
+    const ed = p.getByTestId("rule-editor");
+    await ed.getByLabel("Condition").selectOption("rsi");
+    await ed.getByLabel("From").fill("0");
+    await ed.getByLabel("To").fill("100");
+    await ed.getByLabel("Timeframe").selectOption("1");
+    await ed.getByRole("button", { name: "Add", exact: true }).click();
+    const limit = p.getByTestId("rule-limit");
+    await limit.waitFor({ timeout: 10000 }).catch(() => null);
+    const text = ((await limit.textContent().catch(() => "")) ?? "").trim();
+    const buttons = await limit.getByRole("button").allTextContents();
+    const statusAsk = ((await p.getByTestId("rule-status").textContent().catch(() => "")) ?? "").trim();
+    await limit.getByRole("button", { name: "View on Binance Spot", exact: true }).click().catch(() => null);
+    await p.waitForFunction(() => /BTCUSDT/.test(document.querySelector("tbody")?.textContent ?? "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000, polling: 250 }).catch(() => null);
+    await p.waitForFunction(() => /match/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? "") && !/could not/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? ""), null, { timeout: 90000, polling: 250 }).catch(() => null);
+    const after = { source: await p.locator('header [role="combobox"]').nth(1).textContent().catch(() => ""), chips: await bar.getByTestId("rule-chip").count(), limit: await p.getByTestId("rule-limit").count(),
+      status: ((await p.getByTestId("rule-status").textContent().catch(() => "")) ?? "").trim() };
+    record("FS-5", "Upbit (KR) with Origin pacing: rules that need the 1d candles stop before fetching, say how many requests and about how many minutes they take, and leave those rows unknown; \"View on\" offers Binance, OKX, Bybit and Gate.io and runs the same rules on Binance without a prompt",
+      /Upbit \(KR\) allows few requests here: checking 1d for 2 pairs needs about 2 requests \(about 1 min\)/.test(text) && /could not be checked/.test(statusAsk)
+        && ["Check anyway", "View on Binance Spot", "View on OKX Spot", "View on Bybit Spot", "View on Gate.io Spot"].every((b) => buttons.includes(b))
+        && /Binance Spot/.test(after.source ?? "") && after.chips === 1 && after.limit === 0 && /\d+ of \d+ match/.test(after.status) && !/could not/.test(after.status),
+      { text, buttons, statusAsk, after, held: held.length });
+    await c.close();
+  }
+
   /* ===== v2.8 WP26: OKX Spot, OKX Perpetual, Coinbase (US) and Upbit (KR) on mocked venue data ===== */
   /* acceptance-ids: EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, EX-8 */
   {

@@ -21,6 +21,7 @@ import {
   Maximize2,
   Minimize2,
   SlidersHorizontal,
+  ListFilter,
   Monitor,
   Sun,
   Moon,
@@ -117,6 +118,10 @@ import {
 import { ScannerInbox } from "@/components/scanner-inbox";
 import { ScannerWatchlists, type Watchlist } from "@/components/scanner-watchlists";
 import { SavedScans } from "@/components/saved-scans";
+import { FilterBar, RuleCell } from "@/components/filter-bar";
+import { useRuleScan } from "@/lib/use-rule-scan";
+import { rebaseRules } from "@/lib/rule-scan";
+import { validateRuleSet, type RuleSet } from "@/lib/conditions";
 import { OrderFlowPanel } from "@/components/order-flow-panel";
 import { DerivativesPanel } from "@/components/derivatives-panel";
 import type { DerivativeSnapshot } from "@/lib/derivatives-context";
@@ -579,6 +584,10 @@ export default function Home() {
   const [watchlistScope, setWatchlistScope] = useState<Watchlist | null>(null);
   const [unavailableMembers, setUnavailableMembers] = useState<string[]>([]);
   const [rows, setRows] = useState<AssetRow[]>([]);
+  // v2.9 (WP32): scanner rules (ADR-0024) — filter the list only; never a vote. Stored as "scan-rules-v1".
+  const [rules, setRules] = useState<RuleSet | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesReady, setRulesReady] = useState(false);
   /** v2.8 (WP27): the paper simulator's scan heartbeat — set when a scan completes, live rows only. */
   const [paperRows, setPaperRows] = useState<AssetRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -721,7 +730,9 @@ export default function Home() {
   /** v2.8 (WP27): view (source|tf|class|quote) of the rows on screen, and those rows, for in-place rescans. */
   const shownRef = useRef<{ key: string | null; rows: AssetRow[] }>({ key: null, rows: [] });
   /** v2.8 (WP27): other-timeframe series of the priority rows (`src:tf:symbol`, display only). */
-  const seriesCacheRef = useRef<SeriesCache>(new Map());
+  // v2.9 (WP32): one Map shared by the scan (through the ref) and by the scanner rules (as a render-time value).
+  const [seriesCache] = useState<SeriesCache>(() => new Map());
+  const seriesCacheRef = useRef<SeriesCache>(seriesCache);
   const historyAbortRef = useRef<AbortController | null>(null);
   /** v2.8 (WP21): Fund trend per `source|symbol`, filled by the daily-bar feed that runs behind a finished scan (no display yet). */
   const [fundTrends, setFundTrends] = useState<Map<string, FundTrendState>>(new Map());
@@ -1550,9 +1561,29 @@ export default function Home() {
     return () => clearInterval(id);
   }, [preferencesReady, autoRefresh, timeframe, dataSource, monitorAssets, universeLimit, assetClass, quote, load]);
 
+  // v2.9 (WP32): load and keep the scanner rules (a rule set that no longer validates is dropped).
+  useEffect(() => {
+    let active = true;
+    void rsl.port.get("preferences", "scan-rules-v1").then((value) => {
+      const saved = (value as { rules?: unknown } | null)?.rules;
+      if (active && saved && validateRuleSet(saved).ok) setRules(saved as RuleSet);
+    }).catch(() => undefined).finally(() => { if (active) setRulesReady(true); });
+    return () => { active = false; };
+  }, [rsl.port]);
+  useEffect(() => {
+    if (rulesReady) void rsl.port.put("preferences", "scan-rules-v1", { version: 1, rules }).catch(() => undefined);
+  }, [rules, rulesReady, rsl.port]);
+  const scanTf = rows[0]?.tf ?? timeframe;
+  const scanSrc = rows[0]?.src ?? dataSource;
+  const activeRules = useMemo(() => (rules ? rebaseRules(rules, scanTf) : null), [rules, scanTf]);
+  // A rule set with timeframes but no condition yet filters nothing.
+  const filterRules = activeRules && activeRules.root.items.length > 0 ? activeRules : null;
+  const ruleScan = useRuleScan({ rows, rules: filterRules, source: scanSrc, baseTf: scanTf, cache: seriesCache, profile: scoringProfile });
+
   /* ---- derived / filtered / sorted ---- */
   const visible = useMemo(() => {
     let r = rows;
+    if (filterRules) r = r.filter((x) => ruleScan.results.get(x.pair)?.value === true);
     if (search.trim()) {
       const q = search.trim().toUpperCase();
       r = r.filter((x) => x.symbol.includes(q) || x.pair.includes(q));
@@ -1575,7 +1606,7 @@ export default function Home() {
       return sortDir === "asc" ? (av as number) - (bv as number) : (bv as number) - (av as number);
     });
     return sorted;
-  }, [rows, search, sortKey, sortDir]);
+  }, [rows, search, sortKey, sortDir, filterRules, ruleScan.results]);
 
   const totals = useMemo(() => {
     let bull = 0, bear = 0, neutral = 0, revUp = 0, revDown = 0;
@@ -1871,7 +1902,7 @@ export default function Home() {
               liquidityFloorUsd={liquidityFloorUsd} onLiquidityFloor={setLiquidityFloorUsd}
               fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
             <SavedScans port={rsl.port}
-              current={{ timeframe, dataSource, universeLimit, assetClass, sortKey, sortDir, search, monitorAssets }}
+              current={{ timeframe, dataSource, universeLimit, assetClass, sortKey, sortDir, search, monitorAssets, rules }}
               onApply={(preset) => {
                 setWatchlistScope(null);
                 setTimeframe(preset.timeframe);
@@ -1883,6 +1914,7 @@ export default function Home() {
                 setSearch(preset.search);
                 setMonitorAssets(preset.monitorAssets);
                 setMonitorDraft(preset.monitorAssets.join(", "));
+                setRules(preset.rules ?? null);
               }} />
             <div className="relative">
               <Search className="absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
@@ -2189,6 +2221,19 @@ export default function Home() {
               </Button>
             )}
             {listRibbonOn && <StopPulseButton label={t("ft.stopPulse")} mode={fundPulse} />}
+            {/* v2.9 (WP32): scanner rules (filter only, never a vote). */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRulesOpen((o) => !o)}
+              aria-expanded={rulesOpen || !!activeRules}
+              aria-pressed={!!filterRules}
+              data-testid="rules-toggle"
+              className={`rsl-touch h-7 shrink-0 gap-1.5 border-zinc-800 px-2 text-xs ${filterRules ? "text-emerald-300" : "text-zinc-300"}`}
+            >
+              <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t("rules.button")}{filterRules ? ` (${filterRules.root.items.length})` : ""}</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -2205,6 +2250,12 @@ export default function Home() {
             <div className="h-0.5 w-full shrink-0 overflow-hidden bg-zinc-800">
               <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
             </div>
+          )}
+          {(rulesOpen || activeRules) && (
+            <FilterBar rules={activeRules} baseTf={scanTf} onChange={setRules}
+              matched={ruleScan.matched} total={rows.length} unknown={ruleScan.unknown} checking={ruleScan.checking} prompt={ruleScan.prompt}
+              sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} venueLabel={(v) => SOURCE_LABELS[v] ?? v} currentSource={scanSrc}
+              onApprove={ruleScan.approve} onViewOn={(v) => { setDetailAsset(null); setDataSource(v as DataSource); }} t={t} />
           )}
           <div className="min-h-0 flex-1 overflow-auto custom-scroll">
             <table className="market-table w-full min-w-[1180px] border-collapse text-sm">
@@ -2230,12 +2281,13 @@ export default function Home() {
                   <th className="px-3 py-1.5 font-medium text-center" title={t("pattern.title")}>{t("col.pattern")}</th>
                   <th className="px-3 py-1.5 pe-4 text-end font-medium">{t("col.signal")}</th>
                   {fundRankColumn && <th className="px-3 py-1.5 pe-4 text-end font-medium" data-testid="col-fund-rank">{t("col.fundRank")}</th>}
+                  {filterRules && <th className="px-3 py-1.5 pe-4 text-end font-medium" data-testid="col-rules">{t("rules.col")}</th>}
                 </tr>
               </thead>
               <tbody>
                 {visible.length === 0 && !loading && (
                   <tr>
-                    <td colSpan={fundRankColumn ? 12 : 11} className="py-16 text-center text-zinc-500">
+                    <td colSpan={11 + (fundRankColumn ? 1 : 0) + (filterRules ? 1 : 0)} className="py-16 text-center text-zinc-500">
                       {rows.length > 0 ? (
                         t("empty.filtered")
                       ) : (
@@ -2326,6 +2378,11 @@ export default function Home() {
                     {fundRankColumn && (
                       <td className="px-3 py-1.5 pe-4 text-end font-mono text-xs tabular-nums text-zinc-300" data-testid="cell-fund-rank">
                         {listFundRanks?.get(r.pair) ?? "—"}
+                      </td>
+                    )}
+                    {filterRules && (
+                      <td className="px-3 py-1.5 pe-4 text-end">
+                        <RuleCell tfs={filterRules.tfs} regimes={ruleScan.regimes.get(r.pair)} value={ruleScan.results.get(r.pair)?.value} t={t} />
                       </td>
                     )}
                   </tr>

@@ -9,6 +9,13 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   % change), each with "not" and "within N bars". Answers are true, false or unavailable with a reason; closed bars only,
   higher timeframes without look-ahead (tested on every bar), resampling from complete UTC buckets only, a 16-hex rule
   id, and five presets. Never a vote; no new host or dependency. Unit tests `conditions.test.mjs`.
+- **WP32 scanner filters:** **Filters** in the list toolbar opens a filter bar: conditions on the scan timeframe and up
+  to two higher ones, presets, match all/any, a Rules column with ✓ and a Bull/Bear/Squeeze/Range/Mixed tag per
+  timeframe. Filters only choose the rows shown; never a vote. Higher timeframes are built from the rows' own candles
+  when enough, else loaded only for undecided rows. Upbit (web/desktop, Origin-paced) and Coins.ph, or more than 120
+  series, ask first with an estimate and offer **View on** Binance, OKX, Bybit or Gate.io (owner decision, 4 Dec 2026).
+  Kept on the device and carried by saved scans. 85 new keys in all 18 catalogs (Arabic drafts pending review);
+  acceptance FS-1 … FS-6; unit tests `rule-scan.test.mjs`. Workspace tabs move to WP34 (ruling, see the plan).
 
 # v2.8.2 — 3 December 2026 · build 20261203
 
