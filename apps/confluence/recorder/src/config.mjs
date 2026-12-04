@@ -8,7 +8,7 @@ import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { ASSET_CLASS_FILTERS, DATA_SOURCES, INTERVAL_MS, normalizeScoringProfile } from "./engine.mjs";
 
-export const VERSION = "2.5.1";
+export const VERSION = "2.6.0";
 
 export const USAGE = `rsL Confluence recorder ${VERSION} — records the forward-test ledger while the app is closed.
 
@@ -32,7 +32,8 @@ Options (env in brackets):
   --help
 
 Alerts (optional, env only): TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, ALERT_WEBHOOK_URL,
-ALERT_COOLDOWN_BARS (6), ALERT_MAX_PER_CYCLE (10).
+ALERT_WEBHOOK_SECRET (signs webhooks, HMAC-SHA256), ALERT_COOLDOWN_BARS (6), ALERT_MAX_PER_CYCLE (10).
+Workspace alerts: <out>/workspace-rules.json (v1 score/rank rules, v2 rule/strategy/regime rules from the app).
 Analysis only — not financial advice. Never places orders.`;
 
 function parseArgv(argv) {

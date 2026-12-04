@@ -306,6 +306,7 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
     const live = [];
     const catchUp = [];
     let rankUniverse = null;
+    let klinesOf = null; // v2.9 (WP36): this cycle's closed candles per pair, for workspace rule alerts
     try {
       const cooling = Math.max(cooldown(), pauseUntil - started);
       if (cooling > 0) throw new RateLimitError(`rate-limit cooldown active for ${Math.ceil(cooling / 1000)} s`, cooling);
@@ -432,6 +433,7 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
       // scb (and scp with an unknown state). No extra requests.
       {
         const klBySymbol = new Map(freshList.map(({ t, kl }) => [t.symbol, kl]));
+        klinesOf = (sym) => klBySymbol.get(sym);
         applyScenarios([...catchUp, ...live.map((x) => x.row)], (sym) => klBySymbol.get(sym), feedOk ? dailyOf : undefined, data.intervalMs);
       }
 
@@ -533,9 +535,11 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
       alerter.observe(catchUp);
       result.alerts = alerter.evaluate(live, intervalMs, now);
       if (failure !== "stopped") alerter.health({ ok: result.ok, consecutiveFailures: hb.consecutiveFailures, streakStartedAt: hb.streakStartedAt, lastError: failure ?? "", now });
-      await alerter.flush(signal, now);
+      // v2.9 (WP36): workspace rules first, so Telegram/webhook rule alerts go out in this cycle's flush.
       result.alerts += evaluateWorkspaceAlerts(outDir, catchUp, live, result.ok && rankUniverse && tf !== "1M"
-        ? { bar: result.newestBarOpen, intervalMs, symbols: rankUniverse } : undefined);
+        ? { bar: result.newestBarOpen, intervalMs, symbols: rankUniverse } : undefined,
+        { klinesOf, intervalMs, profile: config.profile ?? null, route: (e, channel) => alerter.rule(e, channel, now) });
+      await alerter.flush(signal, now);
     } catch (error) {
       pushError(`alerts: ${error instanceof Error ? error.message : error}`);
     }

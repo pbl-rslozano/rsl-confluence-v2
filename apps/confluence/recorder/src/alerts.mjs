@@ -4,6 +4,7 @@
  * Configured ONLY by environment variables (nothing is written to disk):
  *   TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID   POST https://api.telegram.org/bot<token>/sendMessage
  *   ALERT_WEBHOOK_URL                       POST JSON to the user's own https endpoint
+ *   ALERT_WEBHOOK_SECRET (optional, ≥ 16)   v2.9 (WP36): signs every webhook body (HMAC-SHA256, header x-rsl-signature)
  *   ALERT_COOLDOWN_BARS (default 6)         same series + kind is quiet for this many bars
  *   ALERT_MAX_PER_CYCLE (default 10)        the rest are summarised in one message
  * The browser app never sends alerts; only this Node process does (ADR-0008).
@@ -25,6 +26,7 @@
  * Secrets: the bot token and webhook URL live only in memory; every error and
  * log line passes through the redactor.
  */
+import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { readJson, writeJsonAtomic } from "./store.mjs";
 
@@ -50,6 +52,7 @@ export function alertConfigFromEnv(env = process.env) {
   const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
   const chatId = (env.TELEGRAM_CHAT_ID ?? "").trim();
   const webhookRaw = (env.ALERT_WEBHOOK_URL ?? "").trim();
+  const webhookSecret = (env.ALERT_WEBHOOK_SECRET ?? "").trim();
   let telegram = null;
   if (token || chatId) {
     if (!TOKEN_RE.test(token)) warnings.push("TELEGRAM_BOT_TOKEN is missing or not a bot token; Telegram alerts off");
@@ -61,7 +64,8 @@ export function alertConfigFromEnv(env = process.env) {
     try {
       const u = new URL(webhookRaw);
       if (u.protocol !== "https:") warnings.push("ALERT_WEBHOOK_URL must be https; webhook alerts off");
-      else webhook = { url: u.href, host: u.host.toLowerCase() };
+      else if (webhookSecret && webhookSecret.length < 16) warnings.push("ALERT_WEBHOOK_SECRET is shorter than 16 characters; webhook alerts off");
+      else webhook = { url: u.href, host: u.host.toLowerCase(), secret: webhookSecret || null };
     } catch {
       warnings.push("ALERT_WEBHOOK_URL is not a URL; webhook alerts off");
     }
@@ -77,7 +81,7 @@ export function alertConfigFromEnv(env = process.env) {
     maxPerCycle: intOr(env.ALERT_MAX_PER_CYCLE, 10, 1, 100),
     warnings,
     /** Strings the redactor must scrub. */
-    secrets: [telegram?.token, webhook?.url, webhookRaw].filter(Boolean),
+    secrets: [telegram?.token, webhook?.url, webhookRaw, webhookSecret].filter(Boolean),
     /** Hosts to add to the runtime egress allowlist (ADR-0008). */
     hosts: [telegram ? TELEGRAM_HOST : null, webhook?.host].filter(Boolean),
   };
@@ -116,10 +120,25 @@ export function createAlerter({ outDir, config, guard, redact = String, log = ()
 
   const seriesKey = (r) => `${r.cfg}|${r.src}|${r.tf}|${r.pair}`;
 
-  function enqueue(key, kind, text, fields, now) {
-    if (state.sent[key]) return false; // already sent (or sending) — never twice
-    queue.push({ key, kind, text, fields, now });
+  function enqueue(key, kind, text, fields, now, only = null) {
+    if (state.sent[key] || queue.some((q) => q.key === key)) return false; // already sent (or sending) — never twice
+    queue.push({ key, kind, text, fields, now, ...(only ? { only } : {}) });
     return true;
+  }
+
+  /**
+   * v2.9 (WP36): a workspace rule alert (workspace-rules.json v2) to its own channel only. `evt.payload` is the
+   * webhook body (schema 1, execution none) built by the app's alert-rules library. Inbox-only rules are not sent.
+   */
+  function rule(evt, channel, now = Date.now()) {
+    if (!enabled || (channel === "telegram" && !config.telegram) || (channel === "webhook" && !config.webhook)) return false;
+    if (channel !== "telegram" && channel !== "webhook") return false;
+    const what = evt.kind === "regime" ? `regime ${evt.from} → ${evt.to}` : evt.kind === "strategy" ? `strategy entry (${evt.side})` : "rules matched";
+    const text = [`rsL Confluence: ${evt.pair} ${what} — ${evt.name}`, `${evt.src} ${evt.tf} · score ${evt.score}`, `Bar close: ${fmtUtc(evt.barClose)}`, `Engine: ${evt.cfg}`, DISCLAIMER].join("\n");
+    return enqueue(`rule|${evt.id}`, "rule-alert", text, evt.payload ?? {
+      schema: 1, source: "rsl-confluence-recorder", kind: "rule-alert", alert: evt.kind, ruleId: evt.ruleId, name: evt.name, pair: evt.pair,
+      src: evt.src, tf: evt.tf, barOpen: evt.barOpen, barClose: evt.barClose, score: evt.score, engine: evt.cfg, execution: "none", disclaimer: DISCLAIMER,
+    }, now, channel);
   }
 
   /** Catch-up rows: advance per-series state only (bar order), never alert. */
@@ -210,12 +229,17 @@ export function createAlerter({ outDir, config, guard, redact = String, log = ()
   }
 
   async function sendWebhook(item, signal) {
-    const res = await guard.fetch(config.webhook.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ source: "rsl-confluence-recorder", kind: item.kind, text: item.text, disclaimer: DISCLAIMER, ...item.fields }),
-      signal,
-    });
+    // v2.9 (WP36): payload schema 1, always "execution": "none" (information only, never an order); signed when a secret is set.
+    const body = JSON.stringify(item.kind === "rule-alert"
+      ? { ...item.fields, text: item.text, execution: "none" }
+      : { schema: 1, source: "rsl-confluence-recorder", kind: item.kind, text: item.text, disclaimer: DISCLAIMER, ...item.fields, execution: "none" });
+    const headers = { "content-type": "application/json" };
+    if (config.webhook.secret) {
+      const ts = String(Date.now());
+      headers["x-rsl-timestamp"] = ts;
+      headers["x-rsl-signature"] = "sha256=" + createHmac("sha256", config.webhook.secret).update(`${ts}.${body}`).digest("hex");
+    }
+    const res = await guard.fetch(config.webhook.url, { method: "POST", headers, body, signal });
     if (res.ok) return { ok: true };
     return { ok: false, permanent: res.status >= 400 && res.status < 500 && res.status !== 429, retryAfterMs: 0, error: `webhook HTTP ${res.status}` };
   }
@@ -232,7 +256,8 @@ export function createAlerter({ outDir, config, guard, redact = String, log = ()
     }
     for (const item of queue.splice(0)) {
       state.sent[item.key] = now;
-      state.outbox.push({ ...item, channels: [config.telegram && "telegram", config.webhook && "webhook"].filter(Boolean), attempts: 0, firstAt: now, nextAt: now });
+      const all = [config.telegram && "telegram", config.webhook && "webhook"].filter(Boolean);
+      state.outbox.push({ ...item, channels: item.only ? all.filter((c) => c === item.only) : all, attempts: 0, firstAt: now, nextAt: now });
     }
     // Mark-before-send: persisted now, so a crash mid-send cannot cause a repeat.
     prune(now);
@@ -275,6 +300,7 @@ export function createAlerter({ outDir, config, guard, redact = String, log = ()
     channels: [config.telegram && "telegram", config.webhook && "webhook"].filter(Boolean),
     observe,
     evaluate,
+    rule,
     health,
     deadman,
     flush,

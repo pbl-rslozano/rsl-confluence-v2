@@ -182,3 +182,57 @@ test("legacy alert transitions and cooldowns are isolated by scoring profile", a
   await s.alerter.flush(undefined, T + IV);
   assert.equal(s.sent().length, 2);
 });
+
+test("v2.9 (WP36): rule alerts go only to their channel; webhooks are signed (HMAC-SHA256) and say execution none", async (t) => {
+  const { createHmac } = await import("node:crypto");
+  const SECRET = "whsec-0123456789abcdef-secret";
+  const env = { ...ENV, ALERT_WEBHOOK_URL: "https://hooks.example.test/rsl", ALERT_WEBHOOK_SECRET: SECRET };
+  const hooks = [];
+  const config = alertConfigFromEnv(env);
+  assert.ok(config.secrets.includes(SECRET), "the webhook secret is redacted like the token");
+  assert.equal(alertConfigFromEnv({ ...env, ALERT_WEBHOOK_SECRET: "short" }).webhook, null, "a secret under 16 characters turns webhooks off");
+  const redact = makeRedactor(config.secrets);
+  const ex = mockExchange({ webhook: (req) => { hooks.push(req); return new Response("", { status: 204 }); } });
+  const guard = createGuardedFetch({ baseFetch: ex.fetch, hosts: config.hosts, redact });
+  const dir = tempDir(t);
+  const alerter = createAlerter({ outDir: dir, config, guard, redact, log: () => {}, ctx });
+  const evt = { id: "abc|rules|binance|4h|BTCUSDT|1", ruleId: "0123456789abcdef", kind: "rules", name: "Up bars", src: "binance", tf: "4h", pair: "BTCUSDT", barOpen: T, barClose: T + IV, score: 61, cfg: ctx.cfg };
+  assert.equal(alerter.rule(evt, "webhook", T), true);
+  assert.equal(alerter.rule(evt, "webhook", T), false, "the same event is never queued twice");
+  await alerter.flush(undefined, T);
+  assert.equal(ex.calls.filter((c) => c.host === "api.telegram.org").length, 0, "a webhook rule does not go to Telegram");
+  assert.equal(hooks.length, 1);
+  const [h] = hooks;
+  const ts = h.headers["x-rsl-timestamp"];
+  assert.match(ts, /^\d+$/);
+  assert.equal(h.headers["x-rsl-signature"], "sha256=" + createHmac("sha256", SECRET).update(`${ts}.${h.raw}`).digest("hex"));
+  assert.equal(h.body.schema, 1);
+  assert.equal(h.body.execution, "none");
+  assert.equal(h.body.kind, "rule-alert");
+  assert.equal(h.body.pair, "BTCUSDT");
+  assert.ok(!JSON.stringify(h).includes(SECRET), "the secret never travels");
+  assert.ok(!readFileSync(join(dir, "alerts-state.json"), "utf8").includes(SECRET));
+  // A Telegram rule goes only to Telegram; an inbox rule is not sent.
+  assert.equal(alerter.rule({ ...evt, id: "tg" }, "telegram", T), true);
+  assert.equal(alerter.rule({ ...evt, id: "ib" }, "inbox", T), false);
+  await alerter.flush(undefined, T + 1);
+  assert.equal(hooks.length, 1);
+  const tg = ex.calls.filter((c) => c.host === "api.telegram.org");
+  assert.equal(tg.length, 1);
+});
+
+test("v2.9 (WP36): signal webhooks also carry schema 1 and execution none", async (t) => {
+  const hooks = [];
+  const env = { ALERT_WEBHOOK_URL: "https://hooks.example.test/rsl" };
+  const config = alertConfigFromEnv(env);
+  const ex = mockExchange({ webhook: (req) => { hooks.push(req); return new Response("", { status: 204 }); } });
+  const guard = createGuardedFetch({ baseFetch: ex.fetch, hosts: config.hosts, redact: String });
+  const alerter = createAlerter({ outDir: tempDir(t), config, guard, log: () => {}, ctx });
+  alerter.observe([row(0, 1, 1)]);
+  alerter.evaluate([item(row(1, 1, 2))], IV, T);
+  await alerter.flush(undefined, T);
+  assert.equal(hooks.length, 1);
+  assert.equal(hooks[0].body.schema, 1);
+  assert.equal(hooks[0].body.execution, "none");
+  assert.equal(hooks[0].headers["x-rsl-signature"], undefined, "unsigned without a secret");
+});
