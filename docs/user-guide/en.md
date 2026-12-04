@@ -694,6 +694,17 @@ The list toolbar has two workspaces: **Scanner** (the list) and **Strategy Lab**
 - **Use up to 5,000 candles per asset** loads older history first (not offered on exchanges with tight request limits). Higher-timeframe conditions use candles built from the base timeframe or already loaded; otherwise they are loaded within the scanner's limits, and the result says which could not be checked.
 - Fewer than 30 trades are too few to judge. **Past results, not a forecast.**
 
+<!-- wp:WP35 -->
+**3 Forward test** (from v2.9)
+A backtest only shows the past. A forward test follows a strategy on candles that close **after** you start it, with the rules fixed in advance, so a good backtest cannot be tuned after the fact.
+- **Start forward test** sits under the results of a backtest of the current strategy. Starting fixes the **decision date** (90 days later) and the **pass rule**: at least **30 closed trades** by the decision date and a **mean net result above 0 %** after fees, slippage and funding. Neither can be changed later; a stored test whose date or rule was edited is not loaded. One test per strategy, exchange and timeframe runs at a time (the button then reads **Forward test running**).
+- From then on, every entry signal on a closed candle of the test's assets is written to the test's own **log** automatically — no approval and no order — and exits follow the same rules as the backtest (stop, target, exit rules, time limit, next-candle open). The test starts flat: positions from before the start do not exist.
+- The log is updated on **every scan** of the test's exchange and timeframe, from the candles the scan already holds (higher timeframes built from them or already loaded; nothing extra is requested). Candles that closed while the terminal was not running are filled in at the next scan while they are still among the loaded candles.
+- Each test shows **Day X of 90**, the decision date, closed and open trades, the mean net result, and a status: **Running**, **On track** (the pass rule holds so far, but nothing is decided before the decision date), **Passed**, **Failed** or **Stopped**. Only trades closed before the decision date count, so the verdict cannot change afterwards.
+- **Paper it:** the strategy's entry signals on the newest closed candle become **paper trade proposals** in the paper window (section 12), labelled **Strategy: name**. You approve or reject each one; the risk checks and locks are unchanged, so a proposal against the Master Signal or below the minimum score shows as blocked with its reasons. A signal proposal for the same asset, candle and side is not repeated. Stopped or failed tests propose nothing.
+- **Alert me** (the strategy alerts of the next step) stays locked until the test has passed. **Allow alerts early** asks first and records the date of that choice on the test.
+- **Stop test** asks first; the test and its log are kept, frozen and marked Stopped.
+
 ## 10. Alerts
 ### Reversal alerts (🔔)
 When a scan finds new reversals with MOD or HIGH confidence, the 🔔 list shows them (up to 12), replacing the previous list. The same asset and direction stays quiet for six bars. Click an alert to open that asset; **Clear alerts** empties the list. The list is kept while the app is open; there are no sound or system notifications.

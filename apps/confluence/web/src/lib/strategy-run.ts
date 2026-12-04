@@ -19,22 +19,26 @@ export interface BacktestRequest {
   profile: ScoringProfile | null;
 }
 
+/** The engine on the scan's fixed window (the last ENGINE_BARS closed bars at bar i), memoised per bar. */
+export function engineSeries(k: Kline[], intervalMs: number, assetClass: AssetClass, profile: ScoringProfile | null): (i: number) => EngineView | null {
+  const memo = new Map<number, EngineView | null>();
+  return (i: number) => {
+    if (memo.has(i)) return memo.get(i)!;
+    const window = k.slice(Math.max(0, i - ENGINE_BARS + 1), i + 1);
+    const r = scoreSeries(window, { intervalMs, volumeAvailable: true, assetClass, profile });
+    const v = r.usable ? r.confluence : null;
+    memo.set(i, v);
+    return v;
+  };
+}
+
 export function runBacktestRequest(req: BacktestRequest): BacktestResult {
   const assets: BacktestAsset[] = req.assets.map((a) => ({ pair: a.pair, costs: a.costs, assetClass: a.assetClass, series: a.series.map((x) => x ?? undefined) }));
   return runBacktest(req.strategy, assets, {
     trials: req.trials,
     engineFor: (asset, j) => {
       const s = asset.series[j];
-      if (!s) return undefined;
-      const memo = new Map<number, EngineView | null>();
-      return (i: number) => {
-        if (memo.has(i)) return memo.get(i)!;
-        const window = s.k.slice(Math.max(0, i - ENGINE_BARS + 1), i + 1) as Kline[];
-        const r = scoreSeries(window, { intervalMs: s.intervalMs ?? 0, volumeAvailable: true, assetClass: asset.assetClass as AssetClass, profile: req.profile });
-        const v = r.usable ? r.confluence : null;
-        memo.set(i, v);
-        return v;
-      };
+      return s ? engineSeries(s.k as Kline[], s.intervalMs ?? 0, asset.assetClass as AssetClass, req.profile) : undefined;
     },
   });
 }

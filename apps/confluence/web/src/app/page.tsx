@@ -62,6 +62,7 @@ import { runPanelScores, runScanJobs, scanMode } from "@/lib/scan-runner";
 import { chunk, packKlines, type ScanJob, type ScanJobResult } from "@/lib/scan-jobs";
 import type { V2Result } from "@/lib/confluence-v2";
 import { createLedgerStore } from "@/lib/signal-ledger";
+import { useForwardTests } from "@/lib/use-forward-tests";
 import { createIndexedDBAdapter } from "@rsl/core-kit/core/rsl-storage.js";
 import { emptyReversal, floorLabel, suppressedConfluence, thinNote, type SeriesScore } from "@/lib/scan-pipeline";
 import { emptySignal, patternAbstainKey } from "@/lib/pattern-signal";
@@ -1585,6 +1586,10 @@ export default function Home() {
   // A rule set with timeframes but no condition yet filters nothing.
   const filterRules = activeRules && activeRules.root.items.length > 0 ? activeRules : null;
   const ruleScan = useRuleScan({ rows, rules: filterRules, source: scanSrc, baseTf: scanTf, cache: seriesCache, profile: scoringProfile });
+  // v2.9 (WP35): forward tests run on every scan of their source and timeframe; "Paper it" entries feed the paper dialog.
+  const forward = useForwardTests({ port: rsl.port, rows, source: scanSrc, tf: scanTf, cache: seriesCache, profile: scoringProfile });
+  const paperStrategyEntries = useMemo(() => (scanSrc === dataSource && scanTf === timeframe ? forward.entries : []), [forward.entries, scanSrc, scanTf, dataSource, timeframe]);
+  const sourceLabelOf = useCallback((s: string) => SOURCE_LABELS[s] ?? s, []);
 
   // v2.9 (WP33): chart read — higher-timeframe series the session already has for the open asset, and the ledger rows.
   const detailSrc = detailAsset?.src, detailPair = detailAsset?.pair;
@@ -2281,8 +2286,8 @@ export default function Home() {
           )}
           {workspace === "lab" && (
             <div className="min-h-0 flex-1 overflow-auto custom-scroll">
-              <StrategyLab baseTf={scanTf} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} rows={rows} cache={seriesCache}
-                ledger={ledgerStore} port={rsl.port} cfg={activeConfigId} profile={scoringProfile} initial={labInit} scannerRules={filterRules}
+              <StrategyLab baseTf={scanTf} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} sourceLabelOf={sourceLabelOf} rows={rows} cache={seriesCache}
+                ledger={ledgerStore} port={rsl.port} cfg={activeConfigId} profile={scoringProfile} initial={labInit} scannerRules={filterRules} forward={forward}
                 t={t} formatDate={rsl.i18n.formatDate} />
             </div>
           )}
@@ -2472,6 +2477,7 @@ export default function Home() {
         fetchKlines={fetchPaperKlines}
         cooldownMs={paperCooldownMs}
         sourceLabels={SOURCE_LABELS}
+        strategyEntries={paperStrategyEntries}
       />
 
       {/* v2.8 (WP25): market radar. The tab portals to document.body (outside header, main and footer). It contacts no host until opened. */}

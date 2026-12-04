@@ -3505,6 +3505,161 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.9 (WP35, ADR-0024): forward tests — pre-registered, shadow log, Paper it; no order ===== */
+  /* acceptance-ids: FT-1, FT-2, FT-3, FT-4 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    // Swinging candles (as SL), so SuperTrend turns up and down many times.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      let px = 100, sd = [...(u.searchParams.get("symbol") || "X")].reduce((a, ch) => a + ch.charCodeAt(0), 3);
+      const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+      const rows = [];
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= Math.exp(0.0004 + 0.012 * Math.sin(i / 9) + r() * 0.008);
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.003), String(Math.min(o, px) * 0.997), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
+    const p = await c.newPage();
+    const urls = [];
+    p.on("request", (rq) => urls.push(rq.url()));
+    const prefs = (id) => p.evaluate((key) => new Promise((resolve) => {
+      const open = indexedDB.open("rsl-conf");
+      open.onerror = () => resolve(undefined);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const g = db.transaction("preferences", "readonly").objectStore("preferences").get(key);
+          g.onsuccess = () => { db.close(); resolve(g.result); };
+          g.onerror = () => { db.close(); resolve(undefined); };
+        } catch { db.close(); resolve(undefined); }
+      };
+    }), id);
+    const putPrefs = (id, doc) => p.evaluate(([key, value]) => new Promise((resolve) => {
+      const open = indexedDB.open("rsl-conf");
+      open.onerror = () => resolve(false);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("preferences", "readwrite");
+        tx.objectStore("preferences").put(value, key);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); resolve(false); };
+      };
+    }), [id, doc]);
+    // The app's medium date (its own English format, e.g. "4 Mar 2027"), read back as a calendar day.
+    const dayOf = (text) => { const d = new Date(Date.parse(text)); return Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` : null; };
+    const dayAt = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    const lab = p.getByTestId("strategy-lab");
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    const addCond = async (box, tpl) => {
+      await p.getByTestId(box).getByRole("button", { name: "+ Condition", exact: true }).click();
+      const ed = p.getByTestId(box).getByTestId("rule-editor");
+      await ed.getByLabel("Condition").selectOption(tpl);
+      await ed.getByRole("button", { name: "Add", exact: true }).click();
+    };
+    await addCond("lab-entry", "stFlipUp");
+    await addCond("lab-exit", "stFlipDown");
+    await lab.getByLabel("Strategy name").fill("FT flips");
+    await lab.getByRole("button", { name: "Run backtest", exact: true }).click();
+    await p.getByTestId("lab-stats").waitFor({ timeout: 60000 }).catch(() => null);
+    const startBtn = p.getByTestId("lab-ft-start");
+    // FT-1: start from the backtest → step 3 lists it: running, day 1 of 90, decision date fixed 90 days ahead, the pass rule.
+    const note = ((await lab.getByText(/^Decision date .* are fixed when you start/).textContent().catch(() => "")) ?? "");
+    const t0 = await p.evaluate(() => Date.now());
+    await startBtn.click();
+    await p.getByTestId("ft-item").first().waitFor({ timeout: 10000 }).catch(() => null);
+    const item = p.getByTestId("ft-item").first();
+    const stored1 = await prefs("forward-tests-v1");
+    const ft0 = stored1?.items?.[0];
+    const ft1 = {
+      note, items: await p.getByTestId("ft-item").count(), status: await item.getAttribute("data-status").catch(() => null), day: ((await item.getByTestId("ft-day").textContent().catch(() => "")) ?? "").trim(),
+      decision: ((await item.getByTestId("ft-decision").textContent().catch(() => "")) ?? "").trim(), expect: dayAt(t0 + 90 * 86400000),
+      rule: await item.getByText("Pass rule: at least 30 closed trades by the decision date and a mean net result above 0 % after costs.").count(),
+      stored: ft0 ? { minDays: ft0.minDays, span: ft0.decisionDate - ft0.startedAt, rule: ft0.rule, paper: ft0.paper, universe: ft0.universe?.length } : null,
+    };
+    await lab.getByRole("tab", { name: "2 Backtest" }).click();
+    ft1.again = { text: ((await startBtn.textContent()) ?? "").trim(), disabled: await startBtn.isDisabled() };
+    record("FT-1", "Start forward test (from a backtest): step 3 lists it as running, Day 1 of 90, decision date fixed 90 days ahead and the pass rule (≥ 30 closed trades, mean net > 0 % after costs); stored with those fixed fields; the button then reads \"Forward test running\" and is disabled",
+      /fixed when you start/.test(note) && ft1.items === 1 && ft1.status === "running" && ft1.day === "Day 1 of 90" && /^Decision date /.test(ft1.decision) && dayOf(ft1.decision.replace("Decision date ", "")) === ft1.expect && ft1.rule === 1
+        && !!ft1.stored && ft1.stored.minDays === 90 && ft1.stored.span === 90 * 86400000 && ft1.stored.rule.minTrades === 30 && ft1.stored.rule.minAvgNet === 0 && ft1.stored.paper === false && ft1.stored.universe > 0
+        && ft1.again.text === "Forward test running" && ft1.again.disabled, ft1);
+    // FT-2: early alerts need a confirmation and are recorded; Paper it persists; Stop needs a confirmation and freezes the test.
+    await lab.getByTestId("lab-forward-tab").click();
+    const alerts = () => item.getByTestId("ft-alerts").textContent().then((x) => (x ?? "").trim()).catch(() => "");
+    const locked = await alerts();
+    await item.getByTestId("ft-alerts-early").click();
+    const askAlerts = await item.getByText("Allow alerts before the test has passed? This choice is recorded.").count();
+    await item.getByTestId("ft-alerts-early-yes").click();
+    const early = await alerts();
+    await item.getByTestId("ft-paper").check();
+    await p.waitForFunction(() => true, null, { timeout: 500 }).catch(() => null);
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    await lab.getByTestId("lab-forward-tab").click();
+    await item.waitFor({ timeout: 10000 }).catch(() => null);
+    const afterReload = { paper: await item.getByTestId("ft-paper").isChecked().catch(() => null), alerts: await alerts() };
+    await item.getByTestId("ft-stop").click();
+    const askStop = await item.getByText("Stop for good? The log is kept and frozen.").count();
+    await item.getByTestId("ft-stop-yes").click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="ft-item"]')?.getAttribute("data-status") === "stopped", null, { timeout: 10000 }).catch(() => null);
+    const stopped = { status: await item.getAttribute("data-status"), paper: await item.getByTestId("ft-paper").isChecked(), paperDisabled: await item.getByTestId("ft-paper").isDisabled(), stopBtn: await item.getByTestId("ft-stop").count() };
+    const stored2 = (await prefs("forward-tests-v1"))?.items?.[0];
+    const ft2 = { locked, askAlerts, early, afterReload, askStop, stopped, storedStop: typeof stored2?.stoppedAt === "number", storedOverride: typeof stored2?.alertOverrideAt === "number", today: dayAt(Date.now()) };
+    record("FT-2", "Alerts stay locked until the test passes; allowing them early asks first and is recorded with its date; Paper it survives a reload; Stop asks first, then the test is stopped (Paper it off and disabled, no Stop button) and stored with its stop time",
+      locked === "Alert me unlocks when this test passes." && askAlerts === 1 && /^Alert me allowed early on .+ \(recorded\)\.$/.test(early) && dayOf(early.replace("Alert me allowed early on ", "").replace(" (recorded).", "")) === ft2.today && afterReload.paper === true && afterReload.alerts === early
+        && askStop === 1 && stopped.status === "stopped" && !stopped.paper && stopped.paperDisabled && stopped.stopBtn === 0 && ft2.storedStop && ft2.storedOverride, ft2);
+    // FT-3: a test started 20 days ago logs the entries since then by itself (no approval); an edited record (eased pass rule) is refused.
+    const now = await p.evaluate(() => Date.now());
+    const base = stored2;
+    const past = { ...base, startedAt: now - 20 * 86400000, decisionDate: now - 20 * 86400000 + 90 * 86400000, stoppedAt: null, paper: false, alertOverrideAt: null, name: "FT past" };
+    const eased = { ...past, id: "00000000000000b2", name: "FT eased", rule: { minAvgNet: 0, minTrades: 5 } };
+    const always = { ...past, id: "00000000000000a1", name: "FT always", startedAt: now, decisionDate: now + 90 * 86400000, paper: true,
+      strategy: { ...base.strategy, name: "FT always", entry: { v: 1, tfs: base.strategy.entry.tfs, root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: -100 } }] } }, exit: null } };
+    await putPrefs("forward-tests-v1", { version: 1, items: [base, past, eased, always] });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    await lab.getByTestId("lab-forward-tab").click();
+    const pastItem = p.getByTestId("ft-item").filter({ hasText: "FT past" });
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="ft-item"]')].some((el) => /FT past/.test(el.textContent) && !/^0 closed · 0 open$/.test(el.querySelector('[data-testid="ft-trades"]')?.textContent ?? "")), null, { timeout: 30000 }).catch(() => null);
+    const pastKey = `${past.id}|${past.source}|${past.tf}|${past.startedAt}`;
+    const log = (await prefs(`forward-log-v1|${pastKey}`))?.trades ?? [];
+    const ft3 = {
+      names: await p.getByTestId("ft-item").locator("span.font-semibold").allTextContents(), day: ((await pastItem.getByTestId("ft-day").textContent().catch(() => "")) ?? "").trim(),
+      trades: ((await pastItem.getByTestId("ft-trades").textContent().catch(() => "")) ?? "").trim(), logged: log.length,
+      afterStart: log.every((t) => t.entryTime >= past.startedAt), pairs: [...new Set(log.map((t) => t.pair))].every((x) => past.universe.includes(x)),
+    };
+    record("FT-3", "A forward test started 20 days ago (seeded) replays its strategy on the scan's closed candles: Day 21 of 90, entries since the start logged by themselves (stored, all after the start, only its own assets); a record with an eased pass rule (5 trades) is refused and not shown",
+      ft3.day === "Day 21 of 90" && ft3.logged > 0 && ft3.afterStart && ft3.pairs && !/^0 closed · 0 open$/.test(ft3.trades) && ft3.names.includes("FT past") && !ft3.names.includes("FT eased") && ft3.names.length === 3, ft3);
+    // FT-4: Paper it — the strategy's entry on the newest closed candle becomes a paper proposal (labelled, owner approval); no order request.
+    const before = urls.length;
+    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 }).catch(() => null);
+    await p.getByTestId("paper-strategy").first().waitFor({ timeout: 20000 }).catch(() => null);
+    const dialog = p.locator('[role="dialog"]');
+    const badges = await dialog.getByTestId("paper-strategy").allTextContents();
+    const approve = await dialog.getByRole("button", { name: /^Approve / }).count();
+    const orderCalls = urls.slice(before).filter((x) => /order|private|account|\/v5\/position|api\/v3\/order/i.test(x));
+    const ft4 = { badges: badges.length, label: badges[0] ?? "", approve, orderCalls };
+    record("FT-4", "Paper it: the forward-tested strategy's entry on the newest closed candle shows as a paper proposal labelled \"Strategy: FT always\" with Approve / Reject (owner approval, same risk checks); opening it makes no order or private-API request",
+      ft4.badges > 0 && ft4.label === "Strategy: FT always" && approve > 0 && orderCalls.length === 0, ft4);
+    await p.keyboard.press("Escape");
+    await c.close();
+  }
+
   /* ===== v2.9 (WP33, ADR-0024): chart read — collapsed, rule-based, display only ===== */
   /* acceptance-ids: CR-1, CR-2, CR-3, CR-4, SL-5 */
   {

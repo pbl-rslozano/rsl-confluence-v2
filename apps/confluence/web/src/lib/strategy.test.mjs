@@ -76,6 +76,18 @@ console.log("\n# entries and exits (closed bars only, next-bar open)");
   ok("a signal on the newest bar opens nothing (no next bar to fill on)", sig.length === 0);
 }
 
+console.log("\n# fromTime (forward tests start flat)");
+{
+  // Signals on bars 40 and 44; with maxBars 10 the first trade blocks the second.
+  const k = bars([...base, 105, 105, 105, 105, 110.5, 111, 111, 111, 111, 111, 111, 111, 111, 111, 111, 111, 111]);
+  const s = strat({ maxBars: 10 });
+  const all = backtestAsset(s, "X", [{ k }], NO_COST);
+  ok("fixture: one trade from bar 40 blocks bar 44's signal", all.length === 1 && all[0].entryIdx === 41, JSON.stringify(all.map((x) => x.entryIdx)));
+  const from = backtestAsset(s, "X", [{ k }], NO_COST, { fromTime: k[42].time });
+  ok("fromTime: no entry before it, and the earlier position does not exist (flat start)", from.length === 1 && from[0].entryIdx === 45, JSON.stringify(from.map((x) => x.entryIdx)));
+  ok("fromTime equal to an entry bar's time keeps that entry", backtestAsset(s, "X", [{ k }], NO_COST, { fromTime: k[41].time })[0]?.entryIdx === 41);
+}
+
 console.log("\n# short side and costs");
 {
   const k = bars([...base, 95.2, 94, 93, 92, 91]);

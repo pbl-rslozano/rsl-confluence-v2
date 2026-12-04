@@ -95,8 +95,12 @@ export interface Trade {
   open: boolean;
 }
 
-/** Trades of one asset. `series[j]` are the closed bars of `s.entry.tfs[j]`; `engine` supplies engine-backed kinds. */
-export function backtestAsset(s: Strategy, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel): Trade[] {
+/**
+ * Trades of one asset. `series[j]` are the closed bars of `s.entry.tfs[j]`; `engine` supplies engine-backed kinds.
+ * `fromTime` (WP35 forward tests): no entry fills before it and no position exists before it (a flat start); entry
+ * rules are not evaluated before then.
+ */
+export function backtestAsset(s: Strategy, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel, opts: { fromTime?: number } = {}): Trade[] {
   const k = series[0]?.k ?? [];
   const n = k.length;
   if (n < 2) return [];
@@ -105,6 +109,7 @@ export function backtestAsset(s: Strategy, pair: string, series: readonly (TfSer
   const a = atr(k as Kline[], STOP_ATR_PERIOD);
   const dir = s.side === "long" ? 1 : -1;
   const ms = series[0]?.intervalMs ?? (n > 1 ? k[1].time - k[0].time : 0);
+  const from = opts.fromTime ?? -Infinity;
   const trades: Trade[] = [];
   type Pos = { f: number; entry: number; stop: number; target: number | null; d: number; exitAt: number | null; exitReason: Trade["reason"] | null };
   let pos: Pos | null = null;
@@ -136,7 +141,7 @@ export function backtestAsset(s: Strategy, pair: string, series: readonly (TfSer
       if (s.maxBars !== null && i - pos.f + 1 >= s.maxBars) { pos.exitAt = i + 1; pos.exitReason = "time"; }
       else if (exitP && matchAt(exitP, i) === true) { pos.exitAt = i + 1; pos.exitReason = "exit"; }
     }
-    if (!pos && i + 1 < n && Number.isFinite(a[i]) && a[i] > 0 && matchAt(entryP, i) === true) {
+    if (!pos && i + 1 < n && k[i + 1].time >= from && Number.isFinite(a[i]) && a[i] > 0 && matchAt(entryP, i) === true) {
       const e = k[i + 1].open, d = s.stopAtr * a[i];
       if (e > 0 && d > 0) {
         pos = { f: i + 1, entry: e, d, stop: e - dir * d, target: s.takeProfitR !== null ? e + dir * s.takeProfitR * d : null, exitAt: null, exitReason: null };

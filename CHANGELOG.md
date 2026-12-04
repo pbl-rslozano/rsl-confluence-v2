@@ -31,6 +31,14 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   **Test in Strategy Lab** from the chart read. Engine-backed conditions are read on the scan's fixed window and only where
   needed (`matchAt` reads cheap conditions first). Paper arithmetic only. 62 new keys in all 18 catalogs (Arabic drafts
   pending review); acceptance SL-1 … SL-5; unit tests `strategy.test.mjs`.
+- **WP35 forward test and paper link:** Strategy Lab step **3 Forward test**. **Start forward test** pre-registers the
+  strategy: decision date 90 days ahead and pass rule (≥ 30 closed trades, mean net > 0 % after costs) fixed at the start
+  (edited records are refused). A shadow log replays the strategy from a flat start on every scan of its exchange and
+  timeframe (closed candles only, nothing extra fetched) and logs every entry automatically — no approval, no order.
+  Progress, decision date, status (running, on track, passed, failed, stopped), Stop with confirmation. **Paper it**
+  turns the strategy's entry signals into paper proposals labelled with its name, through the unchanged owner-approval
+  flow and risk engine. **Alert me** stays locked until the test passes (an early override is recorded). 32 new keys in
+  all 18 catalogs (Arabic drafts pending review); acceptance FT-1 … FT-4; unit tests `forward-test.test.mjs`.
 
 # v2.8.2 — 3 December 2026 · build 20261203
 
