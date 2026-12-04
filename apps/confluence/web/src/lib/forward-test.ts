@@ -69,12 +69,19 @@ export function sanitizeForwardTest(x: unknown): ForwardTest | null {
 }
 
 /**
- * Shadow trades of one pair: the backtest on these closed bars, keeping trades whose signal bar closed at or after the
- * start and before the decision date (the fill is the next bar's open, so entryTime is the signal bar's close). A trade
- * still open from before the start blocks a new entry exactly as in the backtest (one position per asset).
+ * Shadow trades of one pair: the strategy replayed on these closed bars from a flat start, keeping trades whose signal
+ * bar closed at or after the start and before the decision date (the fill is the next bar's open, so entryTime is the
+ * signal bar's close). The replay starts after the pair's last closed logged trade (flat between trades, so this is
+ * exact and only new bars are evaluated); a trade still open whose entry has left the bars is kept as logged.
  */
-export function shadowTrades(ft: ForwardTest, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel): Trade[] {
-  return backtestAsset(ft.strategy, pair, series, costs).filter((t) => t.entryTime >= ft.startedAt && t.entryTime < ft.decisionDate);
+export function shadowTrades(ft: ForwardTest, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel, log: readonly Trade[] = []): Trade[] {
+  const k = series[0]?.k ?? [];
+  if (k.length < 2) return [];
+  const mine = log.filter((t) => t.pair === pair);
+  if (mine.some((t) => t.open && t.entryTime < k[0].time)) return [];
+  const lastExit = mine.reduce((m, t) => (t.open ? m : Math.max(m, t.exitTime)), -Infinity);
+  const fromTime = Math.max(ft.startedAt, lastExit + 1);
+  return backtestAsset(ft.strategy, pair, series, costs, { fromTime }).filter((t) => t.entryTime < ft.decisionDate);
 }
 
 /**
@@ -125,17 +132,16 @@ export function forwardProgress(ft: ForwardTest, log: readonly Trade[], now: num
 }
 
 /**
- * Whether the strategy would enter on the bar after the newest closed bar (for "Paper it" proposals): its entry rules
- * hold on the newest closed bar and no position of this strategy is open on the pair.
+ * Whether the strategy enters on the bar after the newest closed bar (for "Paper it" proposals): no shadow position is
+ * open on the pair and the entry rules hold on the newest closed bar (only that bar is evaluated).
  */
-export function entryOnLastBar(ft: ForwardTest, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel): boolean {
+export function entryOnLastBar(ft: ForwardTest, pair: string, series: readonly (TfSeries | undefined)[], costs: CostModel, log: readonly Trade[] = []): boolean {
   const k: readonly Kline[] = series[0]?.k ?? [];
-  if (k.length < 2) return false;
-  // The backtest opens a trade at bar n only from a signal at n−1; a signal on the newest bar has no fill bar yet.
-  // Append a synthetic next bar at the newest close so a signal on the newest bar shows as an entry at that time.
+  if (k.length < 2 || log.some((t) => t.pair === pair && t.open)) return false;
+  // The backtest fills at the next bar's open; a synthetic next bar at the newest close lets it show that entry.
   const last = k[k.length - 1];
   const ms = series[0]?.intervalMs ?? last.time - k[k.length - 2].time;
   const probe = [...k, { ...last, time: last.time + ms, open: last.close, high: last.close, low: last.close, volume: 0 }];
   const s = [{ ...series[0]!, k: probe }, ...series.slice(1)];
-  return backtestAsset(ft.strategy, pair, s, costs).some((t) => t.entryIdx === probe.length - 1);
+  return backtestAsset(ft.strategy, pair, s, costs, { fromTime: probe[probe.length - 1].time }).length > 0;
 }

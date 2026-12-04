@@ -5,6 +5,7 @@ import { PREREG_MIN_DAYS } from "./signal-ledger.ts";
 import {
   FT_MIN_TRADES, startForwardTest, sanitizeForwardTest, shadowTrades, mergeShadow, forwardProgress, entryOnLastBar,
 } from "./forward-test.ts";
+import { forwardHeartbeat, forwardKey, readLog, strategySeries } from "./forward-run.ts";
 
 let passed = 0, failed = 0;
 const ok = (n, c, info = "") => { if (c) { passed++; console.log("  ok  - " + n); } else { failed++; console.log("  FAIL- " + n + (info !== "" ? "  [" + info + "]" : "")); } };
@@ -68,6 +69,14 @@ console.log("\n# shadow log");
   ok("a closed trade is final (not rewritten)", closedFirst.net === sh[0].net);
   const stopped = { ...ft, stoppedAt: start };
   ok("a stopped test's log is frozen", mergeShadow(log.slice(0, 2), sh, stopped).length === 2);
+  // Replay from the last closed trade: same log, and a trade open whose entry left the bars is kept as logged.
+  let log2 = [];
+  for (let n = 40; n <= k.length; n++) log2 = mergeShadow(log2, shadowTrades(ft, "BTCUSDT", [{ k: k.slice(0, n) }], NO_COST, log2), ft);
+  ok("anchored replay (after the last closed trade) = full replay", JSON.stringify(log2) === JSON.stringify(log));
+  const tail = k.slice(-20);
+  ok("anchored replay works on a shorter window of bars", JSON.stringify(mergeShadow(log, shadowTrades(ft, "BTCUSDT", [{ k: tail }], NO_COST, log), ft)) === JSON.stringify(log));
+  const stuck = [{ ...openNow, entryTime: tail[0].time - H }];
+  ok("an open trade whose entry left the window: nothing replayed for that pair", shadowTrades(ft, "BTCUSDT", [{ k: tail }], NO_COST, stuck).length === 0);
   const short = startForwardTest(strat(), opts(start, { minDays: 90 }));
   const beyond = { ...sh[0], entryTime: short.decisionDate };
   ok("a trade entered at/after the decision date is not added", mergeShadow([], [beyond], short).length === 0);
@@ -104,10 +113,46 @@ console.log("\n# Paper it: entry on the newest closed bar");
   ok("signal on the newest closed bar → entry", entryOnLastBar(ft, "BTCUSDT", [{ k }], NO_COST) === true);
   ok("no signal → no entry", entryOnLastBar(ft, "BTCUSDT", [{ k: bars([...Array.from({ length: 30 }, () => 100), 101]) }], NO_COST) === false);
   const busy = bars([...Array.from({ length: 30 }, () => 100), 105, 106, 112]);
-  ok("position still open from the previous signal → no new entry", entryOnLastBar({ ...ft, strategy: strat({ maxBars: 10 }) }, "BTCUSDT", [{ k: busy }], NO_COST) === false);
+  const st = { ...ft, strategy: strat({ maxBars: 10 }) };
+  const openLog = shadowTrades(st, "BTCUSDT", [{ k: busy }], NO_COST);
+  ok("fixture: the shadow log holds an open position", openLog.length === 1 && openLog[0].open);
+  ok("shadow position still open → no new entry", entryOnLastBar(st, "BTCUSDT", [{ k: busy }], NO_COST, openLog) === false);
+  ok("no shadow position → the newest bar's signal is an entry", entryOnLastBar(st, "BTCUSDT", [{ k: busy }], NO_COST, []) === true);
+  ok("an open position on another pair does not block", entryOnLastBar(st, "BTCUSDT", [{ k: busy }], NO_COST, openLog.map((t) => ({ ...t, pair: "ETHUSDT" }))) === true);
   const entered = bars([...Array.from({ length: 30 }, () => 100), 105, 105.5]);
-  ok("entered on the newest bar already (signal one bar earlier) → no new entry", entryOnLastBar({ ...ft, strategy: strat({ maxBars: 10 }) }, "BTCUSDT", [{ k: entered }], NO_COST) === false);
+  ok("no signal on the newest bar (the signal was one bar earlier) → no entry", entryOnLastBar(st, "BTCUSDT", [{ k: entered }], NO_COST) === false);
   ok("too little data → false", entryOnLastBar(ft, "BTCUSDT", [{ k: k.slice(0, 1) }], NO_COST) === false && entryOnLastBar(ft, "BTCUSDT", [], NO_COST) === false);
+}
+
+console.log("\n# heartbeat (per scan)");
+{
+  const k = jumps(10);
+  const all = backtestAsset(strat(), "BTCUSDT", [{ k }], NO_COST);
+  const ft = startForwardTest(strat(), opts(all[4].entryTime, { universe: ["BTCUSDT", "ETHUSDT"] }));
+  const key = forwardKey(ft);
+  const rows = [{ pair: "BTCUSDT", klines: k, assetClass: "crypto" }, { pair: "SOLUSDT", klines: k, assetClass: "crypto" }];
+  const hb = (tests, logs, over = {}) => forwardHeartbeat(tests, logs, rows, { source: "binance", tf: "1h", now: all[4].entryTime + DAY, htf: () => undefined, profile: null, ...over });
+  const r = hb([ft], {});
+  ok("logs the universe pairs present in the scan (not other rows)", r.changed.length === 1 && r.logs[key].length === 6 && r.logs[key].every((t) => t.pair === "BTCUSDT"), String(r.logs[key]?.length));
+  ok("a second identical scan changes nothing", hb([ft], r.logs).changed.length === 0);
+  ok("another source or timeframe: untouched", hb([ft], {}, { source: "okx" }).changed.length === 0 && hb([ft], {}, { tf: "4h" }).changed.length === 0);
+  ok("a stopped test: untouched", hb([{ ...ft, stoppedAt: ft.startedAt + H }], {}).changed.length === 0);
+  ok("costs follow the source (net below gross)", r.logs[key].every((t) => t.net < t.gross));
+  const sig = bars([...Array.from({ length: 30 }, () => 100), 105]);
+  const ft2 = { ...startForwardTest(strat(), opts(T0)), paper: true };
+  const r2 = forwardHeartbeat([ft2], {}, [{ pair: "BTCUSDT", klines: sig, assetClass: "crypto" }], { source: "binance", tf: "1h", now: T0 + DAY, htf: () => undefined, profile: null });
+  ok("paper on: entry on the newest closed bar, with the strategy's side and bar time", r2.entries.length === 1 && r2.entries[0].side === "long" && r2.entries[0].barTime === sig.at(-1).time && r2.entries[0].key === forwardKey(ft2) && r2.entries[0].name === "Jump");
+  const failedNow = forwardHeartbeat([ft2], {}, [{ pair: "BTCUSDT", klines: sig, assetClass: "crypto" }], { source: "binance", tf: "1h", now: ft2.decisionDate + 1, htf: () => undefined, profile: null });
+  const off = forwardHeartbeat([{ ...ft2, paper: false }], {}, [{ pair: "BTCUSDT", klines: sig, assetClass: "crypto" }], { source: "binance", tf: "1h", now: T0 + DAY, htf: () => undefined, profile: null });
+  ok("paper off: no entries on the same signal", off.entries.length === 0);
+  const stoppedP = forwardHeartbeat([{ ...ft2, stoppedAt: T0 + H }], {}, [{ pair: "BTCUSDT", klines: sig, assetClass: "crypto" }], { source: "binance", tf: "1h", now: T0 + DAY, htf: () => undefined, profile: null });
+  ok("a stopped test proposes nothing", stoppedP.entries.length === 0);
+  ok("a failed test proposes nothing", failedNow.entries.length === 0);
+  ok("log round-trip and sanitize", JSON.stringify(readLog(JSON.parse(JSON.stringify({ version: 1, trades: r.logs[key] })))) === JSON.stringify(r.logs[key]) && readLog({ version: 1, trades: [{ pair: 1 }] }).length === 0 && readLog(null).length === 0);
+  const multi = { ...ft, strategy: strat({ entry: rs([{ kind: "change", params: { bars: 1, op: "gte", x: 4 } }], ["1h", "4h"]) }) };
+  const ser = strategySeries(multi, rows[0], (tf) => (tf === "4h" ? [{ time: 0, open: 1, high: 1, low: 1, close: 1, volume: 1 }] : undefined), null);
+  ok("higher timeframe from the cache when it cannot be built; engine attached", ser.length === 2 && ser[1].k.length === 1 && ser[1].intervalMs === 4 * H && typeof ser[0].engine === "function");
+  ok("missing higher timeframe → undefined (unknown, never a match)", strategySeries(multi, rows[0], () => undefined, null)[1] === undefined);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
