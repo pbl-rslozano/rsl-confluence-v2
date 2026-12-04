@@ -627,7 +627,24 @@ Type assets into **Watch BTC, ETH…** (for example `BTC ETH SOL`) and press **A
 ### Saved scans
 ![Saved scans panel.](images/saved-scans.webp)
 
-A saved scan keeps the timeframe, source, Top N, asset class, sort, Watch list and filter. Type a **Scan name** and choose **Save current scan**. Each saved scan has **Apply**, **Rename** and **Delete** (delete does not ask first). Applying a saved scan ends any watchlist scan.
+A saved scan keeps the timeframe, source, Top N, asset class, sort, Watch list and filter, and from v2.9 its scanner filters (below). Type a **Scan name** and choose **Save current scan**. Each saved scan has **Apply**, **Rename** and **Delete** (delete does not ask first). Applying a saved scan ends any watchlist scan.
+
+<!-- wp:WP32 -->
+### Scanner filters: conditions on up to 3 timeframes (v2.9)
+**Filters** in the list toolbar opens the filter bar. Filters only choose which rows the list shows: they never change a vote, the score, the Master Signal, the ledger or an alert.
+
+- **Timeframes:** the scan's timeframe is the base. **+ Timeframe** adds up to two higher ones (for example 1d and 1w on a 4h scan); **×** removes one together with its conditions.
+- **+ Condition** opens a short form: pick the condition (Master Signal level, score, one indicator's vote, close above or below an EMA/SMA 20/50/100/200, EMAs stacked, SuperTrend up/down or just turned, inside or out of a Darvas box, close in a Fibonacci zone, Elliott impulse confirmed, efficiency ratio, ADX, RSI range, MACD histogram, Bollinger squeeze, relative volume, % change), its values and its timeframe. **Within (bars)** accepts it if it held on any of the last N closed bars of that timeframe; **Not** inverts it. Each condition becomes a chip showing its timeframe; **×** removes it.
+- **Match** (shown with two or more chips): **All conditions** or **Any condition**.
+- **Preset** fills the bar with a ready-made set on the base timeframe: Bullish trend, Bearish trend, Sideways range, Squeeze breakout, Trend pullback. They are starting points, not tested strategies.
+- **Clear** removes every condition. The status reads "N of M match"; rows that could not be checked (too few candles, or a higher timeframe not loaded) are counted separately and not shown.
+- With conditions active, a **Rules** column shows ✓ and one tag per timeframe: Bull, Bear, Squeeze, Range or Mixed (from the presets on that timeframe's newest closed candle).
+
+**Closed candles only, no look-ahead.** A higher-timeframe condition uses the last candle of that timeframe that had closed when the row's candle closed, so a 1d condition on a 1h scan changes once a day. Higher timeframes are built from the row's own candles when there are enough of them (for example 4h from 1,000 1h candles); otherwise they are loaded only for rows the base timeframe could not decide.
+
+**Exchanges with tight request limits.** Upbit on the web and desktop apps (about one request every 12.5 s) and Coins.ph are flagged before any extra loading: the bar says how many requests and about how many minutes the check needs and offers **Check anyway** or **View on** Binance Spot, OKX Spot, Bybit Spot or Gate.io Spot, which switches the scan to that exchange with the same filters. On other exchanges the bar asks first only above 120 series.
+
+The filters are kept on this device (also after a restart) and saved scans carry them. Changing the scan timeframe uses only the timeframes above the new one.
 
 ### Scoring profile
 ![Scoring profile: turn individual indicator votes on or off.](images/scoring-profile.webp)

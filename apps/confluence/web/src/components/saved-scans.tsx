@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { HeaderTip } from "@/components/header-tip";
 import { normalizePreferences, type AppPreferences } from "@/lib/preferences-store";
+import { validateRuleSet, type RuleSet } from "@/lib/conditions";
 
-export type ScanInputs = Pick<AppPreferences, "timeframe" | "dataSource" | "universeLimit" | "assetClass" | "sortKey" | "sortDir" | "monitorAssets"> & { search: string };
+/**
+ * v2.9 (WP32): a saved scan may also carry its scanner rules (`rules`). The store stays version 1 (an additive field),
+ * so an older build still reads the list; it simply ignores the rules.
+ */
+export type ScanInputs = Pick<AppPreferences, "timeframe" | "dataSource" | "universeLimit" | "assetClass" | "sortKey" | "sortDir" | "monitorAssets"> & { search: string; rules?: RuleSet | null };
 type Preset = { id: string; name: string; inputs: ScanInputs };
 type Port = {
   get(collection: string, id: string): Promise<unknown>;
@@ -19,9 +24,11 @@ function readPresets(value: unknown): Preset[] {
     if (typeof preset?.id !== "string" || typeof preset.name !== "string") return [];
     const preferences = normalizePreferences(preset.inputs);
     if (!preferences) return [];
+    const rules = preset.inputs.rules && validateRuleSet(preset.inputs.rules).ok ? (preset.inputs.rules as RuleSet) : null;
     return [{ id: preset.id, name: preset.name, inputs: {
       ...preferences,
       search: typeof preset.inputs.search === "string" ? preset.inputs.search : "",
+      rules,
     } }];
   });
 }

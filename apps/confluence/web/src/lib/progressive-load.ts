@@ -70,6 +70,32 @@ export interface PrefetchOptions {
   signal: AbortSignal;
 }
 
+/**
+ * One series into `cache`: kept when its newest bar is still current, else from on-device history, else fetched (with
+ * the delta rule) and saved. v2.9 (WP32): shared by the prefetch and by multi-timeframe scanner rules.
+ */
+export async function loadSeries(source: DataSource, tf: string, symbol: string, cache: SeriesCache, signal: AbortSignal): Promise<Kline[] | undefined> {
+  const intervalMs = INTERVAL_MS[tf];
+  const key = seriesKey(source, tf, symbol);
+  const cached = cache.get(key);
+  if (cached?.length && !newBarDue(cached.at(-1)?.time, intervalMs, Date.now())) return cached;
+  let base: Kline[] = [];
+  try { base = await loadHistoricalSeries(source, tf, symbol); } catch { base = cached ?? []; }
+  if (base.length && !newBarDue(base.at(-1)?.time, intervalMs, Date.now())) { cachePut(cache, key, contiguousTail(base, intervalMs)); return cache.get(key); }
+  let discard = false;
+  const plan = deltaSupported(source, tf) ? deltaPlan(base, intervalMs, Date.now()) : null;
+  const fresh = await fetchSeries(source, tf, symbol, 1000, signal, plan, (f, ov) => {
+    const m = mergeDelta(base, f, ov);
+    if (!m) discard = true;
+    return m;
+  });
+  if (signal.aborted) return undefined;
+  const merged = contiguousTail(discard ? fresh : mergeKlines(base, fresh), intervalMs);
+  cachePut(cache, key, merged);
+  void saveHistoricalSeries(source, tf, symbol, fresh, discard).catch(() => undefined);
+  return cache.get(key);
+}
+
 /** Fetch the other timeframes of the priority rows. Resolves quietly; cancelled by `signal`. */
 export async function prefetchOtherTimeframes({ source, symbols, timeframes, cache, signal }: PrefetchOptions): Promise<void> {
   if (!symbols.length || rateLimitCooldown(source) > 0) return;
@@ -78,24 +104,7 @@ export async function prefetchOtherTimeframes({ source, symbols, timeframes, cac
   try {
     await runTiers([jobs.map((j) => j.id)], async (id) => {
       const { tf, symbol } = byId.get(id)!;
-      const intervalMs = INTERVAL_MS[tf];
-      const key = seriesKey(source, tf, symbol);
-      const cached = cache.get(key);
-      if (cached?.length && !newBarDue(cached.at(-1)?.time, intervalMs, Date.now())) return;
-      let base: Kline[] = [];
-      try { base = await loadHistoricalSeries(source, tf, symbol); } catch { base = cached ?? []; }
-      if (base.length && !newBarDue(base.at(-1)?.time, intervalMs, Date.now())) { cachePut(cache, key, contiguousTail(base, intervalMs)); return; }
-      let discard = false;
-      const plan = deltaSupported(source, tf) ? deltaPlan(base, intervalMs, Date.now()) : null;
-      const fresh = await fetchSeries(source, tf, symbol, 1000, signal, plan, (f, ov) => {
-        const m = mergeDelta(base, f, ov);
-        if (!m) discard = true;
-        return m;
-      });
-      if (signal.aborted) return;
-      const merged = contiguousTail(discard ? fresh : mergeKlines(base, fresh), intervalMs);
-      cachePut(cache, key, merged);
-      void saveHistoricalSeries(source, tf, symbol, fresh, discard).catch(() => undefined);
+      await loadSeries(source, tf, symbol, cache, signal);
     }, {
       concurrency: 2,
       pauseMs: source === "bitget" || source === "bitget-perp" ? 500 : 250,
