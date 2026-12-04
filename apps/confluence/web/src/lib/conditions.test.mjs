@@ -228,6 +228,21 @@ console.log("\n# engine-backed conditions (never computed here: supplied by the 
   ok("unavailable reports why (noEngine)", r.conditions[0].why === "noEngine", JSON.stringify(r.conditions[0]));
 }
 
+console.log("\n# matchAt = evaluateAt, engine read only when needed");
+{
+  const k = walk(400, 13, 0.03);
+  let calls = 0;
+  const engine = (i) => { calls++; return { master: i % 3 ? "BULLISH" : "BEARISH", strength: "MODERATE", score: (i % 50) - 25, suppressed: false, indicators: [] }; };
+  const rule = rs(any(all(c("score", { op: "gte", x: 0 }), c("rsi", { lo: 40, hi: 60 })), all(c("macd", { side: "above" }), c("signal", { min: 1 }), { ...c("adx", { op: "gte", x: 20 }), not: true })));
+  const p = prepare(rule, [{ k, engine }]);
+  let same = true;
+  for (let i = 0; i < k.length; i++) if (matchAt(p, i) !== evaluateAt(p, i).value) { same = false; break; }
+  const full = calls; calls = 0;
+  for (let i = 0; i < k.length; i++) matchAt(p, i);
+  ok("matchAt gives evaluateAt's answer on every bar of a mixed rule", same);
+  ok("matchAt reads the engine on fewer bars (cheap conditions decide first)", calls < full / 2, `${calls} vs ${full}`);
+}
+
 console.log("\n# three-valued logic");
 {
   const k = line(120, 100, 0.5);

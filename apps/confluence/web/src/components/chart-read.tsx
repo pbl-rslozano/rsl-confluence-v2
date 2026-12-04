@@ -77,13 +77,15 @@ async function ledgerFor(asset: ChartReadAsset, rows: readonly LedgerRow[], cfg:
   return ledgerSummary(nets, READ_LEDGER_H);
 }
 
-export function ChartReadSection({ asset, cachedSeries, ledgerRows, cfg, onScan, t }: {
+export function ChartReadSection({ asset, cachedSeries, ledgerRows, cfg, onScan, onTestLab, t }: {
   asset: ChartReadAsset;
   /** A session-cached series of the same source and pair on `tf`, if any. */
   cachedSeries: (tf: string) => Kline[] | undefined;
   ledgerRows: () => Promise<readonly LedgerRow[]>;
   cfg: string;
   onScan: (rules: RuleSet) => void;
+  /** v2.9 (WP34): open the Strategy Lab with this setup as the entry. */
+  onTestLab?: (rules: RuleSet) => void;
   t: T;
 }) {
   const [ledger, setLedger] = useState<{ key: string; value: LedgerSummary | null } | null>(null);
@@ -130,6 +132,10 @@ export function ChartReadSection({ asset, cachedSeries, ledgerRows, cfg, onScan,
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={!read.preset} onClick={() => read.preset && onScan(presetRuleSet(read.preset, [asset.tf]))}
             className="rounded border border-zinc-700 px-2 py-1 text-xs disabled:opacity-50">{t("read.scan")}</button>
+          {onTestLab && (
+            <button type="button" disabled={!read.preset} onClick={() => read.preset && onTestLab(presetRuleSet(read.preset, [asset.tf]))}
+              className="rounded border border-emerald-600/60 px-2 py-1 text-xs text-emerald-200 disabled:opacity-50">{t("read.lab")}</button>
+          )}
           <button type="button" onClick={() => void copyForClaude()} className="rounded border border-zinc-700 px-2 py-1 text-xs">{t("read.copy")}</button>
           {copy && <span role="status" className="text-xs text-zinc-400">{t(copy === "ok" ? "read.copied" : "read.copyFailed")}</span>}
         </div>

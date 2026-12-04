@@ -28,7 +28,7 @@ import { resolve } from "node:path";
 export const SAFETY_KEYS = ["paper.banner", "status.disclaimer"];
 const TIER2 = new Set(["CERTIFIED", "MACHINE-CHECKED", "DRAFT"]);
 /** Tier-1 keys whose text is legitimately the same as English: tickers, metric abbreviations, technical tokens. */
-export const TIER1_SAME_AS_EN = ["ledger.bars", "ledger.psr", "update.fingerprint", "rules.k.adx"]; // v2.9 (WP32): "ADX {op} {x}" is a metric and a comparison
+export const TIER1_SAME_AS_EN = ["ledger.bars", "ledger.psr", "update.fingerprint", "rules.k.adx", "lab.trade"]; // v2.9: "ADX {op} {x}" (metric and comparison) and "{pair} · {reason} · {net}" (placeholders only)
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 
 /** sha256 over the catalog's message keys (sorted), metadata (@…) excluded. */

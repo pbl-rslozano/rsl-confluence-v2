@@ -677,6 +677,23 @@ The scoring profile turns individual indicators on or off; weights and threshold
   list length or watch list — leaves it out of the list. It is still not shown, scored, recorded or alerted on. If its
   bars cannot be loaded, the paper window says so and names the pair, the source and the timeframe.
 
+<!-- wp:WP34 -->
+### Strategy Lab (v2.9)
+The list toolbar has two workspaces: **Scanner** (the list) and **Strategy Lab**. The Lab tests a strategy on the assets of the current scan (up to 20, by rank) on the scan's exchange and timeframe. It is **paper arithmetic only**: nothing here places or relays an order.
+
+**1 Build**
+- **Enter when:** the same conditions, timeframes and presets as the scanner filters. **Use scanner filters** copies the active filters; **Test in Strategy Lab** in a chart read starts from that chart's regime preset.
+- **Exit when:** optional conditions on the same timeframes; any one is enough. The stop, the target and the time limit always apply.
+- **Risk (paper rules):** stop in multiples of ATR(14) of the signal candle (default 2), target in R (multiples of the stop distance; empty = none), time limit in candles (empty = none), risk per trade in % of equity (default 0.5) and the most positions open at once (default 3).
+- **Side:** long or short. **Save strategy** keeps it on this device under its name; **Saved strategies** loads one back. Each strategy shows a 16-hex id.
+
+**2 Backtest** (**Run backtest**)
+- A rule is read at a candle's **close**; the trade opens at the **next candle's open**, never on the signal candle. Exit rules and the time limit also act at the next open. Within a candle, a gap through the stop or target fills at the open; when one candle touches both, the stop counts first. One position per asset.
+- Costs as in the ledger: fees and slippage on both sides, plus funding on perpetuals. Each trade risks the chosen % of equity at entry; entries beyond the open-position limit are skipped (and counted).
+- Results: trades, win rate, average trade after fees, max drawdown, Sharpe per trade, **deflated Sharpe** (a probability that discounts every variant you have tried: each different strategy, exchange, timeframe and universe is registered once), **periods positive** (the test span in 5 equal periods, without re-fitting: how many made money), strategy return, buy and hold of the same assets, an equity curve and the last trades.
+- **Use up to 5,000 candles per asset** loads older history first (not offered on exchanges with tight request limits). Higher-timeframe conditions use candles built from the base timeframe or already loaded; otherwise they are loaded within the scanner's limits, and the result says which could not be checked.
+- Fewer than 30 trades are too few to judge. **Past results, not a forecast.**
+
 ## 10. Alerts
 ### Reversal alerts (🔔)
 When a scan finds new reversals with MOD or HIGH confidence, the 🔔 list shows them (up to 12), replacing the previous list. The same asset and direction stays quiet for six bars. Click an alert to open that asset; **Clear alerts** empties the list. The list is kept while the app is open; there are no sound or system notifications.

@@ -23,6 +23,14 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   preset; **Copy for Claude** copies the read as JSON. The read-only analyst server gains `explain_rules` (eighth tool,
   ADR-0009 amendment; server 2.4.0). Display only. 31 new keys in all 18 catalogs (Arabic drafts pending review);
   acceptance CR-1 … CR-4; unit tests `chart-read.test.mjs` and the server's `explain_rules` tests.
+- **WP34 Strategy Lab:** workspaces **Scanner · Strategy Lab** in the list toolbar. Build a strategy (entry and exit rules,
+  stop × ATR 14, target R, time limit, risk per trade, open-position limit, long or short), save it, and backtest it on
+  the scan's assets in the report worker: next-candle-open entries, stop first when a candle touches both, costs and
+  funding as the ledger, portfolio sizing. Results: trades, win rate, average after fees, max drawdown, Sharpe and the
+  deflated Sharpe over every registered variant (trials register), 5-period consistency, buy and hold, equity curve.
+  **Test in Strategy Lab** from the chart read. Engine-backed conditions are read on the scan's fixed window and only where
+  needed (`matchAt` reads cheap conditions first). Paper arithmetic only. 62 new keys in all 18 catalogs (Arabic drafts
+  pending review); acceptance SL-1 … SL-5; unit tests `strategy.test.mjs`.
 
 # v2.8.2 — 3 December 2026 · build 20261203
 
