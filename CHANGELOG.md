@@ -1,3 +1,15 @@
+# v2.9.0 — in progress
+
+Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-architecture-design.md`, owner decisions of
+4 Dec 2026). Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`).
+
+- **WP31 condition engine (library only, nothing on screen yet; ADR-0024):** rule sets in JSON over up to 3 timeframes,
+  all/any groups and 16 fixed condition kinds (Master Signal, score, a vote, moving averages and their stack,
+  SuperTrend, Darvas, Fibonacci zone, Elliott impulse, efficiency ratio, ADX, RSI, MACD, squeeze, relative volume,
+  % change), each with "not" and "within N bars". Answers are true, false or unavailable with a reason; closed bars only,
+  higher timeframes without look-ahead (tested on every bar), resampling from complete UTC buckets only, a 16-hex rule
+  id, and five presets. Never a vote; no new host or dependency. Unit tests `conditions.test.mjs`.
+
 # v2.8.2 — 3 December 2026 · build 20261203
 
 Chart studies (plan WP30, ADR-0022) and the exchange-scan fixes with Gate.io (WP26 venues, ADR-0021). Engine 2.4.0
