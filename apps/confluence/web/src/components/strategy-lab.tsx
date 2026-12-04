@@ -3,7 +3,8 @@
  * strategy-lab.tsx — v2.9 (WP34, ADR-0024): the Strategy Lab workspace. Build a strategy from the same conditions as
  * the scanner (entry, exit, stop, target, time limit, risk per trade, open-position limit) and backtest it on the
  * current scan's assets after fees, slippage and funding. Every run is registered as a trial, so the deflated Sharpe
- * discounts the variants tried. Past results, not a forecast; paper only — nothing here places or relays an order.
+ * discounts the variants tried. WP35: step 3 starts and follows forward tests (decision date and pass rule fixed at the
+ * start, a shadow log, "Paper it"). Past results, not a forecast; paper only — nothing here places or relays an order.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RuleChips } from "@/components/filter-bar";
@@ -19,6 +20,9 @@ import { loadSeries, seriesKey, type SeriesCache } from "@/lib/progressive-load"
 import { loadHistoricalSeries, mergeKlines, saveHistoricalSeries } from "@/lib/history-store";
 import { contiguousTail, fetchHistory, usesDirectFetch, type DataSource } from "@/lib/market-client";
 import type { ScoringProfile } from "@/lib/scoring-profile";
+import { ForwardTestList } from "@/components/forward-tests";
+import type { ForwardTests } from "@/lib/use-forward-tests";
+import { PREREG_MIN_DAYS } from "@/lib/signal-ledger";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 type Port = { get(c: string, id: string): Promise<unknown>; put(c: string, id: string, doc: unknown): Promise<void> };
@@ -55,10 +59,11 @@ function EquityCurve({ points, label }: { points: { t: number; v: number }[]; la
   );
 }
 
-export function StrategyLab({ baseTf, source, sourceLabel, rows, cache, ledger, port, cfg, profile, initial, scannerRules, t, formatDate }: {
+export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, cache, ledger, port, cfg, profile, initial, scannerRules, forward, t, formatDate }: {
   baseTf: string;
   source: DataSource;
   sourceLabel: string;
+  sourceLabelOf: (source: string) => string;
   rows: readonly LabRow[];
   cache: SeriesCache;
   ledger: Trials;
@@ -68,10 +73,11 @@ export function StrategyLab({ baseTf, source, sourceLabel, rows, cache, ledger, 
   /** A strategy handed over by "Test in Strategy Lab" (chart read); replaces the draft when it changes. */
   initial: Strategy | null;
   scannerRules: RuleSet | null;
+  forward: ForwardTests;
   t: T;
   formatDate: (d: Date, o?: Intl.DateTimeFormatOptions) => string;
 }) {
-  const [step, setStep] = useState<"build" | "backtest">("build");
+  const [step, setStep] = useState<"build" | "backtest" | "forward">("build");
   const [s, setS] = useState<Strategy>(() => initial ?? defaultStrategy([baseTf]));
   const [name, setName] = useState("");
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -175,6 +181,13 @@ export function StrategyLab({ baseTf, source, sourceLabel, rows, cache, ledger, 
   const tab = (on: boolean) => `rounded px-3 py-1 text-xs ${on ? "bg-emerald-600 font-semibold text-white" : "border border-zinc-700 text-zinc-300"}`;
   const reasonName = (r: string) => t(`lab.r.${r}`);
   const fmtDay = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
+  const ftRunning = v.ok && forward.tests.some((x) => x.id === strategyId(strategy) && x.source === source && x.tf === baseTf && x.stoppedAt === null);
+  const startForward = async () => {
+    if (!v.ok || !universe.length) return;
+    const title = (name || strategy.name || "").trim();
+    await forward.start({ ...strategy, name: title || undefined }, title, universe.map((r) => r.pair));
+    setStep("forward");
+  };
 
   return (
     <section aria-label={t("ws.lab")} data-testid="strategy-lab" className="grid gap-3 p-3 text-sm text-zinc-200">
@@ -185,6 +198,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, rows, cache, ledger, 
         <div role="tablist" aria-label={t("ws.lab")} className="flex gap-1">
           <button type="button" role="tab" aria-selected={step === "build"} className={tab(step === "build")} onClick={() => setStep("build")}>{t("lab.build")}</button>
           <button type="button" role="tab" aria-selected={step === "backtest"} className={tab(step === "backtest")} onClick={() => setStep("backtest")}>{t("lab.backtest")}</button>
+          <button type="button" role="tab" aria-selected={step === "forward"} data-testid="lab-forward-tab" className={tab(step === "forward")} onClick={() => setStep("forward")}>{t("lab.forward")}</button>
         </div>
       </div>
 
@@ -291,9 +305,19 @@ export function StrategyLab({ baseTf, source, sourceLabel, rows, cache, ledger, 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setStep("build")} className="h-8 rounded border border-zinc-700 px-3 text-xs">{t("lab.edit")}</button>
                 <button type="button" disabled={!!busy} onClick={() => void run()} className="h-8 rounded border border-zinc-700 px-3 text-xs">{t("lab.rerun")}</button>
+                <button type="button" data-testid="lab-ft-start" disabled={ftRunning || result.id !== strategyId(strategy) || !universe.length} onClick={() => void startForward()}
+                  className="h-8 rounded bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50">{ftRunning ? t("ft.running") : t("ft.start")}</button>
               </div>
+              {!ftRunning && result.id === strategyId(strategy) && <p className="text-xs text-zinc-400">{t("ft.startNote", { date: fmtDay(forward.now + PREREG_MIN_DAYS * 86_400_000) })}</p>}
             </>
           )}
+        </div>
+      )}
+
+      {step === "forward" && (
+        <div className="grid gap-2" data-testid="lab-forward">
+          <p className="text-xs text-zinc-400">{t("ft.note", { source: sourceLabel, tf: baseTf })}</p>
+          <ForwardTestList tests={forward.tests} logs={forward.logs} now={forward.now} onAct={(k, a) => void forward.act(k, a)} sourceLabel={sourceLabelOf} t={t} formatDate={formatDate} />
         </div>
       )}
     </section>

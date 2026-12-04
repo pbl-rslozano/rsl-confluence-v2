@@ -72,6 +72,7 @@ import {
   type PaperBook,
   type Proposal,
 } from "@/lib/paper-broker";
+import type { StrategyEntry } from "@/lib/forward-run";
 import { annotationNote, journalRowValues, PAPER_JOURNAL_COLUMNS, paperNoteId, type PaperStore } from "@/lib/paper-store";
 
 /** The subset of a scan row the simulator needs (the page's AssetRow satisfies it structurally). */
@@ -114,6 +115,12 @@ interface Props {
   cooldownMs?: () => number;
   /** Source id → display label (the page's DATA_SOURCES), so series are named, not shown as `binance|4h` (M-5). */
   sourceLabels?: Record<string, string>;
+  /**
+   * v2.9 (WP35) "Paper it": entry signals of forward-tested strategies on the newest closed bar of this source ×
+   * timeframe. They become proposals through the same owner-approval flow and unchanged risk engine (a signal proposal
+   * for the same pair, bar and side is not duplicated).
+   */
+  strategyEntries?: readonly StrategyEntry[];
 }
 
 type NumericKey = keyof typeof RISK_SETTING_LIMITS;
@@ -157,7 +164,7 @@ function draftOf(s: RiskSettings): Record<string, string> {
   return Object.fromEntries(NUMERIC_KEYS.map((k) => [k, String(s[k])]));
 }
 
-export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe, engineConfigId, onBar, slippage, depeg, quoteBySymbol, fetchKlines, sourceLabels, cooldownMs }: Props) {
+export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe, engineConfigId, onBar, slippage, depeg, quoteBySymbol, fetchKlines, sourceLabels, cooldownMs, strategyEntries }: Props) {
   const { t, id, platform, audit, announce, port } = useRsl();
   const [annotating, setAnnotating] = useState<JournalEntry | null>(null);
   const [review, setReview] = useState<{ trade: JournalEntry; candles: Kline[] } | null>(null);
@@ -198,6 +205,8 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
     if (store) void store.save(next).catch((e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
   }, [store]);
 
+  const [strategyOf, setStrategyOf] = useState<Record<string, string>>({});
+  const strategyEntriesRef = useRef<readonly StrategyEntry[]>([]);
   const setProposalList = (list: Proposal[]) => {
     proposalsRef.current = list;
     setProposals(list);
@@ -252,16 +261,29 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
     if (!cur) return;
     const existing = new Map(proposalsRef.current.map((p) => [p.id, p]));
     const next: Proposal[] = [];
+    // Strong BUY/SELL rows, then v2.9 (WP35) "Paper it" strategy entries on the same newest closed bar.
+    const byPair = new Map(scan.map((r) => [r.pair, r]));
+    const candidates: { row: PaperScanRow; side: "long" | "short"; strategy: string | null }[] = [];
     for (const row of scan) {
       const c = row.confluence;
       if (c.strength !== "STRONG" || c.master === "NEUTRAL" || row.klines.length < 2) continue;
+      candidates.push({ row, side: c.master === "BULLISH" ? "long" : "short", strategy: null });
+    }
+    for (const e of strategyEntriesRef.current) {
+      const row = byPair.get(e.pair);
+      if (row && row.klines.length >= 2 && row.klines[row.klines.length - 1].time === e.barTime) candidates.push({ row, side: e.side, strategy: e.name || e.key.split("|")[0] });
+    }
+    const names: Record<string, string> = {};
+    const seen = new Set<string>();
+    for (const { row, side, strategy } of candidates) {
+      const c = row.confluence;
       const last = row.klines[row.klines.length - 1];
       const input: ProposalInput = {
         pair: row.pair,
         src: source,
         tf: timeframe,
         assetClass: row.assetClass,
-        side: c.master === "BULLISH" ? "long" : "short",
+        side,
         entryRef: last.close,
         atr: atr(row.klines, 14).at(-1) ?? NaN,
         score: c.score,
@@ -275,6 +297,9 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
         depegPct: depegFor(depeg, quoteBySymbol?.[row.pair]),
       };
       const pid = proposalId(input);
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      if (strategy) names[pid] = strategy;
       const prior = existing.get(pid);
       if (prior && at <= prior.expiresAt && !cur.account.decisions[pid]) { next.push(prior); continue; }
       const p = createProposal(cur, input, at, randomNonce(), slippageFor(slippage, row.pair, at));
@@ -284,6 +309,7 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
       }
     }
     setProposalList(next);
+    setStrategyOf(names);
   }, [source, timeframe, engineConfigId, intervalMs, slippage, depeg, quoteBySymbol, log]);
 
   // Latest handlers for the scan effect and the external feed, so a re-created
@@ -319,6 +345,17 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
     }, 0);
     return () => { window.clearTimeout(timer); ac.abort(); };
   }, [rows, loaded]);
+
+  // v2.9 (WP35): the forward-test heartbeat reports strategy entries after the scan; refresh the proposals then.
+  useEffect(() => {
+    strategyEntriesRef.current = strategyEntries ?? [];
+    if (!loaded) return;
+    const timer = window.setTimeout(() => {
+      const at = Date.now();
+      handlersRef.current.refreshProposals(usableRows(rows, intervalMs, at), at);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [strategyEntries, loaded, rows, intervalMs]);
 
   // Optional external bar feed (same freshness/interval checks as scan rows).
   useEffect(() => {
@@ -582,6 +619,7 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-zinc-100">{p.input.pair}</span>
+                        {strategyOf[p.id] && <Badge variant="outline" className="border-sky-500/50 text-sky-300" data-testid="paper-strategy">{t("paper.fromStrategy", { name: strategyOf[p.id] })}</Badge>}
                         <Badge variant="outline" className={p.input.side === "long" ? "border-emerald-500/50 text-emerald-300" : "border-rose-500/50 text-rose-300"}>
                           {p.input.side === "long" ? t("paper.long") : t("paper.short")}
                         </Badge>

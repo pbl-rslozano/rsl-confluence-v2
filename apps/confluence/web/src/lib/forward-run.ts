@@ -15,8 +15,8 @@ import type { ScoringProfile } from "./scoring-profile";
 import type { Trade } from "./strategy";
 import { entryOnLastBar, forwardProgress, mergeShadow, shadowTrades, type ForwardTest } from "./forward-test";
 
-/** One forward test per strategy × source × timeframe. */
-export const forwardKey = (ft: Pick<ForwardTest, "id" | "source" | "tf">) => `${ft.id}|${ft.source}|${ft.tf}`;
+/** A forward test: strategy × source × timeframe × start (one running at a time per strategy, source and timeframe). */
+export const forwardKey = (ft: Pick<ForwardTest, "id" | "source" | "tf" | "startedAt">) => `${ft.id}|${ft.source}|${ft.tf}|${ft.startedAt}`;
 
 export interface ForwardRow { pair: string; klines: readonly Kline[]; assetClass: AssetClass }
 export interface StrategyEntry { key: string; name: string; pair: string; side: "long" | "short"; barTime: number }
