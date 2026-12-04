@@ -341,3 +341,17 @@ test("every release is created as a draft, filled, and published only after its 
   }
   assert.ok(n >= 8, `release create steps found: ${n}`);
 });
+
+// 2.8.2: a publish job whose release is already published for the same commit stops with nothing to do, so a full
+// publish run can complete the missing platforms instead of failing on the ones already out.
+test("publish jobs stop cleanly when release-policy says the release is already published", () => {
+  let n = 0;
+  for (const file of ["release.yml", "publish-platform.yml"]) {
+    const text = WORKFLOWS[file];
+    const calls = [...text.matchAll(/node tools\/release-policy\.mjs/g)].length;
+    const handled = [...text.matchAll(/action="\$\(node tools\/release-policy\.mjs[^\n]*\n\s*if \[ "\$action" = skip \]; then\n[^\n]*\n\s*exit 0/g)].length;
+    assert.equal(handled, calls, `${file}: every policy call handles skip`);
+    n += handled;
+  }
+  assert.equal(n, 7, "6 publish jobs in release.yml + publish-platform");
+});
