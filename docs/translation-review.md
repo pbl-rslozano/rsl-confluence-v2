@@ -1,5 +1,10 @@
 # Translation review — status and certification (v2.5)
 
+> **v2.9 (owner decision, 5 Dec 2026):** until a language is **CERTIFIED** by a named native-speaking reviewer with an
+> empty `@pendingReview`, the app does not offer it: English only by default (`lib/language-gate.ts`). The per-device
+> switch **About → Show draft translations (not reviewed by a native speaker)** shows the others, labelled. Certifying
+> a catalog through the process below releases it automatically. ADR-0026.
+
 English (source) and Arabic are **APPROVED**. The other 16 languages (ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it) are **MACHINE-CHECKED** as of v2.5: they pass every automated check, but no native speaker has reviewed them yet. The app shows each language's real state in the language menu and in About.
 
 | Status | Meaning | Who sets it |

@@ -49,6 +49,12 @@ Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-archite
   webhooks gain `schema` and `execution` too). The browser contacts no alert host. Live bots: reserved, not built.
   47 new keys in all 18 catalogs (Arabic drafts pending review); acceptance AL-1 … AL-5; unit tests
   `alert-rules.test.mjs` and the recorder's workspace-rules v2 and signed-webhook tests.
+- **Languages (owner decision, 5 Dec 2026; ADR-0026):** only English — and any language certified by a named
+  native-speaking reviewer with nothing pending — is offered. A device or stored preference for another language opens
+  in English (the preference is kept). **About → Show draft translations (not reviewed by a native speaker)**, off by
+  default and kept on the device, brings back the other 17, labelled draft or machine-checked. 3 new keys in all 18
+  catalogs; acceptance LG-1 … LG-3 (the existing language checks run with the switch on); unit tests
+  `language-gate.test.mjs`.
 
 # v2.8.2 — 3 December 2026 · build 20261203
 
