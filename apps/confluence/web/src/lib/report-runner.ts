@@ -6,11 +6,14 @@
 import { buildReport, ftSign, type LedgerReport, type LedgerRow, type Outcome } from "./ledger-metrics";
 import type { WorkerResponse } from "./report-handlers";
 import { runScenarios, type ScenarioRequest, type ScenarioResult } from "./scenarios";
+import { runBacktestRequest, type BacktestRequest } from "./strategy-run";
+import type { BacktestResult } from "./strategy";
 
 type ScenariosOut = ScenarioResult | { na: "history" };
 type Pending =
   | { kind: "report"; resolve: (r: LedgerReport) => void; reject: (e: Error) => void }
-  | { kind: "scenarios"; resolve: (r: ScenariosOut) => void; reject: (e: Error) => void };
+  | { kind: "scenarios"; resolve: (r: ScenariosOut) => void; reject: (e: Error) => void }
+  | { kind: "backtest"; resolve: (r: BacktestResult) => void; reject: (e: Error) => void };
 
 let worker: Worker | null = null;
 let broken = false;
@@ -29,6 +32,9 @@ function getWorker(): Worker | null {
       if (p.kind === "report") {
         if (event.data.error || !event.data.report) p.reject(new Error(event.data.error ?? "report failed"));
         else p.resolve(event.data.report);
+      } else if (p.kind === "backtest") {
+        if (event.data.error || !event.data.backtest) p.reject(new Error(event.data.error ?? "backtest failed"));
+        else p.resolve(event.data.backtest);
       } else if (event.data.error || !event.data.scenarios) p.reject(new Error(event.data.error ?? "scenarios failed"));
       else p.resolve(event.data.scenarios);
     };
@@ -85,5 +91,20 @@ export async function runScenariosAsync(req: ScenarioRequest): Promise<Scenarios
     });
   } catch {
     return runScenarios(req);
+  }
+}
+
+/** v2.9 (WP34): a Strategy Lab backtest off the main thread; on no worker or a worker failure, on it (same numbers). */
+export async function runBacktestAsync(req: BacktestRequest): Promise<BacktestResult> {
+  const w = getWorker();
+  if (!w) return runBacktestRequest(req);
+  const id = ++seq;
+  try {
+    return await new Promise<BacktestResult>((resolve, reject) => {
+      pending.set(id, { kind: "backtest", resolve, reject });
+      w.postMessage({ kind: "backtest", id, req });
+    });
+  } catch {
+    return runBacktestRequest(req);
   }
 }

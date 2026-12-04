@@ -120,6 +120,8 @@ import { ScannerWatchlists, type Watchlist } from "@/components/scanner-watchlis
 import { SavedScans } from "@/components/saved-scans";
 import { FilterBar, RuleCell } from "@/components/filter-bar";
 import { ChartReadSection } from "@/components/chart-read";
+import { StrategyLab } from "@/components/strategy-lab";
+import { defaultStrategy, type Strategy } from "@/lib/strategy";
 import { useRuleScan } from "@/lib/use-rule-scan";
 import { rebaseRules } from "@/lib/rule-scan";
 import { validateRuleSet, type RuleSet } from "@/lib/conditions";
@@ -589,6 +591,9 @@ export default function Home() {
   const [rules, setRules] = useState<RuleSet | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesReady, setRulesReady] = useState(false);
+  // v2.9 (WP34): workspace switch (Scanner · Strategy Lab) and a strategy handed over by "Test in Strategy Lab".
+  const [workspace, setWorkspace] = useState<"scanner" | "lab">("scanner");
+  const [labInit, setLabInit] = useState<Strategy | null>(null);
   /** v2.8 (WP27): the paper simulator's scan heartbeat — set when a scan completes, live rows only. */
   const [paperRows, setPaperRows] = useState<AssetRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1585,7 +1590,8 @@ export default function Home() {
   const detailSrc = detailAsset?.src, detailPair = detailAsset?.pair;
   const readCached = useCallback((tf: string) => (detailSrc && detailPair ? seriesCache.get(seriesKey(detailSrc, tf, detailPair)) : undefined), [seriesCache, detailSrc, detailPair]);
   const readLedgerRows = useCallback(() => ledgerStore.all(), [ledgerStore]);
-  const scanForSetup = useCallback((rs: RuleSet) => { setRules(rs); setRulesOpen(true); setDetailAsset(null); }, []);
+  const scanForSetup = useCallback((rs: RuleSet) => { setRules(rs); setRulesOpen(true); setWorkspace("scanner"); setDetailAsset(null); }, []);
+  const testInLab = useCallback((rs: RuleSet) => { setLabInit({ ...defaultStrategy(rs.tfs), entry: { ...rs, name: undefined } }); setWorkspace("lab"); setDetailAsset(null); }, []);
 
   /* ---- derived / filtered / sorted ---- */
   const visible = useMemo(() => {
@@ -2192,6 +2198,15 @@ export default function Home() {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/50">
           {/* List toolbar — the expand control lives with the list it enlarges. */}
           <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-500">
+            {/* v2.9 (WP34): workspaces live in the list toolbar, so the header and the list at rest keep their layout. */}
+            <div role="group" aria-label={t("ws.region")} className="flex shrink-0 gap-0.5">
+              {(["scanner", "lab"] as const).map((w) => (
+                <button key={w} type="button" aria-pressed={workspace === w} data-testid={`ws-${w}`} onClick={() => setWorkspace(w)}
+                  className={`rsl-touch h-7 rounded px-2 text-xs ${workspace === w ? "bg-zinc-800 font-semibold text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
+                  {t(w === "scanner" ? "ws.scanner" : "ws.lab")}
+                </button>
+              ))}
+            </div>
             <span className="min-w-0 flex-1 truncate">
               {t("stat.assets")} <span className="font-mono tabular-nums text-zinc-300">{visible.length}</span>
               {listExpanded && (
@@ -2258,13 +2273,20 @@ export default function Home() {
               <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
             </div>
           )}
-          {(rulesOpen || activeRules) && (
+          {workspace === "scanner" && (rulesOpen || activeRules) && (
             <FilterBar rules={activeRules} baseTf={scanTf} onChange={setRules}
               matched={ruleScan.matched} total={rows.length} unknown={ruleScan.unknown} checking={ruleScan.checking} prompt={ruleScan.prompt}
               sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} venueLabel={(v) => SOURCE_LABELS[v] ?? v} currentSource={scanSrc}
               onApprove={ruleScan.approve} onViewOn={(v) => { setDetailAsset(null); setDataSource(v as DataSource); }} t={t} />
           )}
-          <div className="min-h-0 flex-1 overflow-auto custom-scroll">
+          {workspace === "lab" && (
+            <div className="min-h-0 flex-1 overflow-auto custom-scroll">
+              <StrategyLab baseTf={scanTf} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} rows={rows} cache={seriesCache}
+                ledger={ledgerStore} port={rsl.port} cfg={activeConfigId} profile={scoringProfile} initial={labInit} scannerRules={filterRules}
+                t={t} formatDate={rsl.i18n.formatDate} />
+            </div>
+          )}
+          <div className={`min-h-0 flex-1 overflow-auto custom-scroll${workspace === "lab" ? " hidden" : ""}`}>
             <table className="market-table w-full min-w-[1180px] border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-zinc-900 shadow-[0_1px_0_0_rgb(63_63_70)]">
                 <tr className="text-left text-xs uppercase tracking-wider text-zinc-500">
@@ -2562,7 +2584,7 @@ export default function Home() {
               {!chartReplay && <>
               {/* v2.9 (WP33): rule-based chart read, collapsed; display only. */}
               {detailAsset.klines.length > 1 && (
-                <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} t={t} />
+                <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} onTestLab={testInLab} t={t} />
               )}
               {/* reversal + trend panel */}
               <ReversalPanel r={detailAsset.reversal} />

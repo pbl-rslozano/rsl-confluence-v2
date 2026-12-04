@@ -491,9 +491,31 @@ export function evaluateAt(p: Prepared, i: number): EvalResult {
   return { value, conditions };
 }
 
-/** The answer alone (backtests, scans). */
+const ENGINE_KINDS = new Set<CondKind>(["signal", "score", "vote"]);
+const costly = (n: Condition | Group): boolean => (isGroup(n) ? n.items.some(costly) : ENGINE_KINDS.has(n.kind));
+
+/**
+ * The same answer as evaluateAt, faster: children are read cheapest first (engine-backed kinds last) and a group stops
+ * as soon as its answer is decided (all: a false; any: a true). Three-valued all/any do not depend on order.
+ */
+function fastNode(p: Prepared, node: Condition | Group, i: number): Tri {
+  if (!isGroup(node)) return condAt(p, node, i).value;
+  let anyNull = false;
+  for (const pass of [false, true]) {
+    for (const item of node.items) {
+      if (costly(item) !== pass) continue;
+      const v = fastNode(p, item, i);
+      if (node.op === "all" && v === false) return false;
+      if (node.op === "any" && v === true) return true;
+      if (v === null) anyNull = true;
+    }
+  }
+  return anyNull ? null : node.op === "all";
+}
+
+/** The answer alone (backtests, scans): equal to evaluateAt(p, i).value, with engine results read only when needed. */
 export function matchAt(p: Prepared, i: number): Tri {
-  return evalNode(p, p.rs.root, i, "", null);
+  return fastNode(p, p.rs.root, i);
 }
 
 /** The answer on the newest closed base bar. */

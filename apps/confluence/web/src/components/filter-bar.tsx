@@ -4,7 +4,7 @@
  * with their timeframe, "+ Condition", match all/any, presets and Clear, the match count, and the venue-limit notice
  * with "Check anyway" / "View on …". Filtering only: it never changes a score, a vote or the ledger.
  */
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { MAX_CONDITIONS, MAX_TFS, validateRuleSet, type Condition, type Group, type RuleSet } from "@/lib/conditions";
 import { CONDITION_TFS, tfMs } from "@/lib/conditions-tf";
@@ -190,15 +190,28 @@ function leaves(g: Group): Condition[] {
   return g.items.flatMap((x) => ("op" in x ? leaves(x) : [x]));
 }
 
-export function FilterBar(p: FilterBarProps) {
-  const { rules, baseTf, onChange, t } = p;
+/**
+ * The rule editor itself (timeframes, match all/any, condition chips, + Condition, presets). Used by the scanner's
+ * filter bar and, v2.9 (WP34), by the Strategy Lab for entry and exit rules. `fixedTfs` locks the timeframes (exit
+ * rules use the entry's); `presets` shows the preset menu. `children` render after the presets (Clear, status…).
+ */
+export function RuleChips({ rules, baseTf, onChange, t, fixedTfs, presets = true, matchDefault = "all", children }: {
+  rules: RuleSet | null;
+  baseTf: string;
+  onChange: (rules: RuleSet | null) => void;
+  t: T;
+  fixedTfs?: string[];
+  presets?: boolean;
+  matchDefault?: "all" | "any";
+  children?: ReactNode;
+}) {
   const [editing, setEditing] = useState(false);
-  const tfs = rules?.tfs ?? [baseTf];
+  const tfs = fixedTfs ?? rules?.tfs ?? [baseTf];
   const items = rules?.root.items ?? [];
   const count = rules ? leaves(rules.root).length : 0;
   const higher = CONDITION_TFS.filter((x) => (tfMs(x) ?? 0) > (tfMs(tfs[tfs.length - 1]) ?? Infinity));
   const set = (next: RuleSet | null) => onChange(next && next.root.items.length ? next : null);
-  const base = (): RuleSet => rules ?? { v: 1, tfs: [baseTf], root: { op: "all", items: [] } };
+  const base = (): RuleSet => (rules ? { ...rules, tfs } : { v: 1, tfs, root: { op: matchDefault, items: [] } });
   const addTf = (tf: string) => { const r = base(); if (r.tfs.length < MAX_TFS) onChange({ ...r, tfs: [...r.tfs, tf] }); };
   const removeTf = (j: number) => {
     if (!rules || j === 0) return;
@@ -222,21 +235,25 @@ export function FilterBar(p: FilterBarProps) {
   const chip = "inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5";
   const cls = "h-6 rounded border border-zinc-700 bg-zinc-950 px-1 text-xs text-zinc-100";
   return (
-    <section aria-label={t("rules.region")} data-testid="filter-bar" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-zinc-800 px-2 py-1 text-xs text-zinc-300">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{t("rules.timeframes")}</span>
-      {tfs.map((tf, j) => (
-        <span key={tf} className={chip} data-testid="rule-tf">
-          <span className="font-mono">{tf}</span>
-          {j > 0 && <button type="button" aria-label={t("rules.removeTf", { tf })} onClick={() => removeTf(j)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" aria-hidden="true" /></button>}
-        </span>
-      ))}
-      {tfs.length < MAX_TFS && higher.length > 0 && (
-        <select aria-label={t("rules.addTf")} className={cls} value="" onChange={(e) => e.target.value && addTf(e.target.value)}>
-          <option value="">{t("rules.addTf")}</option>
-          {higher.map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
+    <>
+      {!fixedTfs && (
+        <>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{t("rules.timeframes")}</span>
+          {tfs.map((tf, j) => (
+            <span key={tf} className={chip} data-testid="rule-tf">
+              <span className="font-mono">{tf}</span>
+              {j > 0 && <button type="button" aria-label={t("rules.removeTf", { tf })} onClick={() => removeTf(j)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" aria-hidden="true" /></button>}
+            </span>
+          ))}
+          {tfs.length < MAX_TFS && higher.length > 0 && (
+            <select aria-label={t("rules.addTf")} className={cls} value="" onChange={(e) => e.target.value && addTf(e.target.value)}>
+              <option value="">{t("rules.addTf")}</option>
+              {higher.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          )}
+          <span className="mx-1 text-zinc-700" aria-hidden="true">|</span>
+        </>
       )}
-      <span className="mx-1 text-zinc-700" aria-hidden="true">|</span>
       {items.length > 1 && (
         <select aria-label={t("rules.match")} className={cls} value={rules!.root.op} onChange={(e) => onChange({ ...rules!, root: { ...rules!.root, op: e.target.value as "all" | "any" } })}>
           <option value="all">{t("rules.all")}</option>
@@ -257,17 +274,30 @@ export function FilterBar(p: FilterBarProps) {
       {count < MAX_CONDITIONS && !editing && (
         <button type="button" onClick={() => setEditing(true)} className="h-6 rounded border border-dashed border-zinc-600 px-2 text-zinc-300">{t("rules.add")}</button>
       )}
-      <select aria-label={t("rules.preset")} className={cls} value="" onChange={(e) => applyPreset(e.target.value)}>
-        <option value="">{t("rules.preset")}</option>
-        {PRESETS.map((x) => <option key={x.id} value={x.id}>{t(`rules.preset.${x.id}`)}</option>)}
-      </select>
-      {rules && <button type="button" onClick={() => onChange(null)} className="h-6 rounded border border-zinc-700 px-2">{t("rules.clear")}</button>}
-      <span className="ms-auto text-zinc-400" role="status" data-testid="rule-status">
-        {p.checking ? t("rules.checking", { done: p.checking.done, total: p.checking.total })
-          : rules ? <>{t("rules.count", { n: p.matched, total: p.total })}{p.unknown > 0 && <> · {t("rules.unknown", { n: p.unknown })}</>}</> : t("rules.hint")}
-      </span>
+      {presets && (
+        <select aria-label={t("rules.preset")} className={cls} value="" onChange={(e) => applyPreset(e.target.value)}>
+          <option value="">{t("rules.preset")}</option>
+          {PRESETS.map((x) => <option key={x.id} value={x.id}>{t(`rules.preset.${x.id}`)}</option>)}
+        </select>
+      )}
+      {children}
       {editing && <ConditionEditor tfs={tfs} t={t} onCancel={() => setEditing(false)}
         onAdd={(c) => { const r = base(); onChange({ ...r, root: { ...r.root, items: [...r.root.items, c] } }); setEditing(false); }} />}
+    </>
+  );
+}
+
+export function FilterBar(p: FilterBarProps) {
+  const { rules, baseTf, onChange, t } = p;
+  return (
+    <section aria-label={t("rules.region")} data-testid="filter-bar" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-zinc-800 px-2 py-1 text-xs text-zinc-300">
+      <RuleChips rules={rules} baseTf={baseTf} onChange={onChange} t={t}>
+        {rules && <button type="button" onClick={() => onChange(null)} className="h-6 rounded border border-zinc-700 px-2">{t("rules.clear")}</button>}
+        <span className="ms-auto text-zinc-400" role="status" data-testid="rule-status">
+          {p.checking ? t("rules.checking", { done: p.checking.done, total: p.checking.total })
+            : rules ? <>{t("rules.count", { n: p.matched, total: p.total })}{p.unknown > 0 && <> · {t("rules.unknown", { n: p.unknown })}</>}</> : t("rules.hint")}
+        </span>
+      </RuleChips>
       {p.prompt && (
         <div role="region" aria-label={t("rules.limitTitle", { venue: p.sourceLabel })} data-testid="rule-limit"
           className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-amber-100">

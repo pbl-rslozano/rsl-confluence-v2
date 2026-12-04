@@ -3411,8 +3411,100 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.9 (WP34, ADR-0024): Strategy Lab — build, backtest after costs, trials counted; paper only ===== */
+  /* acceptance-ids: SL-1, SL-2, SL-3, SL-4 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    // Swinging candles (as CS), so SuperTrend turns up and down many times.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, async (route) => {
+      const u = new URL(route.request().url());
+      const step = stepOf(u), n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+      const start = Math.floor(Date.now() / step) * step - n * step;
+      let px = 100, sd = [...(u.searchParams.get("symbol") || "X")].reduce((a, ch) => a + ch.charCodeAt(0), 3);
+      const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+      const rows = [];
+      for (let i = 0; i <= n; i++) {
+        const o = px;
+        px *= Math.exp(0.0004 + 0.012 * Math.sin(i / 9) + r() * 0.008);
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * 1.003), String(Math.min(o, px) * 0.997), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(rows) });
+    });
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    const rowsN = await p.locator("tbody tr:has(td button)").count();
+    const lab = p.getByTestId("strategy-lab");
+    // SL-1: at rest the list toolbar carries the workspace switch with Scanner selected; no Lab.
+    const sl1 = { scanner: await p.getByTestId("ws-scanner").getAttribute("aria-pressed"), lab: await p.getByTestId("ws-lab").getAttribute("aria-pressed"), section: await lab.count(),
+      inToolbar: await p.getByTestId("ws-lab").evaluate((el) => !!el.closest("main") && !el.closest("header")) };
+    record("SL-1", "Workspaces at rest: Scanner · Strategy Lab in the list toolbar (not the header), Scanner selected, no Strategy Lab section",
+      sl1.scanner === "true" && sl1.lab === "false" && sl1.section === 0 && sl1.inToolbar, sl1);
+    // SL-2: the Lab replaces the list; Build shows entry, exit and risk; no run without an entry condition.
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    const run = lab.getByRole("button", { name: "Run backtest", exact: true });
+    const sl2 = { tableVisible: await p.locator("table.market-table").isVisible(), build: await p.getByTestId("lab-build").count(), entry: await p.getByTestId("lab-entry").count(),
+      exit: await p.getByTestId("lab-exit").count(), risk: await p.getByTestId("lab-risk").count(), universe: ((await p.getByTestId("lab-universe").textContent()) ?? "").trim(),
+      runDisabled: await run.isDisabled(), noEntry: await lab.getByText("Add at least one entry condition.").count(),
+      defaults: await p.getByTestId("lab-risk").locator("input").evaluateAll((xs) => xs.map((x) => x.value)) };
+    record("SL-2", "Strategy Lab: replaces the list; Build shows Enter when, Exit when and Risk (defaults stop 2 × ATR, no target, no time limit, 0.5 % risk, 3 open); the universe is the scan's assets; Run is disabled until an entry condition exists",
+      !sl2.tableVisible && sl2.build === 1 && sl2.entry === 1 && sl2.exit === 1 && sl2.risk === 1 && sl2.universe === `${rowsN} assets from the current scan · Binance Spot · 4h`
+        && sl2.runDisabled && sl2.noEntry === 1 && sl2.defaults.join(",") === "2,,,0.5,3", sl2);
+    // SL-3: entry SuperTrend turned up, exit SuperTrend turned down → a backtest after costs with every statistic.
+    const addCond = async (box, tpl) => {
+      await p.getByTestId(box).getByRole("button", { name: "+ Condition", exact: true }).click();
+      const ed = p.getByTestId(box).getByTestId("rule-editor");
+      await ed.getByLabel("Condition").selectOption(tpl);
+      await ed.getByRole("button", { name: "Add", exact: true }).click();
+    };
+    await addCond("lab-entry", "stFlipUp");
+    await addCond("lab-exit", "stFlipDown");
+    await run.click();
+    await p.getByTestId("lab-stats").waitFor({ timeout: 60000 }).catch(() => null);
+    const stat = async (k) => ((await p.locator(`[data-stat="${k}"] div`).nth(1).textContent().catch(() => "")) ?? "").trim();
+    const stats = {};
+    for (const k of ["trades", "win", "avg", "dd", "sharpe", "dsr", "wf", "total", "bh"]) stats[k] = await stat(k);
+    const notes = ((await p.getByTestId("lab-notes").textContent().catch(() => "")) ?? "");
+    const costsLine = ((await p.getByTestId("lab-results").locator("p").first().textContent().catch(() => "")) ?? "");
+    const sl3 = { stats, notes, costsLine, curve: await p.getByTestId("lab-equity").count(), trades: await p.getByTestId("lab-trades").locator("li").count() };
+    record("SL-3", "Backtest (SuperTrend turned up → in, turned down → out): trades > 0 with win rate, average trade after fees, max drawdown, Sharpe, deflated Sharpe, periods positive of 5, strategy return and buy and hold; an equity curve; the costs line (10 bp fees + 5 bp slippage per side, next-candle open); \"Past results, not a forecast\"",
+      Number(stats.trades) > 0 && /%$/.test(stats.win) && /%$/.test(stats.avg) && /%$/.test(stats.dd) && /^\d+ \/ 5$/.test(stats.wf) && /%$/.test(stats.bh) && sl3.curve === 1 && sl3.trades > 0
+        && /After 10 bp fees \+ 5 bp slippage per side, entries at the next candle's open\./.test(costsLine) && /Variants tried so far: 1\./.test(notes) && /Past results, not a forecast/.test(notes), sl3);
+    // SL-4: the same strategy again is the same variant; a changed stop is a new one (trials register); saved strategies survive a reload.
+    await lab.getByRole("button", { name: "Run again", exact: true }).click();
+    await p.waitForFunction(() => /Variants tried so far: 1\./.test(document.querySelector('[data-testid="lab-notes"]')?.textContent ?? ""), null, { timeout: 60000 }).catch(() => null);
+    const sameAgain = /Variants tried so far: 1\./.test((await p.getByTestId("lab-notes").textContent().catch(() => "")) ?? "");
+    await lab.getByRole("button", { name: "Edit strategy", exact: true }).click();
+    await p.getByTestId("lab-risk").getByLabel("Stop (× ATR 14)").fill("3");
+    await run.click();
+    await p.waitForFunction(() => /Variants tried so far: 2\./.test(document.querySelector('[data-testid="lab-notes"]')?.textContent ?? ""), null, { timeout: 60000 }).catch(() => null);
+    const second = /Variants tried so far: 2\./.test((await p.getByTestId("lab-notes").textContent().catch(() => "")) ?? "");
+    await lab.getByRole("tab", { name: "1 Build" }).click();
+    await lab.getByLabel("Strategy name").fill("SL flips");
+    await lab.getByRole("button", { name: "Save strategy", exact: true }).click();
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    const savedSel = lab.getByRole("combobox", { name: "Saved strategies" });
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="strategy-lab"] select option')].some((o) => o.textContent === "SL flips"), null, { timeout: 15000 }).catch(() => null);
+    const options = await savedSel.locator("option").allTextContents().catch(() => []);
+    const val = await savedSel.locator("option", { hasText: "SL flips" }).getAttribute("value").catch(() => null);
+    if (val) await savedSel.selectOption(val);
+    const loaded = { entry: await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents(), exit: await p.getByTestId("lab-exit").getByTestId("rule-chip").allTextContents(),
+      stop: await p.getByTestId("lab-risk").getByLabel("Stop (× ATR 14)").inputValue().catch(() => "") };
+    record("SL-4", "Trials register: running the same strategy again stays 1 variant, a changed stop makes 2; a saved strategy survives a reload and loads back (entry, exit, stop 3 × ATR)",
+      sameAgain && second && options.includes("SL flips") && /SuperTrend turned up/.test(loaded.entry.join()) && /SuperTrend turned down/.test(loaded.exit.join()) && loaded.stop === "3",
+      { sameAgain, second, options, loaded });
+    await c.close();
+  }
+
   /* ===== v2.9 (WP33, ADR-0024): chart read — collapsed, rule-based, display only ===== */
-  /* acceptance-ids: CR-1, CR-2, CR-3, CR-4 */
+  /* acceptance-ids: CR-1, CR-2, CR-3, CR-4, SL-5 */
   {
     const c = await newContext(browser);
     await c.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin });
@@ -3477,6 +3569,18 @@ async function hdPinnedBoxes(w, h, lang) {
       status: ((await p.getByTestId("rule-status").textContent().catch(() => "")) ?? "").trim(), pressed: await p.getByTestId("rules-toggle").getAttribute("aria-pressed") };
     record("CR-3", "Scan for this setup: the sheet closes and the filter bar holds the Bullish trend preset (4 conditions) on the chart's 4h timeframe; the list is filtered (\"N of M match\", BTC among the matches)",
       cr3.dialog === 0 && cr3.chips === 4 && cr3.tfs.map((x) => x.trim()).join(",") === "4h" && /^[1-9]\d* of \d+ match/.test(cr3.status) && cr3.pressed === "true" && (await p.getByRole("button", { name: /^BTC/ }).count()) > 0, cr3);
+    // SL-5 (v2.9 WP34): Test in Strategy Lab opens the Lab with the regime's preset as the entry, on the chart's timeframe.
+    await p.getByRole("button", { name: /^BTC/ }).first().click();
+    await read.waitFor({ timeout: 10000 });
+    await read.locator("summary").click();
+    await read.getByRole("button", { name: "Test in Strategy Lab", exact: true }).click();
+    await p.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    const lab = p.getByTestId("strategy-lab");
+    await lab.waitFor({ timeout: 10000 }).catch(() => null);
+    const sl5 = { lab: await lab.count(), pressed: await p.getByTestId("ws-lab").getAttribute("aria-pressed"), entry: await p.getByTestId("lab-entry").getByTestId("rule-chip").count(),
+      tfs: await p.getByTestId("lab-entry").getByTestId("rule-tf").allTextContents(), id: ((await p.getByTestId("lab-id").textContent().catch(() => "")) ?? "").trim() };
+    record("SL-5", "Test in Strategy Lab (chart read): the sheet closes, the Strategy Lab workspace opens with the Bullish trend preset (4 conditions) as the entry on the chart's 4h timeframe and shows the strategy's 16-hex id",
+      sl5.lab === 1 && sl5.pressed === "true" && sl5.entry === 4 && sl5.tfs.map((x) => x.trim()).join(",") === "4h" && /^id [0-9a-f]{16}$/.test(sl5.id), sl5);
     await c.close();
   }
 
