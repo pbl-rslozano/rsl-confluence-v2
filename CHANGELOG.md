@@ -1,7 +1,16 @@
-# v2.9.0 — in progress
+# v2.9.0 — 5 December 2026 · build 20261205
 
 Workspaces: Scanner, Strategy Lab, Paper & Alerts (plan `2026-12-04-v2.9-architecture-design.md`, owner decisions of
-4 Dec 2026). Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`).
+4 and 5 Dec 2026). Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`). Translations ship as drafts under an owner waiver
+(ADR-0027) and are hidden unless "Show draft translations" is on (ADR-0026).
+
+- **Strategy Lab:** build a strategy from conditions without code, backtest it after costs, then forward-test it on new candles.
+- **Filters and chart read:** filter the scan on up to three timeframes, and read each chart's regime in plain words.
+- **Alerts:** in the app, or through the recorder by Telegram or a signed webhook; an alert never places an order.
+- **Languages:** the app is in English until a native speaker has reviewed the others; About can show the drafts.
+- **The Windows and macOS installers are still unsigned:** if Windows warns, choose More info, then Run anyway.
+
+Details:
 
 - **WP31 condition engine (library only, nothing on screen yet; ADR-0024):** rule sets in JSON over up to 3 timeframes,
   all/any groups and 16 fixed condition kinds (Master Signal, score, a vote, moving averages and their stack,
