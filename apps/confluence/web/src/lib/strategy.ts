@@ -164,8 +164,8 @@ export interface Portfolio {
 /** Trades of all assets through the portfolio: maxOpen cap at entry, riskPct of equity at entry, equity at each exit. */
 export function simulatePortfolio(trades: readonly Trade[], opts: { riskPct: number; maxOpen: number }): Portfolio {
   const byEntry = [...trades].sort((x, y) => x.entryTime - y.entryTime || x.pair.localeCompare(y.pair));
-  type Ev = { t: number; kind: 0 | 1; trade: Trade }; // exits (0) before entries (1) at the same time
-  const events: Ev[] = byEntry.flatMap((trade) => [{ t: trade.entryTime, kind: 1 as const, trade }, { t: trade.exitTime, kind: 0 as const, trade }]);
+  type Ev = { t: number; kind: 0 | 1 | 2; trade: Trade }; // Prior exits, simultaneous entries, then exits of newly entered trades.
+  const events: Ev[] = byEntry.flatMap((trade) => [{ t: trade.entryTime, kind: 1 as const, trade }, { t: trade.exitTime, kind: trade.exitTime === trade.entryTime ? 2 as const : 0 as const, trade }]);
   events.sort((x, y) => x.t - y.t || x.kind - y.kind);
   const open = new Map<Trade, number>(); // trade → equity at entry
   const taken: Trade[] = [];

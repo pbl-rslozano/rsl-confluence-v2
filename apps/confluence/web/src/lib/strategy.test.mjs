@@ -104,6 +104,16 @@ console.log("\n# short side and costs");
 console.log("\n# portfolio, sizing and statistics");
 {
   const mk = (pair, entryTime, exitTime, r) => ({ pair, side: "long", entryIdx: 0, exitIdx: 1, entryTime, exitTime, entry: 100, exit: 100, stop: 99, target: null, reason: "exit", gross: r / 100, net: r / 100, r, riskFrac: 0.01, open: false });
+  // Independent cash ledger, 1% risk: 100 → 101 → 99.99 → 101.9898.
+  const events = [mk("prior", 1, 2, 1), mk("A", 2, 2, -1), mk("B", 2, 2, 5), mk("next", 3, 3, 2)];
+  for (const input of [events, [...events].reverse()]) {
+    const book = simulatePortfolio(input, { riskPct: 1, maxOpen: 1 });
+    ok("same-bar exits settle once and do not fund competing same-open entries",
+      book.taken.map(x => x.pair).join() === "prior,A,next" && book.skipped === 1 &&
+      book.returns.length === 3 && book.equity.length === 4 &&
+      book.equity.every((point, i) => near(point.v, [1, 1.01, 0.9999, 1.019898][i])) &&
+      near(summarize(book, 1).maxDrawdown, -0.01));
+  }
   const trades = [mk("A", 1, 10, 1), mk("B", 2, 11, -1), mk("C", 3, 12, 2), mk("A", 20, 30, 1)];
   const p = simulatePortfolio(trades, { riskPct: 1, maxOpen: 2 });
   ok("max open 2: C (third concurrent entry) is skipped", p.taken.length === 3 && p.skipped === 1 && !p.taken.some((t) => t.pair === "C"));
