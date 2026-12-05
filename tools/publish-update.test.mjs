@@ -54,6 +54,15 @@ test("the 2.8.0 update notice reads as whole sentences within 500 characters", a
   assert.deepEqual(bad, [], "every 2.8.0 bullet's first line is a complete sentence");
 });
 
+test("the 2.9.0 update notice reads as whole sentences within 500 characters, with no internal references", async () => {
+  const { readFileSync } = await import("node:fs");
+  const notes = notesFromChangelog(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"), "2.9.0");
+  assert.ok(notes.length > 0 && notes.length <= 500, `${notes.length} characters`);
+  assert.match(notes, /[^.]\.$/, "ends with a full stop, not a cut");
+  assert.doesNotMatch(notes, /K-Dense|\bWP\d|ADR-|\bR\d\d\b|owner decision|\d{1,2} (Nov|Dec) 20\d\d/, notes);
+  assert.match(notes, /never places an order/);
+});
+
 test("digest lists every file with a leading slash and its SHA-1", () => {
   const d = mkdtempSync(join(tmpdir(), "pub-")); mkdirSync(join(d, "updates"));
   writeFileSync(join(d, "index.html"), "<p>hi</p>"); writeFileSync(join(d, "updates", "latest.json"), "{}");
