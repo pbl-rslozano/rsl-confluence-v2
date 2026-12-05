@@ -1120,5 +1120,8 @@
   "al.added": "Bildirim eklendi. Kâğıt ve Bildirimler'e bakın.",
   "al.full": "Bildirim eklenmedi (liste dolu ya da kural burada kullanılamıyor).",
   "ft.alertMe": "Bana bildir",
-  "read.alert": "Rejim değişince bana bildir"
+  "read.alert": "Rejim değişince bana bildir",
+  "about.drafts": "Taslak çevirileri göster (ana dili konuşan biri incelemedi)",
+  "about.draftsNote": "Kapalı (varsayılan): yalnızca İngilizce ve ana dili konuşan bir denetçinin onayladığı diller sunulur. Açık: tüm diller, taslak ya da makine denetimli olarak işaretlenir; ifadeler yanlış olabilir.",
+  "lang.hiddenNote": "{n} dil daha, ana dili konuşan biri inceledikten sonra görünür (Hakkında)."
 }

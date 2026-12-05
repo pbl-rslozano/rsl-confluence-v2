@@ -23,6 +23,7 @@ import { readGuardedNow } from "@rsl/core-kit/core/rsl-clock.js";
 import { buildStamp } from "@rsl/core-kit/core/rsl-brand.js";
 import { APP, COLLECTIONS, PERSONAL_IDENTITY } from "./app-info";
 import { CATALOGS } from "./i18n/catalogs";
+import { effectiveLanguage, readShowDrafts } from "@/lib/language-gate";
 import { readLegacyPreferences } from "@/lib/preferences-store";
 import { setCoinsphNativeGet } from "@/lib/coinsph";
 import { setRelayNativeGet } from "@/lib/native-relay";
@@ -147,8 +148,11 @@ export async function boot(adapters: Adapters = {}): Promise<BootResult> {
   const firstRun = Boolean(((await port.get("meta", "first-run")) as { pending?: boolean } | null)?.pending);
 
   // 6 — language
-  const i18n = createI18n({ catalogs: CATALOGS, lang: identity.get().operator.preferredLang || negotiateLanguage() });
-  if (firstRun && !identity.get().operator.displayName) i18n.setLang(negotiateLanguage());
+  // v2.9 (owner, 5 Dec 2026): a language not yet certified by a native speaker opens as English unless the per-device
+  // switch "Show draft translations" is on (language-gate). The stored preference is kept for when it is released.
+  const drafts = readShowDrafts();
+  const i18n = createI18n({ catalogs: CATALOGS, lang: effectiveLanguage(identity.get().operator.preferredLang || negotiateLanguage(), drafts, CATALOGS) });
+  if (firstRun && !identity.get().operator.displayName) i18n.setLang(effectiveLanguage(negotiateLanguage(), drafts, CATALOGS));
   applyToDocument(i18n);
 
   // 7 — guarded clock (no license step in the personal edition)

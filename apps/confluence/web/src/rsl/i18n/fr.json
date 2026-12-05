@@ -1120,5 +1120,8 @@
   "al.added": "Alerte ajoutée. Voir Papier et alertes.",
   "al.full": "Aucune alerte ajoutée (la liste est pleine ou la règle n'est pas utilisable ici).",
   "ft.alertMe": "M'alerter",
-  "read.alert": "M'alerter en cas de changement de régime"
+  "read.alert": "M'alerter en cas de changement de régime",
+  "about.drafts": "Afficher les traductions provisoires (non relues par un locuteur natif)",
+  "about.draftsNote": "Désactivé (par défaut) : seuls l'anglais et les langues certifiées par un relecteur natif sont proposés. Activé : toutes les langues, marquées provisoires ou vérifiées automatiquement ; la formulation peut être fausse.",
+  "lang.hiddenNote": "{n} autres langues apparaîtront après relecture par un locuteur natif (À propos)."
 }

@@ -1120,5 +1120,8 @@
   "al.added": "Peringatan ditambahkan. Lihat Kertas & Peringatan.",
   "al.full": "Peringatan tidak ditambahkan (daftar penuh atau aturan tidak dapat dipakai di sini).",
   "ft.alertMe": "Beri tahu saya",
-  "read.alert": "Beri tahu saya saat rezim berubah"
+  "read.alert": "Beri tahu saya saat rezim berubah",
+  "about.drafts": "Tampilkan terjemahan draf (belum ditinjau penutur asli)",
+  "about.draftsNote": "Mati (bawaan): hanya bahasa Inggris dan bahasa yang disertifikasi peninjau penutur asli. Hidup: semua bahasa, ditandai draf atau diperiksa mesin; kata-katanya mungkin keliru.",
+  "lang.hiddenNote": "{n} bahasa lain muncul setelah ditinjau penutur asli (Tentang)."
 }

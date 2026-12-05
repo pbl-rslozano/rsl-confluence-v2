@@ -298,6 +298,19 @@ const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 const parseRgb = (s) => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
 
+// v2.9 (owner decision, 5 Dec 2026): languages not yet certified by a native speaker are hidden unless the per-device
+// switch "Show draft translations" is on. The checks written for the 18 languages run with it on (browser storage set
+// before the page loads); LG-1 … LG-3 check the default with { drafts: false }.
+function withDraftLanguages(b) {
+  const open = b.newContext.bind(b);
+  b.newContext = async (o = {}) => {
+    const { drafts = true, ...rest } = o;
+    const c = await open(rest);
+    if (drafts) await c.addInitScript(() => { try { localStorage.setItem("rsl-draft-languages", "1"); } catch { /* storage blocked */ } });
+    return c;
+  };
+  return b;
+}
 async function newContext(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...opts });
   // Headless Chromium cannot drive the native save picker; use the <a download> path (same as Safari/Firefox PWA).
@@ -352,7 +365,7 @@ const DS_TIMEZONE = "Asia/Riyadh";
 const DS_LOCALE = "en-US";
 const DS_CHROMIUM_ARGS = ["--font-render-hinting=none", "--disable-lcd-text", "--force-color-profile=srgb"];
 let dsBrowserPromise = null;
-const dsBrowser = () => (dsBrowserPromise ||= chromium.launch({ args: DS_CHROMIUM_ARGS }));
+const dsBrowser = () => (dsBrowserPromise ||= chromium.launch({ args: DS_CHROMIUM_ARGS }).then(withDraftLanguages));
 const dsBrowserClose = async () => { if (dsBrowserPromise) await (await dsBrowserPromise).close(); dsBrowserPromise = null; };
 // System fonts: masked text whose font stack starts with a family the app does not bundle (the table's
 // "Cascadia Mono", "Segoe UI Mono", Consolas, monospace; Arial; Tailwind's ui-monospace stack) is drawn with whatever
@@ -792,7 +805,7 @@ async function hdPinnedBoxes(w, h, lang) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = withDraftLanguages(await chromium.launch());
   if (CAPTURE_DS1 || CAPTURE_DS2) {
     const note = `main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock ${new Date(DS_NOW).toISOString()}, exchange and FX hosts mocked; pinned: time zone ${DS_TIMEZONE}, locale ${DS_LOCALE}, Chromium ${DS_CHROMIUM_ARGS.join(" ")}, masked text in bundled fonts only (see @env); captured from ${BASE}`;
     if (CAPTURE_DS1) {
@@ -1805,7 +1818,7 @@ async function hdPinnedBoxes(w, h, lang) {
 
   /* ===== D. WebGL off → static fallback; reduced motion → no decode reveal ===== */
   {
-    const b2 = await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"] });
+    const b2 = withDraftLanguages(await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"] }));
     const c = await b2.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: "reduce" });
     await mockExchanges(c);
     await c.addInitScript(() => {
@@ -3800,6 +3813,57 @@ async function hdPinnedBoxes(w, h, lang) {
     const al5 = { name: dl.suggestedFilename(), version: file.version, kinds: (file.rules ?? []).map((r) => `${r.kind}:${r.channel}`).sort(), secret: /token|secret|password|apiKey|webhook_url/i.test(JSON.stringify(file)), exported, sent };
     record("AL-5", "Export for the recorder: workspace-rules.json version 2 with only the switched-on rules (scan filters → Telegram, strategy → inbox; the switched-off regime rule left out), no token, secret or URL; the browser sent nothing to Telegram, a webhook or an order endpoint",
       al5.name === "workspace-rules.json" && al5.version === 2 && al5.kinds.join(",") === "rules:telegram,strategy:inbox" && !al5.secret && /^2 switched-on rules saved as workspace-rules\.json/.test(exported) && sent.length === 0, al5);
+    await c.close();
+  }
+
+  /* ===== v2.9 (owner decision, 5 Dec 2026): languages not yet certified by a native speaker are hidden by default ===== */
+  /* acceptance-ids: LG-1, LG-2, LG-3 */
+  {
+    const c = await newContext(browser, { drafts: false, locale: "de-DE" });
+    await mockExchanges(c);
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    // LG-1 / LG-2: a German browser still opens in English; the menu offers English only and says why.
+    const lg2 = { htmlLang: await p.evaluate(() => document.documentElement.lang), refresh: await p.getByRole("button", { name: "Refresh", exact: true }).count() };
+    await p.getByRole("button", { name: /^Language:/ }).click();
+    await p.waitForSelector("#rsl-lang-list");
+    const lg1 = { options: await p.locator("#rsl-lang-list [role=option]").allTextContents(), note: ((await p.getByTestId("lang-hidden").textContent().catch(() => "")) ?? "").trim() };
+    await p.keyboard.press("Escape");
+    record("LG-1", "Default: the language menu offers English only (no draft or machine-checked language) and says \"17 more languages appear after a native speaker has reviewed them (About).\"",
+      lg1.options.length === 1 && /English/.test(lg1.options[0]) && lg1.note === "17 more languages appear after a native speaker has reviewed them (About).", lg1);
+    record("LG-2", "A browser set to German (de-DE) opens the first run and the terminal in English while German is not certified (html lang en, English labels)",
+      lg2.htmlLang === "en" && lg2.refresh === 1, lg2);
+    // LG-3: About → "Show draft translations" (off by default) brings back all 18 marked as drafts; off again → English (the choice is kept for later).
+    await p.getByRole("button", { name: "About" }).click();
+    const sw = p.getByTestId("draft-langs");
+    await sw.waitFor({ timeout: 10000 });
+    const before = await sw.isChecked();
+    await sw.check();
+    await p.keyboard.press("Escape");
+    await p.getByRole("button", { name: /^Language:/ }).click();
+    await p.waitForSelector("#rsl-lang-list");
+    const all = await p.locator("#rsl-lang-list [role=option]").count();
+    const marked = await p.locator("#rsl-lang-list [role=option]").filter({ hasText: /Draft|Machine-checked|draft|machine/i }).count();
+    await p.locator("#rsl-lang-de").click();
+    await p.waitForFunction(() => document.documentElement.lang === "de", null, { timeout: 10000 }).catch(() => null);
+    const german = await p.evaluate(() => document.documentElement.lang);
+    await p.getByRole("button", { name: /^(About|Info)$/ }).first().click();
+    await p.getByTestId("draft-langs").uncheck();
+    await p.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 10000 }).catch(() => null);
+    const offLang = await p.evaluate(() => document.documentElement.lang);
+    await p.keyboard.press("Escape");
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    const afterReload = await p.evaluate(() => document.documentElement.lang);
+    await p.getByRole("button", { name: "About" }).click();
+    await p.getByTestId("draft-langs").check();
+    await p.waitForFunction(() => document.documentElement.lang === "de", null, { timeout: 10000 }).catch(() => null);
+    const back = await p.evaluate(() => document.documentElement.lang);
+    const lg3 = { before, all, marked, german, offLang, afterReload, back };
+    record("LG-3", "About → \"Show draft translations (not reviewed by a native speaker)\" is off by default; on: all 18 languages, the 17 uncertified ones marked; Deutsch can be chosen; off again: English at once and after a reload; on again: German comes back (the choice is kept)",
+      before === false && all === 18 && marked === 17 && german === "de" && offLang === "en" && afterReload === "en" && back === "de", lg3);
     await c.close();
   }
 
