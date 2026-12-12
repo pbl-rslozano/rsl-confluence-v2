@@ -7,9 +7,10 @@ import { scoreSeries } from "./scan-pipeline.ts";
 import { runScanJob, packKlines } from "./scan-jobs.ts";
 import { costsForPair } from "./ledger-metrics.ts";
 import { ENGINE_BARS } from "./engine-window.ts";
+import { regimeOf } from "./rule-scan.ts";
 import {
   ROLES, LADDERS, MTF_SHOWN_BARS, ENTRY_WINDOW, MIN_SCORE_BARS,
-  ladderRuleTfs, newTfOnSwitch, containingIndex, projectSwings, entryTriggers, lastBreak, nearestLevels,
+  ladderRuleTfs, newTfOnSwitch, containingIndex, projectSwings, entryTriggers, lastBreak, nearestLevels, withNearest,
   alignment, costNote, paneVerdict,
   tfShort, formingFromFor, ladderRuleSet, labHandover, signalBand,
 } from "./mtf-view.ts";
@@ -135,6 +136,22 @@ console.log("\n# nearestLevels");
   ok("a close above everything has no resistance", same(nearestLevels(lv, 200, 400), { support: 110, resistance: null }), JSON.stringify(nearestLevels(lv, 200, 400)));
 }
 
+console.log("\n# withNearest (I2: the structure pane draws its levels and the nearest support / resistance)");
+{
+  const lv = [
+    { kind: "L", price: 90, fromTime: 100 }, { kind: "H", price: 110, fromTime: 200 }, { kind: "L", price: 95, fromTime: 250 },
+    { kind: "H", price: 105, fromTime: 300 }, { kind: "H", price: 100, fromTime: 120 }, { kind: "L", price: 95, fromTime: 260 },
+  ];
+  const near = nearestLevels(lv, 98, 280);
+  const out = withNearest(lv, near, 280);
+  ok("every level is kept, same order, same prices and fromTimes", out.length === lv.length && out.every((x, i) => x.kind === lv[i].kind && x.price === lv[i].price && x.fromTime === lv[i].fromTime));
+  ok("the support level is flagged once (the newest level at that price known by then)", out.filter((x) => x.nearest === "support").length === 1 && out[5].nearest === "support", JSON.stringify(out));
+  ok("the resistance level is flagged once", out.filter((x) => x.nearest === "resistance").length === 1 && out[4].nearest === "resistance", JSON.stringify(out));
+  ok("a level not yet known at that time is never flagged", out[3].nearest === undefined);
+  ok("no nearest -> nothing flagged", withNearest(lv, { support: null, resistance: null }, 280).every((x) => x.nearest === undefined));
+  ok("the input is not mutated", lv.every((x) => !("nearest" in x)));
+}
+
 console.log("\n# alignment");
 {
   const P = (level, regime = null, extra = {}) => ({ level, regime, stale: false, short: false, cold: false, ...extra });
@@ -168,6 +185,28 @@ console.log("\n# alignment");
   for (const r of ["bear", "squeeze", "range"]) ok(`bias level 0 with regime ${r} supports a short`, build({ signal: P(-1), bias: P(0, r), structure: { state: P(0), brk: "down" }, entry: ent(NONE, { flip: [299], level: [] }) }).steps[0].mark === "yes");
   for (const r of ["bull", "mixed"]) ok(`bias level 0 with regime ${r} does not support a short`, build({ signal: P(-1), bias: P(0, r) }).steps[0].mark === "no");
   ok("bias na when level and regime are both null", build({ bias: P(null, null) }).steps[0].mark === "na");
+  // I1: a suppressed bias (level null) is "–" even when its regime reads; a Neutral bias whose regime cannot be read yet is "–", never ✗.
+  {
+    const s = build({ bias: P(null, "bull") }).steps[0];
+    ok("bias suppressed (level null) with a regime -> na (no score), not a verdict", s.mark === "na" && s.reason === "mtf.r.noScore", JSON.stringify(s));
+    const s2 = build({ signal: P(-1), bias: P(null, "bull") }).steps[0];
+    ok("bias suppressed with regime bull under a short signal -> na, not no", s2.mark === "na", JSON.stringify(s2));
+    const n0 = build({ bias: P(0, null) }).steps[0];
+    ok("bias Neutral with regime unreadable -> na (mtf.r.noRegime), never no", n0.mark === "na" && n0.reason === "mtf.r.noRegime", JSON.stringify(n0));
+    const n0s = build({ signal: P(-1), bias: P(0, null), structure: { state: P(0), brk: "down" }, entry: ent(NONE, { flip: [299], level: [] }) });
+    ok("same for a short signal; overall stays none", n0s.steps[0].mark === "na" && n0s.steps[0].reason === "mtf.r.noRegime" && n0s.overall === "none", JSON.stringify(n0s.steps[0]));
+    ok("a regime-unreadable bias keeps overall none (strip waits, no ✗)", build({ bias: P(0, null) }).overall === "none");
+  }
+  // I1, ladder B on a pair with ~150 weekly candles: the 1W pane scores Neutral and regimeOf (F1) returns null while
+  // its EMA 200 warms up, so the bias step is "–" (end to end through the real scoring and regime code).
+  {
+    const wk = walk(150, 77, 0.01, T0, 7 * 24 * H);
+    const reg = regimeOf(wk, "1w");
+    const lvl = 0; // the review's scenario: the 1W pane is Neutral
+    const a = build({ bias: P(lvl, reg) });
+    ok("~150 weekly candles: regimeOf is null (EMA 200 not warm)", reg === null, String(reg));
+    ok("~150 weekly candles, level " + lvl + ", regime null -> bias na", a.steps[0].mark === "na" && a.overall === "none", JSON.stringify(a.steps[0]));
+  }
   ok("bias na when stale or short", build({ bias: P(1, null, { stale: true }) }).steps[0].mark === "na" && build({ bias: P(1, null, { short: true }) }).steps[0].mark === "na");
   ok("a bias that is na stops overall from being long", build({ bias: P(1, null, { stale: true }) }).overall === "none");
 

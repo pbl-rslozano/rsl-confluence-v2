@@ -117,6 +117,22 @@ export function nearestLevels(levels: readonly ProjectedLevel[], close: number, 
   return { support, resistance };
 }
 
+export type PaneLevel = ProjectedLevel & { nearest?: "support" | "resistance" };
+
+/**
+ * The structure levels as the structure and entry panes draw them (one array for both, from the same series), with the
+ * nearest support and resistance flagged: the newest level at that price already known at `atTime`. Never mutates.
+ */
+export function withNearest(levels: readonly ProjectedLevel[], nearest: { support: number | null; resistance: number | null }, atTime: number): PaneLevel[] {
+  let si = -1, ri = -1;
+  levels.forEach((l, i) => {
+    if (l.fromTime > atTime) return;
+    if (nearest.support !== null && l.price === nearest.support && (si < 0 || l.fromTime >= levels[si].fromTime)) si = i;
+    if (nearest.resistance !== null && l.price === nearest.resistance && (ri < 0 || l.fromTime >= levels[ri].fromTime)) ri = i;
+  });
+  return levels.map((l, i) => (i === si ? { ...l, nearest: "support" } : i === ri ? { ...l, nearest: "resistance" } : { ...l }));
+}
+
 export type Mark = "yes" | "no" | "na";
 export interface PaneState { level: number | null; regime: Regime | null; stale: boolean; short: boolean; cold: boolean }
 export interface StepResult { role: Role; mark: Mark; reason: string /* i18n key */; params?: Record<string, string | number> }
@@ -150,7 +166,10 @@ export function alignment(input: {
   const sign = dir === "up" ? 1 : -1;
   let biasStep: StepResult;
   if (unavailable(bias)) biasStep = { role: "bias", mark: "na", reason: whyUnavailable(bias) };
-  else if (bias.level === null && bias.regime === null) biasStep = { role: "bias", mark: "na", reason: "mtf.r.noScore" };
+  // I1: a suppressed bias (no level) has no verdict even when its regime reads; a Neutral bias needs its regime, and
+  // while that cannot be read yet (warm-up, F1) the step is "–", never ✗.
+  else if (bias.level === null) biasStep = { role: "bias", mark: "na", reason: "mtf.r.noScore" };
+  else if (bias.level === 0 && bias.regime === null) biasStep = { role: "bias", mark: "na", reason: "mtf.r.noRegime" };
   else if (bias.level !== null && bias.level * sign > 0) biasStep = { role: "bias", mark: "yes", reason: "mtf.r.biasAgrees", params: { level: bias.level } };
   else if (bias.level === 0 && bias.regime !== null && (dir === "up" ? ["bull", "squeeze", "range"] : ["bear", "squeeze", "range"]).includes(bias.regime)) {
     biasStep = { role: "bias", mark: "yes", reason: "mtf.r.biasRegime", params: { regime: bias.regime } };

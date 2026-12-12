@@ -57,14 +57,17 @@ export function formingSpan(times: readonly number[], from: number): { i0: numbe
   return i0 < times.length ? { i0, i1: times.length - 1 } : null;
 }
 
-/** Band between times `from` and `to`: first candle at/after `from` to the candle containing `to` (clamped to the newest). null when outside the view. */
-export function bandSpan(times: readonly number[], interval: number, from: number, to: number): { i0: number; i1: number } | null {
+/**
+ * Band over the time span [from, to): from the first candle at/after `from` to the last candle that opens before `to`
+ * (clamped to the newest), so the band's right edge — where its marker is drawn — is `to` itself (M1: the signal
+ * candle's close, not one lower candle later). null when outside the view.
+ */
+export function bandSpan(times: readonly number[], _interval: number, from: number, to: number): { i0: number; i1: number } | null {
   const n = times.length;
-  if (n === 0 || to < times[0]) return null;
+  if (n === 0 || to <= times[0]) return null;
   const i0 = firstIndexAtOrAfter(times, from);
   if (i0 >= n) return null;
-  const inside = indexContaining(times, interval, to);
-  const i1 = inside >= 0 ? inside : (to >= times[n - 1] ? n - 1 : firstIndexAtOrAfter(times, to));
+  const i1 = firstIndexAtOrAfter(times, to) - 1; // last open < to (n - 1 when `to` is past the newest)
   return { i0, i1: Math.max(i0, Math.min(n - 1, i1)) };
 }
 

@@ -87,8 +87,13 @@ interface Props {
   formingFrom?: number | null;
   /** Text of the small "forming" label (the caller passes the translated word). */
   formingLabel?: string;
-  /** Dashed horizontal segments from `fromTime` to the right edge. */
-  levels?: { price: number; fromTime: number; kind: "H" | "L" }[];
+  /**
+   * Dashed horizontal segments from `fromTime` (drawn from that time's candle edge, i.e. the close of the candle before)
+   * to the right edge. `nearest` marks the nearest support / resistance (drawn stronger, labelled with `nearestLabels`).
+   */
+  levels?: { price: number; fromTime: number; kind: "H" | "L"; nearest?: "support" | "resistance" }[];
+  /** Translated words for the nearest support / resistance labels. */
+  nearestLabels?: { support: string; resistance: string };
   /** Shaded time band with a marker line at `to` and a text label. */
   band?: { from: number; to: number; label: string } | null;
   /** Triangles (flip) and diamonds (level) at the candle with that open time. */
@@ -105,7 +110,20 @@ interface Props {
   testIdPrefix?: string;
 }
 
-const LINK_COLOURS = { guide: "var(--color-zinc-400)", forming: "#fbbf24", H: "#fb7185", L: "#34d399", band: "#22d3ee", flip: "#34d399", flipDown: "#fb7185", level: "#fbbf24" } as const;
+/*
+ * Link overlay colours (WP41). Text, lines and markers use the theme tokens the rest of the UI switches for the light
+ * theme (globals.css darkens the -300 accents there for WCAG AA); the hex after the comma is the dark-theme value when a
+ * token is not emitted. The 10 % shades keep a fixed hue (`*Fill`), which reads on both surfaces.
+ */
+const LINK_COLOURS = {
+  guide: "var(--color-zinc-400)",
+  forming: "var(--color-amber-300, #fcd34d)", formingFill: "#fbbf24",
+  H: "var(--color-rose-300, #fda4af)", L: "var(--color-emerald-300, #6ee7b7)",
+  band: "var(--color-cyan-300, #67e8f9)", bandFill: "#22d3ee",
+  flip: "var(--color-emerald-300, #6ee7b7)", flipDown: "var(--color-rose-300, #fda4af)", level: "var(--color-amber-300, #fcd34d)",
+} as const;
+/** A halo in the chart's background colour behind link labels, so they stay legible over candles and level lines. */
+const HALO = { stroke: "var(--color-zinc-950)", strokeWidth: 3, strokeLinejoin: "round", paintOrder: "stroke" } as const;
 
 const PANEL_H = 96; // v2.8 (WP21): opt-in Fund trend pane below volume
 const PANEL_COLOURS = { score: "#60a5fa", trend: "#f472b6", size: "#a1a1aa" } as const;
@@ -181,7 +199,7 @@ function canUseNativeFullscreen(el: HTMLElement | null): boolean {
   return Boolean(document.fullscreenEnabled && typeof el.requestFullscreen === "function");
 }
 
-export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, band, markers, compact, fill, testIdPrefix }: Props) {
+export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix }: Props) {
   // M7: the hatch pattern id is unique per chart (two charts mounted at once, e.g. fullscreen plus sheet, must not share it).
   const hatchId = `ft-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { t } = useRsl();
@@ -735,9 +753,9 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         const x0 = x(b0) - step / 2;
         forming = (
           <g data-testid={tid("forming")} pointerEvents="none">
-            <rect x={x0} y={PAD_T} width={Math.max(0, right - x0)} height={priceH} fill={LINK_COLOURS.forming} opacity={0.1} />
+            <rect x={x0} y={PAD_T} width={Math.max(0, right - x0)} height={priceH} fill={LINK_COLOURS.formingFill} opacity={0.1} />
             <line x1={x0} y1={PAD_T} x2={x0} y2={PAD_T + priceH} stroke={LINK_COLOURS.forming} strokeWidth={1} opacity={0.6} />
-            {formingLabel && <text x={x0 + 4} y={PAD_T + 11} fill={LINK_COLOURS.forming} fontSize={10} fontFamily="ui-monospace, monospace">{formingLabel}</text>}
+            {formingLabel && <text x={x0 + 4} y={PAD_T + 11} fill={LINK_COLOURS.forming} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{formingLabel}</text>}
           </g>
         );
       }
@@ -750,12 +768,15 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       if (i0 >= rawTimes.length) return null;
       const b0 = bucket(i0);
       if (b0 < 0) return null;
-      const x0 = lv.fromTime < rawTimes[0] ? PAD_L : x(b0);
+      // The level exists from `fromTime` (the close of the candle that confirmed it): drawn from that candle edge.
+      const x0 = lv.fromTime < rawTimes[0] ? PAD_L : x(b0) - step / 2;
       const col = lv.kind === "H" ? LINK_COLOURS.H : LINK_COLOURS.L;
+      const word = lv.nearest && nearestLabels ? nearestLabels[lv.nearest] : null;
       return (
-        <g key={`lv${i}`} data-testid={tid("level")} data-kind={testIdPrefix ? lv.kind : undefined} data-from={testIdPrefix ? lv.fromTime : undefined} data-price={testIdPrefix ? lv.price : undefined} pointerEvents="none">
-          <line x1={x0} y1={ly} x2={right} y2={ly} stroke={col} strokeWidth={1} strokeDasharray="5 3" opacity={0.85} />
-          <text x={right - 3} y={ly - 3} textAnchor="end" fill={col} fontSize={9} fontFamily="ui-monospace, monospace">{lv.kind}</text>
+        <g key={`lv${i}`} data-testid={tid("level")} data-kind={testIdPrefix ? lv.kind : undefined} data-from={testIdPrefix ? lv.fromTime : undefined} data-price={testIdPrefix ? lv.price : undefined}
+          data-nearest={testIdPrefix && lv.nearest ? lv.nearest : undefined} pointerEvents="none">
+          <line x1={x0} y1={ly} x2={right} y2={ly} stroke={col} strokeWidth={lv.nearest ? 1.6 : 1} strokeDasharray={lv.nearest ? "8 3" : "5 3"} opacity={lv.nearest ? 1 : 0.85} />
+          <text x={right - 3} y={ly - 3} textAnchor="end" fill={col} fontSize={9} fontWeight={lv.nearest ? 700 : undefined} fontFamily="ui-monospace, monospace" {...HALO}>{word ? `${word} · ${lv.kind}` : lv.kind}</text>
         </g>
       );
     });
@@ -767,9 +788,12 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         const x0 = x(b0) - step / 2, x1 = x(b1) + step / 2;
         bandEl = (
           <g data-testid={tid("band")} pointerEvents="none">
-            <rect x={x0} y={PAD_T} width={Math.max(1, x1 - x0)} height={priceH} fill={LINK_COLOURS.band} opacity={0.1} />
+            <rect x={x0} y={PAD_T} width={Math.max(1, x1 - x0)} height={priceH} fill={LINK_COLOURS.bandFill} opacity={0.1} />
             <line x1={x1} y1={PAD_T} x2={x1} y2={PAD_T + priceH} stroke={LINK_COLOURS.band} strokeWidth={1.5} opacity={0.8} />
-            <text x={Math.max(PAD_L + 2, x0 + 3)} y={PAD_T + 11} fill={LINK_COLOURS.band} fontSize={10} fontFamily="ui-monospace, monospace">{band.label}</text>
+            {/* On the second line (the first holds "forming"), ending at the marker when it fits on its left; else from the band's start. */}
+            {x1 - PAD_L - 3 >= band.label.length * 6.2
+              ? <text x={x1 - 3} y={PAD_T + 23} textAnchor="end" fill={LINK_COLOURS.band} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{band.label}</text>
+              : <text x={Math.max(PAD_L + 2, x0 + 3)} y={PAD_T + 23} fill={LINK_COLOURS.band} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{band.label}</text>}
           </g>
         );
       }
@@ -790,8 +814,12 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       return <path key={`mk${i}`} data-testid={tid("marker-level")} data-time={testIdPrefix ? m.time : undefined} data-dir={testIdPrefix ? m.dir : undefined}
         d={`M${cx},${cy - 4} l4,4 l-4,4 l-4,-4 z`} fill={LINK_COLOURS.level} pointerEvents="none" />;
     });
-    return <g data-link="static">{bandEl}{forming}{levelEls}{markerEls}</g>;
-  }, [model, rawTimes, interval, formingFrom, formingLabel, levels, band, markers, priceH, testIdPrefix]);
+    // Levels and markers first, so the band and "forming" labels (with their halo) stay on top of the level lines.
+    // With a test id prefix, the group also lists every level it was given (drawn or off the price range), so linked panes
+    // can be compared (MTF-3: the entry pane's levels are the structure pane's, from the same series).
+    const levelSet = testIdPrefix && levels?.length ? levels.map((lv) => `${lv.kind}:${lv.price}:${lv.fromTime}`).join(" ") : undefined;
+    return <g data-link="static" data-testid={levelSet ? tid("levels") : undefined} data-levels={levelSet}>{levelEls}{markerEls}{bandEl}{forming}</g>;
+  }, [model, rawTimes, interval, formingFrom, formingLabel, levels, nearestLabels, band, markers, priceH, testIdPrefix]);
 
   // Guide for the hover of ANOTHER pane: the candle that contains (hoverTime - 1 ms).
   const linkGuide = useMemo(() => {

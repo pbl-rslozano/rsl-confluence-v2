@@ -99,6 +99,7 @@ export function MtfWorkspace(p: {
   }
 
   const tfs = LADDERS[ladder];
+  const nearestLabels = { support: t("mtf.lvSupport"), resistance: t("mtf.lvResistance") };
   const hand = labHandover(ladder, p.scanTf, p.headerTf, view.align.dir);
   const overallKey = view.align.overall === "long" ? "mtf.overall.long" : view.align.overall === "short" ? "mtf.overall.short" : "mtf.overall.none";
   const overallTone = view.align.overall === "long" ? "border-emerald-500/50 text-emerald-200" : view.align.overall === "short" ? "border-rose-500/50 text-rose-200" : "border-zinc-700 text-zinc-300";
@@ -150,7 +151,7 @@ export function MtfWorkspace(p: {
         {pane.status === "ok" && pane.stale && <p data-testid={`mtf-${pane.tf}-stale`} className="text-xs text-amber-200">{t("mtf.stale")}</p>}
         {pane.sessionFiltered && pane.status === "ok" && <p data-testid={`mtf-${pane.tf}-session`} className="text-xs text-zinc-500">{t("mtf.session")}</p>}
         {pane.role === "structure" && pane.status === "ok" && (
-          <p data-testid="mtf-structure-info" data-break={view.structure.brk.dir ?? "none"} className="text-xs text-zinc-400">
+          <p data-testid="mtf-structure-info" data-break={view.structure.brk.dir ?? "none"} data-support={view.structure.nearest.support ?? ""} data-resistance={view.structure.nearest.resistance ?? ""} className="text-xs text-zinc-400">
             {t(view.structure.brk.dir === "up" ? "mtf.brkUp" : view.structure.brk.dir === "down" ? "mtf.brkDown" : "mtf.brkNone")}
             {" · "}
             {t("mtf.nearest", {
@@ -190,7 +191,8 @@ export function MtfWorkspace(p: {
             onHoverTime={(close) => setHover(close === null ? null : { close, ms: pane.ms })}
             formingFrom={formingFrom}
             formingLabel={t("mtf.forming")}
-            levels={isEntry ? view.structure.levels : undefined}
+            levels={lower ? view.structure.paneLevels : undefined}
+            nearestLabels={lower ? nearestLabels : undefined}
             band={lower && view.band ? { ...view.band, label: t("mtf.signalKnown", { time: utcStamp(view.band.to) }) } : null}
             markers={isEntry ? view.entry.markers : undefined}
           />

@@ -741,7 +741,10 @@
     "mtf.r.entryNone",
     "mtf.r.loading",
     "mtf.r.notLoaded",
-    "mtf.r.offSession"
+    "mtf.r.offSession",
+    "mtf.r.noRegime",
+    "mtf.lvSupport",
+    "mtf.lvResistance"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1849,6 +1852,8 @@
   "mtf.brkDown": "آخر كسر للبنية: هبوطًا",
   "mtf.brkNone": "لا يوجد كسر للبنية بعد",
   "mtf.nearest": "أقرب دعم {support} · مقاومة {resistance}",
+  "mtf.lvSupport": "دعم",
+  "mtf.lvResistance": "مقاومة",
   "mtf.trigFlip": "انقلاب SuperTrend",
   "mtf.trigLevel": "استعادة / رفض مستوى التأرجح",
   "mtf.cost": "تكلفة الذهاب والعودة {rt} نقطة أساس مقابل متوسط مدى الشمعة {range} نقطة أساس",
@@ -1879,6 +1884,7 @@
   "mtf.r.biasRegime": "محايد، والحالة {regime} تسمح بذلك",
   "mtf.r.biasAgainst": "{level} يشير إلى الاتجاه المعاكس",
   "mtf.r.biasNoSupport": "محايد، وحالته لا تدعم هذا الاتجاه",
+  "mtf.r.noRegime": "محايد، ولا يمكن الحكم على حالته بعد",
   "mtf.r.structureBreak": "كسر مستوى تأرجح في هذا الاتجاه",
   "mtf.r.structureOpposite": "آخر كسر كان في الاتجاه المعاكس",
   "mtf.r.structureNone": "لا يوجد كسر للبنية بعد",

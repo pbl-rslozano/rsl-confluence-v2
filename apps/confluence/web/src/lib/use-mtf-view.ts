@@ -27,8 +27,8 @@ import type { ScoringProfile } from "./scoring-profile";
 import { confirmedSwings, type Swing } from "./swings";
 import { tfMs } from "./conditions-tf";
 import {
-  alignment, costNote, entryTriggers, lastBreak, LADDERS, MIN_SCORE_BARS, nearestLevels, projectSwings, ROLES, signalBand,
-  type Alignment, type BreakDir, type EntryTriggers, type LadderId, type PaneState, type ProjectedLevel, type Role,
+  alignment, costNote, entryTriggers, lastBreak, LADDERS, MIN_SCORE_BARS, nearestLevels, projectSwings, ROLES, signalBand, withNearest,
+  type Alignment, type BreakDir, type EntryTriggers, type LadderId, type PaneLevel, type PaneState, type ProjectedLevel, type Role,
 } from "./mtf-view";
 import { underlyingOpenAt } from "./asset-classes";
 
@@ -55,7 +55,11 @@ export interface MtfPane {
 export interface MtfView {
   panes: MtfPane[]; // bias → entry
   align: Alignment;
-  structure: { swings: Swing[]; levels: ProjectedLevel[]; brk: { dir: BreakDir; index: number | null }; nearest: { support: number | null; resistance: number | null } };
+  structure: {
+    swings: Swing[]; levels: ProjectedLevel[]; brk: { dir: BreakDir; index: number | null }; nearest: { support: number | null; resistance: number | null };
+    /** The levels as the structure and entry panes draw them (one array for both), nearest support / resistance flagged. */
+    paneLevels: PaneLevel[];
+  };
   entry: { up: EntryTriggers; down: EntryTriggers; markers: { time: number; kind: "flip" | "level"; dir: "up" | "down" }[]; cost: { roundTripBps: number; medianRangeBps: number | null }; offSession: boolean };
   /** The signal pane's newest closed candle (marked on the lower panes). */
   band: { from: number; to: number } | null;
@@ -229,7 +233,10 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
     ...(["up", "down"] as const).flatMap((dir) => triggers[dir].level.map((i) => ({ time: en.k[i].time, kind: "level" as const, dir }))),
   ], [triggers, en.k]);
   const enLast = en.k.at(-1);
-  const nearest = enLast ? nearestLevels(structure.levels, enLast.close, enLast.time + en.ms) : { support: null, resistance: null };
+  const nearAt = enLast ? enLast.time + en.ms : null, nearClose = enLast?.close ?? null;
+  const nearest = useMemo(() => (nearAt !== null && nearClose !== null ? nearestLevels(structure.levels, nearClose, nearAt) : { support: null, resistance: null }),
+    [structure.levels, nearClose, nearAt]);
+  const paneLevels = useMemo(() => withNearest(structure.levels, nearest, nearAt ?? 0), [structure.levels, nearest, nearAt]);
   const cost = useMemo(() => costNote(src ?? "", cls, pair ?? "", en.k), [src, cls, pair, en.k]);
   const offSession = cls === "stock" && !underlyingOpenAt("stock", now);
 
@@ -266,7 +273,7 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
   return {
     panes,
     align,
-    structure: { ...structure, nearest },
+    structure: { ...structure, nearest, paneLevels },
     entry: { up: triggers.up, down: triggers.down, markers, cost, offSession },
     band: signalPane.status === "ok" ? signalBand(signalPane.k, signalPane.ms) : null,
     ask,

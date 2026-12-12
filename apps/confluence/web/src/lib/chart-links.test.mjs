@@ -59,11 +59,27 @@ test("formingSpan: first open >= from to the newest candle", () => {
 
 test("bandSpan: from..to, clamped, null outside the view", () => {
   assert.deepEqual(bandSpan(times, H, T0 + 2 * H, T0 + 5 * H + 5), { i0: 2, i1: 5 });
-  assert.deepEqual(bandSpan(times, H, T0 - 9 * H, T0 + 3 * H), { i0: 0, i1: 3 });
+  // M1: the band covers [from, to): it ends with the last candle that opens before `to`, so its right edge is `to`.
+  assert.deepEqual(bandSpan(times, H, T0 - 9 * H, T0 + 3 * H), { i0: 0, i1: 2 });
   assert.deepEqual(bandSpan(times, H, T0 + 7 * H, T0 + 50 * H), { i0: 7, i1: 9 });
   assert.equal(bandSpan(times, H, T0 + 20 * H, T0 + 30 * H), null);
   assert.equal(bandSpan(times, H, T0 - 9 * H, T0 - 2 * H), null);
   assert.equal(bandSpan([], H, 0, 1), null);
+});
+
+test("bandSpan (M1): a 4H signal candle 04:00-08:00 on a 15m pane ends at the 07:45 candle (marker at 08:00, the close)", () => {
+  const M15 = 900_000, D = Date.UTC(2026, 11, 9);
+  const t15 = Array.from({ length: 64 }, (_, i) => D + i * M15); // 00:00 … 15:45
+  const sp = bandSpan(t15, M15, D + 4 * H, D + 8 * H);
+  assert.deepEqual(sp, { i0: 16, i1: 31 });
+  assert.equal(t15[sp.i1] + M15, D + 8 * H); // right edge of the last banded candle = the signal close
+  // the signal close exactly at the newest candle's open: that candle is not in the band
+  assert.deepEqual(bandSpan(t15.slice(0, 33), M15, D + 4 * H, D + 8 * H), { i0: 16, i1: 31 });
+  // a gap at the close: the last candle opening before it
+  const gap = t15.filter((t) => t < D + 7 * H || t >= D + 9 * H);
+  assert.deepEqual(bandSpan(gap, M15, D + 4 * H, D + 8 * H), { i0: 16, i1: 27 });
+  // the close past the newest candle: clamped to the newest
+  assert.deepEqual(bandSpan(t15.slice(0, 20), M15, D + 4 * H, D + 8 * H), { i0: 16, i1: 19 });
 });
 
 test("indexOfOpen: exact open time only", () => {
