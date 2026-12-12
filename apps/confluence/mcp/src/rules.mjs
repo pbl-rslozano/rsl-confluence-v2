@@ -46,6 +46,10 @@ export function describeCondition(c) {
     case "squeeze": s = "Bollinger 20/2 inside Keltner EMA 20 ± 1.5 × ATR 20 (squeeze)"; break;
     case "relVolume": s = `Volume ≥ ${p.x} × its average of the 20 candles before`; break;
     case "change": s = `% change over ${p.bars} candles ${op(p.op)} ${p.x} %`; break;
+    // v2.10 (D2, ADR-0028): levels from the newest confirmed swing known when the candle opened.
+    case "swingLevel": s = p.dir === "down"
+      ? `Rejected at the newest confirmed swing high on this candle (high above it, close below; ${p.size ?? "medium"} swings)`
+      : `Reclaimed the newest confirmed swing low on this candle (low below it, close above; ${p.size ?? "medium"} swings)`; break;
     default: s = `Unknown condition ${String(c.kind)}`;
   }
   if ((c.within ?? 1) > 1) s += ` (on any of the last ${c.within} closed candles)`;
@@ -57,7 +61,8 @@ function flatten(node, tfs, path, out) {
     node.items.forEach((item, i) => flatten(item, tfs, path === "" ? String(i) : `${path}.${i}`, out));
     return out;
   }
-  out.push({ path, timeframe: tfs[node.tf ?? 0] ?? `#${node.tf}`, text: describeCondition(node) });
+  const lv = node.kind === "swingLevel" && node.params?.levels !== undefined && node.params.levels !== (node.tf ?? 0) ? tfs[node.params.levels] : null;
+  out.push({ path, timeframe: tfs[node.tf ?? 0] ?? `#${node.tf}`, text: describeCondition(node) + (lv ? ` — levels from ${lv}` : "") });
   return out;
 }
 

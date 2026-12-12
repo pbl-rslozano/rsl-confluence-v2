@@ -86,3 +86,27 @@ test("v2.9 (WP36): workspace-rules v2 — a rule alert on the newest closed bar,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("v2.10 (K-Dense MTF H-2): a v2 rule the recorder cannot load is reported once (not every cycle), naming the rule, not silently dropped", async () => {
+  const { makeAlertRule, alertDeployment } = await import("../src/engine.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "confluence-v2-drop-"));
+  try {
+    const T0 = Date.UTC(2026, 0, 5);
+    const up = { v: 1, tfs: ["4h"], root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: 0 } }] } };
+    const good = makeAlertRule({ kind: "rules", name: "Up bars", source: "binance", tf: "4h", symbols: [], rules: up, now: T0 });
+    const deployment = alertDeployment([good], T0);
+    // A rule this recorder's validator rejects (5 timeframes) — e.g. written by a newer app.
+    deployment.rules.push({ ...deployment.rules[0], id: "abcdef0123456789", name: "Too many timeframes",
+      rules: { ...up, tfs: ["15m", "1h", "4h", "1d", "1w"] } });
+    writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(deployment));
+    const warnings = [];
+    const opts = { klinesOf: () => [], intervalMs: 4 * 3_600_000, profile: null, route: () => true, warn: (m) => warnings.push(m) };
+    evaluateWorkspaceAlerts(dir, [], [], undefined, opts);
+    evaluateWorkspaceAlerts(dir, [], [], undefined, opts);
+    assert.equal(warnings.length, 1, JSON.stringify(warnings));
+    assert.match(warnings[0], /Too many timeframes/);
+    assert.match(warnings[0], /abcdef0123456789/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

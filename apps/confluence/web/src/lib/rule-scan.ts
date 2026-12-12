@@ -9,7 +9,7 @@
  * Pure apart from reading the venues' pacing state; never a vote and never an order.
  */
 import type { Kline } from "./indicators";
-import { evaluateLast, prepare, type EngineView, type EvalResult, type RuleSet, type TfSeries } from "./conditions";
+import { evaluateLast, prepare, reindexCondition, type EngineView, type EvalResult, type RuleSet, type TfSeries } from "./conditions";
 import { resample, tfMs } from "./conditions-tf";
 import { presetRuleSet } from "./conditions-presets";
 import { upbitPacing, UPBIT_ORIGIN_WINDOW_MS } from "./upbit";
@@ -86,7 +86,7 @@ export function evaluateRow(
 /** Higher-timeframe indices an undecided row still needs (empty when the row is decided). */
 export function missingTfs(r: EvalResult): number[] {
   if (r.value !== null) return [];
-  return [...new Set(r.conditions.filter((c) => c.tf > 0 && c.why === "noData").map((c) => c.tf))].sort((a, b) => a - b);
+  return [...new Set(r.conditions.filter((c) => (c.need ?? c.tf) > 0 && c.why === "noData").map((c) => c.need ?? c.tf))].sort((a, b) => a - b);
 }
 
 export type Regime = "bull" | "bear" | "squeeze" | "range" | "mixed";
@@ -127,12 +127,7 @@ export function rebaseRules(rs: RuleSet, baseTf: string): RuleSet | null {
       const items = n.items.map(fix).filter((x): x is Node => x !== null);
       return items.length ? { ...n, items } : null;
     }
-    const j = n.tf ?? 0;
-    if (!keep[j]) return null;
-    const to = newIndex[j];
-    const { tf: _drop, ...rest } = n;
-    void _drop;
-    return to ? { ...rest, tf: to } : rest;
+    return reindexCondition(n, (j) => newIndex[j] ?? -1);
   };
   const root = fix(rs.root) as RuleSet["root"] | null;
   if (!root) return null;

@@ -2,7 +2,7 @@
  * conditions.ts — v2.9 (WP31, ADR-0024): the condition engine behind the Scanner filter bar, the chart read, the
  * Strategy Lab and rule alerts.
  *
- * A rule set is JSON: up to 3 timeframes (base first) and a tree of all/any groups whose leaves are conditions from a
+ * A rule set is JSON: up to 4 timeframes (base first; 3 before v2.10, ADR-0028) and a tree of all/any groups whose leaves are conditions from a
  * fixed catalogue. It is evaluated on CLOSED bars only: the answer at base bar i uses base bars 0..i and, on a higher
  * timeframe, only bars that closed at or before base bar i's close (conditions-tf `alignIndex`). Each answer is
  * three-valued — true, false, or unavailable (null) with a reason — so missing data never reads as "no".
@@ -20,7 +20,7 @@ import { supertrendSeries, type SupertrendSeries } from "./supertrend";
 import { darvasBoxes, darvasLookback } from "./darvas";
 import { fibGrids, fibPrice, type FibGrid } from "./fibonacci";
 import { elliottCounts } from "./elliott";
-import type { SwingSize } from "./swings";
+import { confirmedSwings, type SwingSize } from "./swings";
 import { alignIndex, tfMs } from "./conditions-tf";
 
 /* ------------------------------------------------------------------------------------------------------------------ *
@@ -30,10 +30,13 @@ import { alignIndex, tfMs } from "./conditions-tf";
 export const CONDITION_KINDS = [
   "signal", "score", "vote", "ma", "maStack", "supertrend", "darvas", "fib", "elliott",
   "efficiency", "adx", "rsi", "macd", "squeeze", "relVolume", "change",
+  // v2.10 (D2, ADR-0028): reclaim (up) / rejection (down) of the newest confirmed swing level.
+  "swingLevel",
 ] as const;
 export type CondKind = (typeof CONDITION_KINDS)[number];
 
-export const MAX_TFS = 3;
+/** v2.10 (D3, ADR-0028): 4 (was 3), so a whole multi-timeframe ladder can be one rule set. */
+export const MAX_TFS = 4;
 export const MAX_DEPTH = 3;
 export const MAX_CONDITIONS = 24;
 export const MAX_WITHIN = 50;
@@ -52,7 +55,7 @@ export interface RuleSet {
   v: 1;
   /** Display name only; not part of the fingerprint. */
   name?: string;
-  /** 1–3 timeframes, strictly ascending, base first. */
+  /** 1–4 timeframes, strictly ascending, base first. */
   tfs: string[];
   root: Group;
 }
@@ -80,6 +83,8 @@ export interface CondResult {
   why?: Why;
   /** The measured value on the evaluated bar when the kind has one (RSI, ADX, score, % change …). */
   val?: number;
+  /** v2.10: the timeframe index whose data is missing when it is not `tf` (swingLevel's levels). */
+  need?: number;
 }
 export interface EvalResult { value: Tri; conditions: CondResult[] }
 
@@ -112,6 +117,10 @@ const SPECS: Record<CondKind, Record<string, Spec>> = {
   squeeze: {},
   relVolume: { x: { t: "num", min: 0, max: 100 } },
   change: { bars: { t: "num", min: 1, max: 500, int: true }, op: OP, x: { t: "num", min: -100, max: 1000 } },
+  // dir up: a candle trades below the newest confirmed swing LOW and closes back above it (reclaim); dir down: above
+  // the newest confirmed swing HIGH and closes back below it (rejection). `levels` = index into tfs of the timeframe
+  // whose swings give the level (default: the condition's own; never below it).
+  swingLevel: { dir: DIR, size: { t: "enum", v: ["small", "medium", "large"], opt: true }, levels: { t: "num", min: 0, max: MAX_TFS - 1, int: true, opt: true } },
 };
 
 function checkParams(kind: CondKind, params: Record<string, unknown>, at: string, errors: string[]): void {
@@ -165,11 +174,35 @@ export function validateRuleSet(input: unknown): { ok: boolean; errors: string[]
     if (n.within !== undefined && (!Number.isInteger(n.within) || n.within < 1 || n.within > MAX_WITHIN)) errors.push(`${at}: within must be a whole number 1..${MAX_WITHIN}`);
     if (!n.params || typeof n.params !== "object") { errors.push(`${at}: params missing`); return; }
     checkParams(n.kind, n.params, at, errors);
+    if (n.kind === "swingLevel" && n.params.levels !== undefined) {
+      const lv = n.params.levels as number;
+      if (Number.isInteger(tf) && lv < tf) errors.push(`${at}: swingLevel levels ${lv} is below its own timeframe (${tf})`);
+      if (lv >= Math.max(1, tfs.length)) errors.push(`${at}: swingLevel levels ${lv} is beyond tfs (${tfs.length})`);
+    }
   };
   if (!rs.root || (rs.root as Group).op === undefined) errors.push("root must be a group");
   else walk(rs.root, "root", 1);
   if (count > MAX_CONDITIONS) errors.push(`more than ${MAX_CONDITIONS} conditions (${count})`);
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * v2.10: a condition with its timeframe indices moved — `tf` and, for swingLevel, `params.levels`. `to(j)` gives the new
+ * index of old index j, or -1 when that timeframe is gone (then the condition goes too: null). Index 0 is written as no
+ * `tf` field, as everywhere else.
+ */
+export function reindexCondition(n: Condition, to: (j: number) => number): Condition | null {
+  const tf = to(n.tf ?? 0);
+  if (tf < 0) return null;
+  const { tf: _tf, ...rest } = n;
+  void _tf;
+  let params = n.params;
+  if (n.kind === "swingLevel" && n.params.levels !== undefined) {
+    const lv = to(Number(n.params.levels));
+    if (lv < 0) return null;
+    params = { ...n.params, levels: lv };
+  }
+  return { ...rest, params, ...(tf ? { tf } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ *
@@ -326,7 +359,7 @@ export function prepare(rs: RuleSet, series: readonly (TfSeries | undefined)[]):
   return { rs, ctx, n };
 }
 
-type Raw = { value: Tri; why?: Why; val?: number };
+type Raw = { value: Tri; why?: Why; val?: number; need?: number };
 const U = (why: Why): Raw => ({ value: null, why });
 const cmp = (op: string | number, v: number, x: number): boolean => (op === "gte" ? v >= x : v <= x);
 
@@ -433,6 +466,7 @@ function rawAt(c: Ctx, cond: Condition, j: number): Raw {
       const r = k[j].volume / mean;
       return { value: r >= (p.x as number), val: r };
     }
+    case "swingLevel": return U("invalid"); // answered in condAt (it reads a second timeframe)
     case "change": {
       const bars = p.bars as number;
       if (j < bars) return U("warmup");
@@ -442,6 +476,40 @@ function rawAt(c: Ctx, cond: Condition, j: number): Raw {
       return { value: cmp(p.op, pct, p.x as number), val: pct };
     }
   }
+}
+
+/** Swing levels of one timeframe by kind, each with the time it became known (close of its confirming bar). */
+type Levels = { known: number[]; price: number[] };
+function levelsOf(c: Ctx, size: SwingSize): { H: Levels; L: Levels } {
+  return memo(c, `lv${size}`, () => {
+    const out = { H: { known: [] as number[], price: [] as number[] }, L: { known: [] as number[], price: [] as number[] } };
+    const sw = [...confirmedSwings(c.k as Kline[], size, c.ms || undefined).swings].sort((a, b) => a.confirmedAt - b.confirmedAt);
+    for (const s of sw) { const l = out[s.kind]; l.known.push(c.k[s.confirmedAt].time + c.ms); l.price.push(s.price); }
+    return out;
+  });
+}
+
+/**
+ * swingLevel on candle j of `c`, against the newest swing of `lc` (the levels' timeframe) that was KNOWN when the
+ * candle opened — so the candle that sets or confirms a level never triggers on it. The levels' timeframe must be
+ * current at that moment (its newest closed bar no older than one bar), else the answer is "stale", never an old level.
+ */
+function swingLevelAt(c: Ctx, lc: Ctx, cond: Condition, j: number): Raw {
+  const k = c.k;
+  if (j < 0 || j >= k.length) return U("noData");
+  const open = k[j].time;
+  const a = alignIndex(lc.k, lc.ms, open);
+  if (a < 0) return U("warmup");
+  if (open - (lc.k[a].time + lc.ms) >= lc.ms) return U("stale");
+  const size = (cond.params.size as SwingSize | undefined) ?? "medium";
+  const up = cond.params.dir === "up";
+  const lv = levelsOf(lc, size)[up ? "L" : "H"];
+  let lo = 0, hi = lv.known.length - 1, x = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (lv.known[mid] <= open) { x = mid; lo = mid + 1; } else hi = mid - 1; }
+  if (x < 0) return U("warmup");
+  const level = lv.price[x], b = k[j];
+  if (![b.low, b.high, b.close].every(fin)) return U("noData");
+  return { value: up ? b.low < level && b.close > level : b.high > level && b.close < level, val: level };
 }
 
 function condAt(p: Prepared, cond: Condition, i: number): Raw {
@@ -454,12 +522,19 @@ function condAt(p: Prepared, cond: Condition, i: number): Raw {
     if (j < 0) return U("noData");
     if (c.stale![i]) return U("stale");
   }
+  let at = (x: number): Raw => rawAt(c, cond, x);
+  if (cond.kind === "swingLevel") {
+    const lt = (cond.params.levels as number | undefined) ?? tf;
+    const lc = p.ctx[lt];
+    if (!lc) return { ...U("noData"), need: lt };
+    at = (x) => swingLevelAt(c, lc, cond, x);
+  }
   const within = cond.within ?? 1;
-  let out: Raw = rawAt(c, cond, j);
+  let out: Raw = at(j);
   if (within > 1 && out.value !== true) {
     let unknown = out.value === null;
     for (let x = j - 1; x > j - within; x--) {
-      const r = x < 0 ? U("warmup") : rawAt(c, cond, x);
+      const r = x < 0 ? U("warmup") : at(x);
       if (r.value === true) { out = { ...r, val: out.val ?? r.val }; unknown = false; break; }
       if (r.value === null) unknown = true;
     }
@@ -472,7 +547,7 @@ function condAt(p: Prepared, cond: Condition, i: number): Raw {
 function evalNode(p: Prepared, node: Condition | Group, i: number, path: string, out: CondResult[] | null): Tri {
   if (!isGroup(node)) {
     const r = condAt(p, node, i);
-    if (out) out.push({ path, kind: node.kind, tf: node.tf ?? 0, value: r.value, ...(r.why ? { why: r.why } : {}), ...(fin(r.val) ? { val: r.val } : {}) });
+    if (out) out.push({ path, kind: node.kind, tf: node.tf ?? 0, value: r.value, ...(r.why ? { why: r.why } : {}), ...(fin(r.val) ? { val: r.val } : {}), ...(r.need !== undefined ? { need: r.need } : {}) });
     return r.value;
   }
   let anyTrue = false, anyFalse = false, anyNull = false;

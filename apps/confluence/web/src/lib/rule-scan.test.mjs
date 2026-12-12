@@ -1,5 +1,6 @@
 // v2.9 (WP32): scanner rules — which higher timeframes to build or fetch, venue limits, row evaluation, regime tags.
 // Run: node scripts/run-engine-tests.mjs rule-scan.test.mjs
+import { validateRuleSet } from "./conditions.ts";
 import { UPBIT_ORIGIN_WINDOW_MS } from "./upbit.ts";
 import { COINSPH_MIN_SPACING_MS } from "./coinsph.ts";
 import {
@@ -86,6 +87,22 @@ console.log("\n# rebase on a timeframe change");
   const r1d = rebaseRules(r, "1w");
   ok("base above every higher timeframe: only base conditions stay", JSON.stringify(r1d.tfs) === '["1w"]' && r1d.root.items.length === 1);
   ok("all conditions gone → null", rebaseRules(rs([c("macd", { side: "above" }, { tf: 1 })], ["1h", "4h"]), "1d") === null);
+  // v2.10 (K-Dense MTF H-1): a ladder-A rule handed to a 4h scan loses its 1h and 4h parts — why the view never hands it
+  // over unless the scan runs on 15m. swingLevel's `levels` index is re-indexed (or dropped) like `tf`.
+  const ladderA = rs([c("supertrend", { dir: "up", event: "flip" }), c("swingLevel", { dir: "up", levels: 1 }), c("swingLevel", { dir: "up", levels: 3 }),
+    c("signal", { min: 1 }, { tf: 2 }), c("signal", { min: 0 }, { tf: 3 })], ["15m", "1h", "4h", "1d"]);
+  const a4 = rebaseRules(ladderA, "4h");
+  ok("rebaseRules(ladderA, 4h).tfs = [4h, 1d]", JSON.stringify(a4.tfs) === '["4h","1d"]', JSON.stringify(a4.tfs));
+  const sl = a4.root.items.filter((x) => x.kind === "swingLevel");
+  ok("a swingLevel on a dropped levels timeframe goes; one on 1d is re-indexed to 1", sl.length === 1 && sl[0].params.levels === 1, JSON.stringify(sl));
+  ok("the rebased ladder still validates", validateRuleSet(a4).ok, validateRuleSet(a4).errors.join("; "));
+}
+
+console.log("\n# a base condition that reads a higher timeframe (swingLevel levels) asks for it");
+{
+  const k = line(300, 100, 0.5);
+  const r = evaluateRow(rs([c("swingLevel", { dir: "up", levels: 1 })], ["1h", "4h"]), { klines: k, confluence: null }, () => undefined);
+  ok("missingTfs names the levels' timeframe", JSON.stringify(missingTfs(r)) === "[1]", JSON.stringify(r.conditions));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

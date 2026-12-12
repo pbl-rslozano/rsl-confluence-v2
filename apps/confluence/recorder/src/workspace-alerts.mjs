@@ -9,22 +9,33 @@ const RULE_KINDS = new Set(["rules", "strategy", "regime"]);
  * v2.9 (WP36): a workspace-rules v2 entry as the app's AlertRule, or null. The rule is rebuilt and validated by the app's
  * own library and its id must match its definition, so an edited file cannot slip a different rule in under an old id.
  */
-function v2Rule(entry) {
+/**
+ * v2.10 (K-Dense MTF H-2): a rule this recorder cannot load is reported (by name and id) instead of dropped silently —
+ * once per process for the same rule and reason, so the log is not repeated every cycle.
+ */
+const reported = new Set();
+function v2Rule(entry, warn) {
+  const drop = (why) => {
+    const key = `${String(entry.id)}|${why}`;
+    if (!reported.has(key)) { reported.add(key); warn(`workspace rule "${String(entry.name ?? "")}" (${String(entry.id)}) not loaded: ${why}`); }
+    return null;
+  };
   try {
     const r = makeAlertRule({ kind: entry.kind, name: entry.name ?? "", source: entry.source, tf: entry.timeframe, symbols: entry.symbols ?? [],
       rules: entry.rules, strategy: entry.strategy, now: 0, channel: ["inbox", "telegram", "webhook"].includes(entry.channel) ? entry.channel : "inbox" });
-    return r.id === entry.id ? r : null;
-  } catch { return null; }
+    return r.id === entry.id ? r : drop("its id does not match its logic (edited or from another engine)");
+  } catch (error) { return drop(error instanceof Error ? error.message : String(error)); }
 }
 
 /**
  * `opts` (v2.9, WP36): klinesOf(pair) → the closed candles scored this cycle, intervalMs, profile, and
- * route(event, channel) → hands Telegram/webhook rules to the alerter (inbox rules are only written to the inbox).
+ * route(event, channel) → hands Telegram/webhook rules to the alerter (inbox rules are only written to the inbox),
+ * and (v2.10) warn(message) for rules that cannot be loaded (default: console.warn).
  */
 export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = null) {
   const deployment = readJson(join(outDir, "workspace-rules.json"), null);
   if ((deployment?.version !== 1 && deployment?.version !== 2) || !Array.isArray(deployment.rules)) return 0;
-  const v2 = deployment.version === 2 ? deployment.rules.filter((rule) => rule && RULE_KINDS.has(rule.kind)).map(v2Rule).filter(Boolean) : [];
+  const v2 = deployment.version === 2 ? deployment.rules.filter((rule) => rule && RULE_KINDS.has(rule.kind)).map((r) => v2Rule(r, opts?.warn ?? ((m) => console.warn(m)))).filter(Boolean) : [];
   const rules = deployment.rules.filter((rule) => rule && /^[\w-]{1,80}$/.test(rule.id) &&
     typeof rule.source === "string" && typeof rule.timeframe === "string" &&
     Array.isArray(rule.symbols) && (rule.kind === "rank-rise"
