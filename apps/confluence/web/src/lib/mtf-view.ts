@@ -198,3 +198,63 @@ export function paneVerdict(k: readonly Kline[], tf: string, assetClass: AssetCl
   if (!s.usable) return { level: null, score: null, cold: s.warmBars < ENGINE_BARS, short: false };
   return { level: signalLevel(s.confluence), score: s.confluence.score, cold: s.warmBars < ENGINE_BARS, short: false };
 }
+
+/* -------------------------------------------------------------------------------------------------------------- *
+ *  Task 3 helpers used by the workspace (pure, tested)
+ * -------------------------------------------------------------------------------------------------------------- */
+
+/** A timeframe as the strip and pane headers write it: 1D, 4H, 1W, 15m (technical token, never translated). */
+export function tfShort(tf: string): string {
+  return tf.replace(/[dhw]$/, (c) => c.toUpperCase());
+}
+
+/**
+ * For a pane of `paneMs` candles while a pane of `hoverMs` candles is hovered at `hoverCloseMs`: the open time of the
+ * containing candle when it is still forming (shade it; its values are not used), else null. Only a higher pane shades.
+ */
+export function formingFromFor(k: readonly Pick<Kline, "time">[], paneMs: number, hoverMs: number, hoverCloseMs: number | null): number | null {
+  if (hoverCloseMs === null || !(paneMs > hoverMs)) return null;
+  const c = containingIndex(k, paneMs, hoverCloseMs);
+  return c.index >= 0 && c.forming ? k[c.index].time : null;
+}
+
+/**
+ * The ladder as a rule set (entry timeframe first): an entry trigger in `dir` on the entry timeframe — SuperTrend flip
+ * or a swing-level reclaim/rejection of the structure timeframe's levels — with the signal timeframe's Master Signal
+ * Buy or better (Sell or worse) and the bias timeframe's not against it.
+ */
+export function ladderRuleSet(id: LadderId, dir: Dir): RuleSet {
+  const up = dir === "up";
+  return {
+    v: 1,
+    tfs: ladderRuleTfs(id),
+    root: {
+      op: "all",
+      items: [
+        { op: "any", items: [{ kind: "supertrend", params: { dir, event: "flip" } }, { kind: "swingLevel", params: { dir, levels: 1 } }] },
+        { kind: "signal", tf: 2, params: up ? { min: 1 } : { max: -1 } },
+        { kind: "signal", tf: 3, params: up ? { min: 0 } : { max: 0 } },
+      ],
+    },
+  };
+}
+
+export type LabHandover = { kind: "ok"; rules: RuleSet } | { kind: "switch"; tf: string } | { kind: "noDir" };
+
+/**
+ * "Test in Strategy Lab": the Lab bases every rule set on the scan's timeframe, so the ladder is handed over only while
+ * both the rows on screen (`scanTf`) and the header (`headerTf`) are on the ladder's entry timeframe; otherwise the
+ * workspace offers to switch the scan first and hands over nothing (a re-based ladder would drop timeframes).
+ */
+export function labHandover(id: LadderId, scanTf: string, headerTf: string, dir: Dir | null): LabHandover {
+  if (!dir) return { kind: "noDir" };
+  const entry = LADDERS[id][3];
+  if (scanTf !== entry || headerTf !== entry) return { kind: "switch", tf: entry };
+  return { kind: "ok", rules: ladderRuleSet(id, dir) };
+}
+
+/** The signal pane's newest closed candle (the one that produced the current signal): open to close. */
+export function signalBand(k: readonly Pick<Kline, "time">[], ms: number): { from: number; to: number } | null {
+  const last = k.at(-1);
+  return last ? { from: last.time, to: last.time + ms } : null;
+}

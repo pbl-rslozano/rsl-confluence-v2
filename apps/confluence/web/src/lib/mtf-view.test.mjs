@@ -2,7 +2,7 @@
 // Run: node scripts/run-engine-tests.mjs mtf-view.test.mjs
 import { confirmedSwings } from "./swings.ts";
 import { tfMs } from "./conditions-tf.ts";
-import { prepare, matchAt, signalLevel } from "./conditions.ts";
+import { prepare, matchAt, signalLevel, validateRuleSet } from "./conditions.ts";
 import { scoreSeries } from "./scan-pipeline.ts";
 import { runScanJob, packKlines } from "./scan-jobs.ts";
 import { costsForPair } from "./ledger-metrics.ts";
@@ -11,6 +11,7 @@ import {
   ROLES, LADDERS, MTF_SHOWN_BARS, ENTRY_WINDOW, MIN_SCORE_BARS,
   ladderRuleTfs, newTfOnSwitch, containingIndex, projectSwings, entryTriggers, lastBreak, nearestLevels,
   alignment, costNote, paneVerdict,
+  tfShort, formingFromFor, ladderRuleSet, labHandover, signalBand,
 } from "./mtf-view.ts";
 
 let passed = 0, failed = 0;
@@ -222,6 +223,41 @@ console.log("\n# paneVerdict");
   ok("exactly 80 bars is not short", e.short === false);
   const ref = scoreSeries(walk(900, 21), { intervalMs: H, volumeAvailable: true, assetClass: "crypto", profile: null });
   ok("cold is warmBars < ENGINE_BARS", ref.warmBars < ENGINE_BARS);
+}
+
+console.log("\n# Task 3 helpers: tfShort, formingFromFor, ladderRuleSet, labHandover, signalBand");
+{
+  ok("tfShort upper-cases d/h/w and keeps minutes", tfShort("1d") === "1D" && tfShort("4h") === "4H" && tfShort("1w") === "1W" && tfShort("15m") === "15m");
+  const h4 = 4 * H;
+  const htf = Array.from({ length: 6 }, (_, i) => ({ time: T0 + i * h4 }));
+  const at = (hh, mm) => T0 + hh * H + mm * 60_000;
+  ok("formingFromFor: a 15m hover at 10:15 shades the 08:00 4h candle", formingFromFor(htf, h4, M15, at(10, 15)) === T0 + 2 * h4);
+  ok("formingFromFor: a 15m hover closing at 12:00 shades nothing (closed at the same instant)", formingFromFor(htf, h4, M15, at(12, 0)) === null);
+  ok("formingFromFor: never shades a pane that is not higher than the hovered one", formingFromFor(htf, h4, h4, at(10, 15)) === null && formingFromFor(htf, h4, 8 * H, at(10, 15)) === null);
+  ok("formingFromFor: null hover -> null; beyond the series -> null", formingFromFor(htf, h4, M15, null) === null && formingFromFor(htf, h4, M15, T0 + 7 * h4 + M15) === null);
+
+  for (const id of ["A", "B"]) for (const dir of ["up", "down"]) {
+    const rs = ladderRuleSet(id, dir);
+    const v = validateRuleSet(rs);
+    ok(`ladderRuleSet ${id} ${dir} passes validateRuleSet`, v.ok, v.errors.join("; "));
+    ok(`ladderRuleSet ${id} ${dir}: tfs entry first`, same(rs.tfs, ladderRuleTfs(id)));
+    const [entry, sig, bias] = rs.root.items;
+    ok(`ladderRuleSet ${id} ${dir}: root all of any(flip, swingLevel levels 1) on tf 0`, rs.root.op === "all" && entry.op === "any"
+      && same(entry.items, [{ kind: "supertrend", params: { dir, event: "flip" } }, { kind: "swingLevel", params: { dir, levels: 1 } }]));
+    ok(`ladderRuleSet ${id} ${dir}: signal on tf 2 and bias on tf 3`, same(sig, { kind: "signal", tf: 2, params: dir === "up" ? { min: 1 } : { max: -1 } })
+      && same(bias, { kind: "signal", tf: 3, params: dir === "up" ? { min: 0 } : { max: 0 } }));
+  }
+  const okA = labHandover("A", "15m", "15m", "up");
+  ok("labHandover: scan on the entry timeframe hands over ladder A", okA.kind === "ok" && same(okA.rules, ladderRuleSet("A", "up")) && same(okA.rules.tfs, ["15m", "1h", "4h", "1d"]));
+  const sw = labHandover("A", "4h", "4h", "up");
+  ok("labHandover: a 4h scan hands over nothing and offers 15m", sw.kind === "switch" && sw.tf === "15m" && !("rules" in sw));
+  ok("labHandover: header on 15m but rows still 4h -> switch (never re-based)", labHandover("A", "4h", "15m", "up").kind === "switch");
+  ok("labHandover: ladder B wants a 1h scan", labHandover("B", "1h", "1h", "down").kind === "ok" && labHandover("B", "15m", "15m", "down").kind === "switch");
+  ok("labHandover: no direction -> noDir (before the timeframe check)", labHandover("A", "15m", "15m", null).kind === "noDir" && labHandover("A", "4h", "4h", null).kind === "noDir");
+
+  const k4 = Array.from({ length: 3 }, (_, i) => ({ time: T0 + i * h4 }));
+  ok("signalBand: the newest closed signal candle, from its open to its close", same(signalBand(k4, h4), { from: T0 + 2 * h4, to: T0 + 3 * h4 }));
+  ok("signalBand: empty series -> null", signalBand([], h4) === null);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

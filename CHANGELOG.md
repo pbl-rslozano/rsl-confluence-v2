@@ -1,9 +1,21 @@
-# Unreleased (v2.10)
+# v2.10.0 — in progress
 
-- **Fixes from the multi-timeframe audit (12 Dec 2026):** a young pair's chart read no longer shows "squeeze" or
+- **WP41 prerequisites — fixes from the multi-timeframe audit (12 Dec 2026):** a young pair's chart read no longer shows "squeeze" or
   "range" before its trend can be judged (F1); the Strategy Lab and forward tests charge Upbit KRW pairs the KRW fee
   (F2); weekly candles that do not open Monday 00:00 UTC are skipped on Binance, Bybit, Bitget, OKX and Coins.ph, as
   Upbit and Gate.io already do (F3).
+- **Conditions on four timeframes and the swing-level condition (ADR-0028):** a rule set (scanner filters, Strategy
+  Lab, in-app alerts) can now use up to four timeframes, so a whole ladder such as 15m · 1h · 4h · 1d is one rule. New
+  condition **Reclaimed a swing low / Rejected at a swing high** (`swingLevel`) on the candle's own or a higher
+  timeframe's confirmed swings, closed candles only. Existing 1–3 timeframe rules, fingerprints and saved strategies are
+  unchanged; recorder alerts on four timeframes are left for a later build (the recorder reports such a rule as dropped).
+- **Multi-timeframe workspace (WP41):** a fourth workspace beside Scanner, Strategy Lab and Paper & Alerts shows one
+  asset on four linked charts — bias, signal, structure, entry — for ladder A (1D · 4H · 1H · 15m, default) or B
+  (1W · 1D · 4H · 1H), with an alignment strip (✓ / ✗ / –), synced crosshair with "forming" shading, structure levels
+  and both entry triggers (SuperTrend flip, swing-level reclaim/rejection) on the entry chart, and the round-trip cost
+  next to the median candle range. "Open in Multi-timeframe" in the detail sheet; "Test in Strategy Lab" hands the
+  ladder over while the scan runs on its entry timeframe. Display only: never a vote, never an order; no new network
+  host, and nothing loads until the workspace is opened (rate-tight exchanges ask first).
 
 # v2.9.0 — 5 December 2026 · build 20261205
 

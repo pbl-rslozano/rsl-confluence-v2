@@ -726,6 +726,43 @@ An alert fires once, on a **closed** candle, when the rule has **just become tru
 
 A live-trading bot is **not** part of this version: the option is reserved for a later build and would need its own owner decision (ADR-0025).
 
+<!-- wp:WP41 -->
+### Multi-timeframe workspace (v2.10)
+The fourth workspace in the list toolbar, **Multi-timeframe**, shows one asset on four linked charts, from the slowest timeframe to the fastest. It is **display only**: it never votes, never changes a score, the Master Signal, the ledger or an alert, and never places an order. It is a description of closed candles, not a forecast.
+
+**Which asset.** The workspace opens on the asset you last opened in the detail sheet (it is remembered after the sheet closes), otherwise on the scan's top row. **Asset** picks another row of the current scan. In the detail sheet, **Open in Multi-timeframe** switches to the workspace with that asset.
+
+**Two ladders.** **A · intraday** (default): 1D bias · 4H signal · 1H structure · 15m entry. **B · swing**: 1W bias · 1D signal · 4H structure · 1H entry. Each step is about four to seven times the next one. The choice is remembered on this device. Switching keeps the three shared charts and loads only the timeframe that is new (15m or 1W).
+
+**The four roles.**
+- **Bias** (1D or 1W): the Master Signal and score of the newest closed candle and its regime tag (Bull, Bear, Squeeze, Range, Mixed).
+- **Signal** (4H or 1D): the Master Signal and score of the newest closed candle — the same result as a scan row on that timeframe (when the scan runs on it, the row's own result is used). Its direction (Buy or Sell) is the direction the other steps are checked against.
+- **Structure** (1H or 4H): confirmed swing highs and lows (size medium), the last break of structure (a close beyond the newest swing confirmed before that candle) and the nearest support and resistance.
+- **Entry** (15m or 1H): the two entry triggers below, drawn as separate markers, with the structure timeframe's swing levels as dashed lines.
+
+**The alignment strip** (top) reads, for ladder A, *1D bias ▸ 4H signal ▸ 1H structure ▸ 15m entry*, each with **✓**, **✗** or **–** and a reason, and an overall **Aligned long**, **Aligned short** or **Not aligned**.
+- **Signal ✓** when its Master Signal is Buy or better (long) or Sell or worse (short); Neutral means no direction, and the other steps wait.
+- **Bias ✓** when its Master Signal points the same way, or it is Neutral with a regime that allows the direction (Bull, Squeeze or Range for long; Bear, Squeeze or Range for short).
+- **Structure ✓** when the last break of structure was in the direction.
+- **Entry ✓** when either trigger fired in the direction on one of the **last 4 closed entry candles** (one structure candle).
+- **–** means the step cannot be answered: the timeframe is not loaded, its newest closed candle is missing, it has fewer than 80 candles, or its regime cannot be judged yet. An older value is never used in its place. A score from fewer than 1,000 candles is marked **short history (cold window)** (the 1W chart always is).
+
+**Two entry triggers, shown separately.** ▲/▼ **SuperTrend flip:** the entry timeframe's SuperTrend turns on a closed candle. ◆ **Swing-level reclaim / rejection:** a candle dips below the newest confirmed swing low of the structure timeframe and closes back above it (long), or pokes above the newest swing high and closes back below it (short). Only levels confirmed before the candle opened count. Both are computed on all loaded candles, not only those shown.
+
+**Linked charts, no look-ahead.** Hovering a candle on any chart marks, on the others, the candle that contains its close. A higher-timeframe candle that had not closed yet at that moment is shaded **forming**; its values are not used. A swing level starts at the close of the candle that confirmed it, and the signal timeframe's newest closed candle is marked on the structure and entry charts as "signal known from *time* UTC". Each chart shows the newest 300 candles of up to 1,000 loaded.
+
+**Costs.** Shorter candles move less, so a fixed cost weighs more: on 15m a round trip is about four times larger a share of a typical candle than on 4h. The entry chart shows this exchange's round trip (fees and slippage, both sides) next to the median range of its recent candles, in basis points.
+
+**Test in Strategy Lab.** The Lab always tests on the scan's timeframe, so the ladder is handed over only while the scan runs on the ladder's **entry** timeframe (A: 15m, B: 1h). It becomes one rule set on four timeframes: an entry trigger (either one) in the signal's direction, the signal timeframe at Buy or better (Sell or worse) and the bias timeframe not against it. On any other scan timeframe the button is off and **Switch the scan to …** changes the scan's timeframe first; nothing is handed over that the Lab would cut down. With no signal direction there is nothing to test.
+
+**Loading.** Nothing is requested until the workspace is opened, and no new network address is used. Candles the scan or its prefetch already holds, and history saved on this device, are used first; otherwise one series per timeframe is loaded from the scan's exchange (at most four requests on single-page exchanges such as Binance). On exchanges with tight request limits (Upbit when paced, Coins.ph) the workspace says how many requests and about how many minutes it needs and loads nothing until you choose **Load**, or **View on** another exchange (Binance Spot, OKX Spot, Bybit Spot, Gate.io Spot), which switches the scan to it.
+
+**Layout.** On a computer the four charts sit in a 2 × 2 grid, bias top left to entry bottom right. On a phone one chart is shown at a time, with four tabs; the alignment strip always stays visible.
+
+**Tokenised stocks.** Charts, scores, swings and the strip use regular-session candles (as the scan does); the entry chart is hidden while the stock market is closed.
+
+**Limits.** Recorder alerts (Telegram, webhook) on four timeframes come in a later build: the recorder only builds higher timeframes from its own base candles, so it reports such a rule as dropped; in-app alerts work. A ladder-A rule in the Lab covers few days of 15m history (about 10 days, or about 52 days with 5,000 candles), so it gives few trades. Pairs with short history show what exists; a 1W chart has 300 weekly candles only for pairs listed before March 2021.
+
 ## 10. Alerts
 ### Reversal alerts (🔔)
 When a scan finds new reversals with MOD or HIGH confidence, the 🔔 list shows them (up to 12), replacing the previous list. The same asset and direction stays quiet for six bars. Click an alert to open that asset; **Clear alerts** empties the list. The list is kept while the app is open; there are no sound or system notifications.
