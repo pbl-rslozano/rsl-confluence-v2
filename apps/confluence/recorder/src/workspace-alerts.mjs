@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readJson, writeJsonAtomic } from "./store.mjs";
-import { alertEdge, alertSeries, makeAlertRule, webhookPayload } from "./engine.mjs";
+import { alertEdge, alertSeries, canResample, ENGINE_BARS, HTF_MIN_BARS, makeAlertRule, webhookPayload } from "./engine.mjs";
 
 const RULE_KINDS = new Set(["rules", "strategy", "regime"]);
 
@@ -11,7 +11,8 @@ const RULE_KINDS = new Set(["rules", "strategy", "regime"]);
  */
 /**
  * v2.10 (K-Dense MTF H-2): a rule this recorder cannot load is reported (by name and id) instead of dropped silently —
- * once per process for the same rule and reason, so the log is not repeated every cycle.
+ * once per process for the same rule and reason, so the log is not repeated every cycle. (WP41 I3) That includes a rule
+ * whose higher timeframes cannot be built from the recorder's base candles: it is reported and not evaluated.
  */
 const reported = new Set();
 function v2Rule(entry, warn) {
@@ -23,7 +24,15 @@ function v2Rule(entry, warn) {
   try {
     const r = makeAlertRule({ kind: entry.kind, name: entry.name ?? "", source: entry.source, tf: entry.timeframe, symbols: entry.symbols ?? [],
       rules: entry.rules, strategy: entry.strategy, now: 0, channel: ["inbox", "telegram", "webhook"].includes(entry.channel) ? entry.channel : "inbox" });
-    return r.id === entry.id ? r : drop("its id does not match its logic (edited or from another engine)");
+    if (r.id !== entry.id) return drop("its id does not match its logic (edited or from another engine)");
+    // v2.10 (WP41 I3): this recorder builds higher timeframes only from its ENGINE_BARS base candles (htfFromBase, at
+    // least HTF_MIN_BARS complete bars each) and does not fetch others yet. A rule needing one it cannot build would
+    // never fire, so it is reported and not evaluated.
+    const tfs = r.kind === "rules" ? r.rules.tfs : r.kind === "strategy" ? r.strategy.entry.tfs : [r.tf];
+    const missing = tfs.slice(1).filter((tf) => !canResample(r.tf, tf, ENGINE_BARS));
+    return missing.length
+      ? drop(`needs ${missing.join(", ")}, which this recorder cannot load yet (it builds higher timeframes only from its ${ENGINE_BARS} ${r.tf} candles, at least ${HTF_MIN_BARS} complete bars each): this rule will not fire`)
+      : r;
   } catch (error) { return drop(error instanceof Error ? error.message : String(error)); }
 }
 
