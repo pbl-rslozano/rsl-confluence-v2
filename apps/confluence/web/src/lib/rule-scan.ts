@@ -86,7 +86,7 @@ export function evaluateRow(
 /** Higher-timeframe indices an undecided row still needs (empty when the row is decided). */
 export function missingTfs(r: EvalResult): number[] {
   if (r.value !== null) return [];
-  return [...new Set(r.conditions.filter((c) => (c.need ?? c.tf) > 0 && c.why === "noData").map((c) => c.need ?? c.tf))].sort((a, b) => a - b);
+  return [...new Set(r.conditions.filter((c) => c.why === "noData").flatMap((c) => c.need ?? [c.tf]).filter((j) => j > 0))].sort((a, b) => a - b);
 }
 
 export type Regime = "bull" | "bear" | "squeeze" | "range" | "mixed";
@@ -132,4 +132,20 @@ export function rebaseRules(rs: RuleSet, baseTf: string): RuleSet | null {
   const root = fix(rs.root) as RuleSet["root"] | null;
   if (!root) return null;
   return { ...rs, tfs: [baseTf, ...rs.tfs.filter((_, j) => j > 0 && keep[j])], root };
+}
+
+/* v2.10 (WP41, M3): the condition editor's "Levels from" for a swingLevel condition on timeframe index `tf`. */
+/** Timeframe indices "Levels from" may name: the condition's own timeframe and those above it (never below). */
+export function levelsChoices(tfCount: number, tf: number): number[] {
+  return Array.from({ length: Math.max(0, tfCount - tf) }, (_, x) => tf + x);
+}
+/** The levels timeframe in effect: the condition's own unless a higher one was chosen. */
+export function effectiveLevels(chosen: number | undefined, tf: number): number {
+  return chosen === undefined || !Number.isInteger(chosen) || chosen < tf ? tf : chosen;
+}
+/** The params as saved: `levels` is left out when it is the condition's own timeframe (the default), so the same logic has one fingerprint. */
+export function swingLevelParams<P extends Record<string, unknown>>(params: P & { levels?: number }, tf: number): Omit<P, "levels"> & { levels?: number } {
+  const { levels, ...rest } = params;
+  const l = effectiveLevels(levels, tf);
+  return l === tf ? rest : { ...rest, levels: l };
 }

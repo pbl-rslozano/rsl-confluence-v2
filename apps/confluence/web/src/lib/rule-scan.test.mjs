@@ -1,11 +1,12 @@
 // v2.9 (WP32): scanner rules — which higher timeframes to build or fetch, venue limits, row evaluation, regime tags.
 // Run: node scripts/run-engine-tests.mjs rule-scan.test.mjs
-import { validateRuleSet } from "./conditions.ts";
+import { validateRuleSet, ruleId } from "./conditions.ts";
 import { UPBIT_ORIGIN_WINDOW_MS } from "./upbit.ts";
 import { COINSPH_MIN_SPACING_MS } from "./coinsph.ts";
 import {
   HTF_MIN_BARS, RULE_FETCH_BUDGET, ALT_VENUES, canResample, htfFromBase, venuePaceMs, fetchEstimate,
   evaluateRow, missingTfs, regimeOf, ruleNeedsFetch, rebaseRules,
+  levelsChoices, effectiveLevels, swingLevelParams,
 } from "./rule-scan.ts";
 
 let passed = 0, failed = 0;
@@ -103,6 +104,41 @@ console.log("\n# a base condition that reads a higher timeframe (swingLevel leve
   const k = line(300, 100, 0.5);
   const r = evaluateRow(rs([c("swingLevel", { dir: "up", levels: 1 })], ["1h", "4h"]), { klines: k, confluence: null }, () => undefined);
   ok("missingTfs names the levels' timeframe", JSON.stringify(missingTfs(r)) === "[1]", JSON.stringify(r.conditions));
+}
+// M2: a swingLevel whose own timeframe AND levels timeframe are both missing names both at once, so one fetch round
+// loads both (before, the levels timeframe was found only on the next scan).
+{
+  const k = line(300, 100, 0.5);
+  const rule = rs([c("swingLevel", { dir: "up", levels: 2 }, { tf: 1 })], ["1h", "4h", "1d"]);
+  const r = evaluateRow(rule, { klines: k, confluence: null }, () => undefined);
+  ok("swingLevel tf 1, levels 2, neither loaded -> missingTfs [1,2]", JSON.stringify(missingTfs(r)) === "[1,2]", JSON.stringify(r.conditions));
+  const h4 = line(300, 100, 2, 4 * H).map((b, i) => ({ ...b, time: k.at(-1).time + H - (300 - i) * 4 * H }));
+  const r2 = evaluateRow(rule, { klines: k, confluence: null }, (j) => (j === 1 ? h4 : undefined));
+  ok("with tf 1 loaded, only the levels timeframe is still named", JSON.stringify(missingTfs(r2)) === "[2]", JSON.stringify(r2.conditions));
+  const d1 = line(300, 100, 2, 24 * H).map((b, i) => ({ ...b, time: k.at(-1).time + H - (300 - i) * 24 * H }));
+  const r3 = evaluateRow(rule, { klines: k, confluence: null }, (j) => (j === 2 ? d1 : undefined));
+  ok("with only the levels timeframe loaded, tf 1 is named", JSON.stringify(missingTfs(r3)) === "[1]", JSON.stringify(r3.conditions));
+  const same = rs([c("swingLevel", { dir: "up" }, { tf: 1 })], ["1h", "4h"]);
+  ok("levels = own timeframe (default) -> just that timeframe", JSON.stringify(missingTfs(evaluateRow(same, { klines: k, confluence: null }, () => undefined))) === "[1]");
+}
+
+console.log("\n# M3: the condition editor's \"Levels from\" (swingLevel)");
+{
+  ok("choices start at the condition's own timeframe", JSON.stringify(levelsChoices(4, 0)) === "[0,1,2,3]" && JSON.stringify(levelsChoices(4, 2)) === "[2,3]" && JSON.stringify(levelsChoices(2, 1)) === "[1]");
+  ok("no choice left -> empty", levelsChoices(2, 2).length === 0);
+  ok("the default (nothing chosen) is the condition's own timeframe", effectiveLevels(undefined, 1) === 1 && effectiveLevels(undefined, 0) === 0);
+  ok("a choice below the condition's timeframe moves up to it", effectiveLevels(0, 1) === 1 && effectiveLevels(3, 1) === 3);
+  ok("levels equal to the own timeframe are omitted", JSON.stringify(swingLevelParams({ dir: "up", size: "medium", levels: 1 }, 1)) === JSON.stringify({ dir: "up", size: "medium" }));
+  ok("levels above the own timeframe are kept", JSON.stringify(swingLevelParams({ dir: "up", size: "medium", levels: 2 }, 1)) === JSON.stringify({ dir: "up", size: "medium", levels: 2 }));
+  // Scenario A: "Reclaimed a swing low", Timeframe 1h on a [15m, 1h] rule, "Levels from" left at its default.
+  const tfs = ["15m", "1h"];
+  const p = swingLevelParams({ dir: "up", size: "medium" }, 1);
+  const v = validateRuleSet({ v: 1, tfs, root: { op: "all", items: [{ kind: "swingLevel", params: p, tf: 1 }] } });
+  ok("scenario A: the default on a higher timeframe validates", v.ok, JSON.stringify(v.errors));
+  // Scenario B: the editor's rule and the same logic written without `levels` have one fingerprint.
+  const ed = { v: 1, tfs, root: { op: "all", items: [{ kind: "swingLevel", params: swingLevelParams({ dir: "up", size: "medium", levels: 0 }, 0) }] } };
+  const hand = { v: 1, tfs, root: { op: "all", items: [{ kind: "swingLevel", params: { dir: "up", size: "medium" } }] } };
+  ok("scenario B: same logic, same ruleId", ruleId(ed, "x") === ruleId(hand, "x"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

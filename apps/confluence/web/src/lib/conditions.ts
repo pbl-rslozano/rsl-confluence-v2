@@ -83,8 +83,11 @@ export interface CondResult {
   why?: Why;
   /** The measured value on the evaluated bar when the kind has one (RSI, ADX, score, % change …). */
   val?: number;
-  /** v2.10: the timeframe index whose data is missing when it is not `tf` (swingLevel's levels). */
-  need?: number;
+  /**
+   * v2.10: the timeframe indices whose data is missing when that is not just `tf` (swingLevel's levels timeframe, and
+   * both it and `tf` when neither is loaded, so one fetch round asks for both).
+   */
+  need?: number[];
 }
 export interface EvalResult { value: Tri; conditions: CondResult[] }
 
@@ -359,7 +362,7 @@ export function prepare(rs: RuleSet, series: readonly (TfSeries | undefined)[]):
   return { rs, ctx, n };
 }
 
-type Raw = { value: Tri; why?: Why; val?: number; need?: number };
+type Raw = { value: Tri; why?: Why; val?: number; need?: number[] };
 const U = (why: Why): Raw => ({ value: null, why });
 const cmp = (op: string | number, v: number, x: number): boolean => (op === "gte" ? v >= x : v <= x);
 
@@ -515,7 +518,11 @@ function swingLevelAt(c: Ctx, lc: Ctx, cond: Condition, j: number): Raw {
 function condAt(p: Prepared, cond: Condition, i: number): Raw {
   const tf = cond.tf ?? 0;
   const c = p.ctx[tf];
-  if (!c || i < 0 || i >= p.n) return U("noData");
+  if (i < 0 || i >= p.n) return U("noData");
+  if (!c) {
+    const lt = cond.kind === "swingLevel" ? ((cond.params.levels as number | undefined) ?? tf) : tf;
+    return lt !== tf && !p.ctx[lt] ? { ...U("noData"), need: [tf, lt] } : U("noData");
+  }
   let j = i;
   if (tf > 0) {
     j = c.align![i];
@@ -526,7 +533,7 @@ function condAt(p: Prepared, cond: Condition, i: number): Raw {
   if (cond.kind === "swingLevel") {
     const lt = (cond.params.levels as number | undefined) ?? tf;
     const lc = p.ctx[lt];
-    if (!lc) return { ...U("noData"), need: lt };
+    if (!lc) return { ...U("noData"), need: [lt] };
     at = (x) => swingLevelAt(c, lc, cond, x);
   }
   const within = cond.within ?? 1;

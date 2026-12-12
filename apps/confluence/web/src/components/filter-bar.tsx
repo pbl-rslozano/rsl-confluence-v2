@@ -9,7 +9,7 @@ import { X } from "lucide-react";
 import { MAX_CONDITIONS, MAX_TFS, reindexCondition, validateRuleSet, type Condition, type Group, type RuleSet } from "@/lib/conditions";
 import { CONDITION_TFS, tfMs } from "@/lib/conditions-tf";
 import { PRESETS, presetRuleSet, type PresetId } from "@/lib/conditions-presets";
-import { ALT_VENUES, type Regime } from "@/lib/rule-scan";
+import { ALT_VENUES, effectiveLevels, levelsChoices, swingLevelParams, type Regime } from "@/lib/rule-scan";
 import type { RulePrompt } from "@/lib/use-rule-scan";
 import { VOTING_SLOT_IDS } from "@/lib/indicators";
 
@@ -67,7 +67,7 @@ export function conditionLabel(c: Condition, t: T, tfs?: readonly string[]): str
 /* -------------------------------------------------------------------- condition editor templates */
 
 type Field = { key: string; label: string; kind: "num" | "select"; options?: { value: string | number; label: string }[]; min?: number; max?: number; step?: number };
-interface Template { id: string; kind: Condition["kind"]; fixed: Record<string, string | number>; fields: (t: T, tfs: string[]) => Field[]; defaults: Record<string, string | number> }
+interface Template { id: string; kind: Condition["kind"]; fixed: Record<string, string | number>; fields: (t: T, tfs: string[], tf: number) => Field[]; defaults: Record<string, string | number> }
 
 const OPS = [{ value: "gte", label: "≥" }, { value: "lte", label: "≤" }];
 const TEMPLATES: Template[] = [
@@ -92,8 +92,9 @@ const TEMPLATES: Template[] = [
     { key: "lo", label: t("rules.p.from"), kind: "select", options: FIB_OPTS }, { key: "hi", label: t("rules.p.to"), kind: "select", options: FIB_OPTS }] },
   { id: "ewUp", kind: "elliott", fixed: { dir: "up" }, defaults: { size: "medium" }, fields: (t) => [sizeField(t)] },
   { id: "ewDown", kind: "elliott", fixed: { dir: "down" }, defaults: { size: "medium" }, fields: (t) => [sizeField(t)] },
-  { id: "slUp", kind: "swingLevel", fixed: { dir: "up" }, defaults: { size: "medium", levels: 0 }, fields: (t, tfs) => [sizeField(t), levelsField(t, tfs)] },
-  { id: "slDown", kind: "swingLevel", fixed: { dir: "down" }, defaults: { size: "medium", levels: 0 }, fields: (t, tfs) => [sizeField(t), levelsField(t, tfs)] },
+  // "Levels from" defaults to the condition's own timeframe (no `levels` in the defaults; see effectiveLevels).
+  { id: "slUp", kind: "swingLevel", fixed: { dir: "up" }, defaults: { size: "medium" }, fields: (t, tfs, tf) => [sizeField(t), levelsField(t, tfs, tf)] },
+  { id: "slDown", kind: "swingLevel", fixed: { dir: "down" }, defaults: { size: "medium" }, fields: (t, tfs, tf) => [sizeField(t), levelsField(t, tfs, tf)] },
   { id: "efficiency", kind: "efficiency", fixed: {}, defaults: { op: "gte", x: 0.4 }, fields: (t) => [{ key: "op", label: t("rules.p.op"), kind: "select", options: OPS }, { key: "x", label: t("rules.p.value"), kind: "num", min: 0, max: 1, step: 0.05 }] },
   { id: "adx", kind: "adx", fixed: {}, defaults: { op: "gte", x: 25 }, fields: (t) => [{ key: "op", label: t("rules.p.op"), kind: "select", options: OPS }, { key: "x", label: t("rules.p.value"), kind: "num", min: 0, max: 100, step: 1 }] },
   { id: "rsi", kind: "rsi", fixed: {}, defaults: { lo: 40, hi: 60 }, fields: (t) => [{ key: "lo", label: t("rules.p.from"), kind: "num", min: 0, max: 100, step: 1 }, { key: "hi", label: t("rules.p.to"), kind: "num", min: 0, max: 100, step: 1 }] },
@@ -112,9 +113,12 @@ function maFields(t: T): Field[] {
 function sizeField(t: T): Field {
   return { key: "size", label: t("rules.p.size"), kind: "select", options: ["small", "medium", "large"].map((v) => ({ value: v, label: t(`rules.size.${v}`) })) };
 }
-/** v2.10 (D2): the timeframe whose confirmed swings give a swingLevel's level (index into the rule's timeframes). */
-function levelsField(t: T, tfs: string[]): Field {
-  return { key: "levels", label: t("rules.p.levels"), kind: "select", options: tfs.map((x, j) => ({ value: j, label: x })) };
+/**
+ * v2.10 (D2): the timeframe whose confirmed swings give a swingLevel's level (index into the rule's timeframes). M3: only
+ * the condition's own timeframe and those above it are offered.
+ */
+function levelsField(t: T, tfs: string[], tf: number): Field {
+  return { key: "levels", label: t("rules.p.levels"), kind: "select", options: levelsChoices(tfs.length, tf).map((j) => ({ value: j, label: tfs[j] })) };
 }
 function templateName(tp: Template, t: T): string {
   return conditionLabel({ kind: tp.kind, params: { ...tp.defaults, ...tp.fixed } }, t);
@@ -130,12 +134,17 @@ function ConditionEditor({ tfs, t, onAdd, onCancel }: { tfs: string[]; t: T; onA
   const [not, setNot] = useState(false);
   const [err, setErr] = useState("");
   const pick = (id: string) => { const n = TEMPLATES.find((x) => x.id === id)!; setTplId(id); setVals(n.defaults); setErr(""); };
+  // M3: "Levels from" shows the condition's own timeframe until a higher one is chosen (and moves up with it).
+  const levelsNow = effectiveLevels(vals.levels === undefined || vals.levels === "" ? undefined : Number(vals.levels), tf);
+  const valueOf = (key: string) => (key === "levels" ? levelsNow : vals[key]);
   const submit = () => {
-    const params: Record<string, string | number> = { ...tpl.fixed };
-    for (const f of tpl.fields(t, tfs)) {
-      const raw = vals[f.key];
-      params[f.key] = f.kind === "num" || typeof tpl.defaults[f.key] === "number" ? Number(raw) : String(raw);
+    let params: Record<string, string | number> = { ...tpl.fixed };
+    for (const f of tpl.fields(t, tfs, tf)) {
+      const raw = valueOf(f.key);
+      params[f.key] = f.kind === "num" || typeof tpl.defaults[f.key] === "number" || f.key === "levels" ? Number(raw) : String(raw);
     }
+    // M3: `levels` equal to the condition's own timeframe is left out (one fingerprint for the same logic).
+    if (tpl.kind === "swingLevel") params = swingLevelParams(params, tf) as Record<string, string | number>;
     const cond: Condition = { kind: tpl.kind, params, ...(tf ? { tf } : {}), ...(within > 1 ? { within } : {}), ...(not ? { not: true } : {}) };
     const v = validateRuleSet({ v: 1, tfs, root: { op: "all", items: [cond] } });
     if (!v.ok) { setErr(t("rules.invalid")); return; }
@@ -151,10 +160,10 @@ function ConditionEditor({ tfs, t, onAdd, onCancel }: { tfs: string[]; t: T; onA
           {TEMPLATES.map((x) => <option key={x.id} value={x.id}>{templateName(x, t)}</option>)}
         </select>
       </div>
-      {tpl.fields(t, tfs).map((f) => (
+      {tpl.fields(t, tfs, tf).map((f) => (
         <div key={f.key} className="grid gap-0.5"><label htmlFor={`${uid}-${f.key}`}>{f.label}</label>
           {f.kind === "select" ? (
-            <select id={`${uid}-${f.key}`} className={cls} value={String(vals[f.key])} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}>
+            <select id={`${uid}-${f.key}`} className={cls} value={String(valueOf(f.key))} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}>
               {f.options!.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
             </select>
           ) : (
