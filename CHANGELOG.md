@@ -1,6 +1,6 @@
-# Unreleased (v2.10)
+# v2.10.0 — in progress
 
-- **Fixes from the multi-timeframe audit (12 Dec 2026):** a young pair's chart read no longer shows "squeeze" or
+- **WP41 prerequisites — fixes from the multi-timeframe audit (12 Dec 2026):** a young pair's chart read no longer shows "squeeze" or
   "range" before its trend can be judged (F1); the Strategy Lab and forward tests charge Upbit KRW pairs the KRW fee
   (F2); weekly candles that do not open Monday 00:00 UTC are skipped on Binance, Bybit, Bitget, OKX and Coins.ph, as
   Upbit and Gate.io already do (F3).
