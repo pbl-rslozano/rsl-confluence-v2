@@ -49,3 +49,5 @@ export { createLiquidationFeed } from "../../web/src/lib/radar/liquidation-feed.
 export { LIQ_BASELINE_HOURS, LIQ_HOUR_MS } from "../../web/src/lib/radar/liquidations.ts";
 // v2.9 (WP36): workspace alert rules (workspace-rules.json v2) — the app's own definition and evaluation (closed bars only).
 export { makeAlertRule, alertEdge, alertSeries, alertDeployment, webhookPayload, ALERT_CHANNELS } from "../../web/src/lib/alert-rules.ts";
+// v2.10 (WP41 I3): which higher timeframes a rule's base candles can build (the same test alertSeries uses).
+export { canResample, HTF_MIN_BARS } from "../../web/src/lib/rule-scan.ts";

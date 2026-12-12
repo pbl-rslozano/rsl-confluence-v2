@@ -261,3 +261,14 @@ test("explain_rules: a copied chart read becomes sentences plus the preset Scan 
   const bad = await ctx.call("explain_rules", { chart_read: { hello: 1 } });
   assert.equal(bad.valid, false);
 });
+
+// v2.10 (D2, ADR-0028): the new swingLevel kind reads in plain English, naming its levels' timeframe.
+test("describeCondition explains swingLevel (reclaim / rejection) and the rules view names its levels' timeframe", async () => {
+  const { describeCondition } = await import("../src/rules.mjs");
+  assert.match(describeCondition({ kind: "swingLevel", params: { dir: "up" } }), /reclaim/i);
+  assert.match(describeCondition({ kind: "swingLevel", params: { dir: "down", size: "large" } }), /reject.*large/i);
+  // A four-timeframe ladder (v2.10) validates; the levels' timeframe is named.
+  const r = await ctx.call("explain_rules", { rules: { v: 1, tfs: ["15m", "1h", "4h", "1d"], root: { op: "all", items: [{ kind: "swingLevel", params: { dir: "up", levels: 1 }, within: 4 }] } } });
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+  assert.match(r.conditions[0].text, /levels from 1h/);
+});

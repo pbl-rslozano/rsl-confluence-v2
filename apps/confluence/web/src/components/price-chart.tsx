@@ -19,6 +19,7 @@ import {
 } from "@/lib/chart-geometry";
 import type { Scenario } from "@/lib/scenarios";
 import { disagreement, ribbonStyle } from "@/lib/fund-trend";
+import { bandSpan, bucketOf, closeTimeAt, detectInterval, formingSpan, indexContaining, indexOfOpen, firstIndexAtOrAfter } from "@/lib/chart-links";
 
 /**
  * PriceChart — custom SVG candlestick chart with indicator overlays.
@@ -77,7 +78,52 @@ interface Props {
    * The caller must memoise this object: a new object (same content or not) resets the tab and the Play state.
    */
   projection?: ChartProjection;
+  /* WP41 (linked panes). All optional; with none of them the chart renders and behaves exactly as before. Display only. */
+  /** A bar CLOSE time from another pane: draws a vertical guide on the candle that contains (hoverTime - 1 ms). */
+  hoverTime?: number | null;
+  /** This pane's hovered candle CLOSE time (open + interval); null on leave. */
+  onHoverTime?: (closeTime: number | null) => void;
+  /** Shade from the first candle with open >= this time to the right edge (a higher-timeframe candle still forming). */
+  formingFrom?: number | null;
+  /** Text of the small "forming" label (the caller passes the translated word). */
+  formingLabel?: string;
+  /**
+   * Dashed horizontal segments from `fromTime` (drawn from that time's candle edge, i.e. the close of the candle before)
+   * to the right edge. `nearest` marks the nearest support / resistance (drawn stronger, labelled with `nearestLabels`).
+   */
+  levels?: { price: number; fromTime: number; kind: "H" | "L"; nearest?: "support" | "resistance" }[];
+  /** Translated words for the nearest support / resistance labels. */
+  nearestLabels?: { support: string; resistance: string };
+  /** Shaded time band with a marker line at `to` and a text label. */
+  band?: { from: number; to: number; label: string } | null;
+  /** Triangles (flip) and diamonds (level) at the candle with that open time. */
+  markers?: { time: number; kind: "flip" | "level"; dir: "up" | "down" }[];
+  /** No MACD / volume / fund sub-panels and no secondary toolbar controls; same price pane. */
+  compact?: boolean;
+  /**
+   * Fill the parent's height (the parent must give the chart a definite height): the price pane takes what the
+   * toolbar and the readout leave, sized to the measured box as in full screen; tighter chrome, no indicator legend.
+   * For linked panes laid out in a grid (the Multi-timeframe workspace on desktop). Off = unchanged.
+   */
+  fill?: boolean;
+  /** data-testid prefix for the link overlays and the root svg ("<prefix>-guide", "-forming", "-level", "-band", "-marker-flip", "-marker-level", "-svg"). */
+  testIdPrefix?: string;
 }
+
+/*
+ * Link overlay colours (WP41). Text, lines and markers use the theme tokens the rest of the UI switches for the light
+ * theme (globals.css darkens the -300 accents there for WCAG AA); the hex after the comma is the dark-theme value when a
+ * token is not emitted. The 10 % shades keep a fixed hue (`*Fill`), which reads on both surfaces.
+ */
+const LINK_COLOURS = {
+  guide: "var(--color-zinc-400)",
+  forming: "var(--color-amber-300, #fcd34d)", formingFill: "#fbbf24",
+  H: "var(--color-rose-300, #fda4af)", L: "var(--color-emerald-300, #6ee7b7)",
+  band: "var(--color-cyan-300, #67e8f9)", bandFill: "#22d3ee",
+  flip: "var(--color-emerald-300, #6ee7b7)", flipDown: "var(--color-rose-300, #fda4af)", level: "var(--color-amber-300, #fcd34d)",
+} as const;
+/** A halo in the chart's background colour behind link labels, so they stay legible over candles and level lines. */
+const HALO = { stroke: "var(--color-zinc-950)", strokeWidth: 3, strokeLinejoin: "round", paintOrder: "stroke" } as const;
 
 const PANEL_H = 96; // v2.8 (WP21): opt-in Fund trend pane below volume
 const PANEL_COLOURS = { score: "#60a5fa", trend: "#f472b6", size: "#a1a1aa" } as const;
@@ -153,13 +199,13 @@ function canUseNativeFullscreen(el: HTMLElement | null): boolean {
   return Boolean(document.fullscreenEnabled && typeof el.requestFullscreen === "function");
 }
 
-export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection }: Props) {
+export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix }: Props) {
   // M7: the hatch pattern id is unique per chart (two charts mounted at once, e.g. fullscreen plus sheet, must not share it).
   const hatchId = `ft-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { t } = useRsl();
   const optIns = useChartOptIn();
   const showRibbon = optIns.has("fund-ribbon");
-  const showPanel = optIns.has("fund-panel");
+  const showPanel = optIns.has("fund-panel") && !compact;
   const showHa = optIns.has("heikin-ashi");
   const reflect = optIns.has("reflect");
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -188,8 +234,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   const plotRef = useRef<HTMLDivElement>(null);
   const { hidden, periods } = settings;
   const showBollinger = !hidden.includes("bollinger");
-  const showMacd = !hidden.includes("macd");
-  const showVolume = !hidden.includes("volume");
+  const showMacd = !hidden.includes("macd") && !compact;
+  const showVolume = !hidden.includes("volume") && !compact;
 
   // Depth menu → new starting window; new candles: a view that was following the newest bar keeps
   // following it. Adjusted while rendering (React's "state from props" pattern), not in an effect.
@@ -291,19 +337,20 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   // Measured plot size in full screen, so candles use the whole screen.
   useEffect(() => {
     const el = plotRef.current;
-    if (full === "off" || !el || typeof ResizeObserver === "undefined") { setSize(null); return; }
+    if ((full === "off" && !fill) || !el || typeof ResizeObserver === "undefined") { setSize(null); return; }
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width > 0 && height > 0) setSize({ w: Math.round(width), h: Math.round(height) });
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [full]);
+  }, [full, fill]);
 
   /* ---------------- geometry ---------------- */
   const viewW = size ? Math.max(320, size.w) : BASE_W;
   const panelsH = (showMacd ? HIST_H : 0) + (showVolume ? VOL_H : 0) + (showPanel ? PANEL_H : 0) + PAD_T + PAD_B;
-  const priceH = size ? Math.max(160, size.h - panelsH) : BASE_PRICE_H;
+  // A filled pane (WP41) may be shorter than full screen: its price pane keeps at least 60 units.
+  const priceH = size ? Math.max(fill && full === "off" ? 60 : 160, size.h - panelsH) : BASE_PRICE_H;
   const chartW = viewW - PAD_L - PAD_R;
 
   const v = clampView(view, total);
@@ -673,6 +720,117 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     );
   }, [model, priceH, t]);
 
+  /* ---------------- WP41: linked-pane overlays (display only) ---------------- */
+  const interval = useMemo(() => detectInterval(klines.map((c) => c.time)), [klines]);
+  const rawTimes = useMemo(() => (model ? klines.slice(start, v.end).map((c) => c.time) : []), [model, klines, start, v.end]);
+  const tid = (name: string) => (testIdPrefix ? `${testIdPrefix}-${name}` : undefined);
+
+  // This pane's hovered candle close time, reported only when it changes (no per-candle listeners).
+  const onHoverTimeRef = useRef(onHoverTime);
+  const lastHoverTime = useRef<number | null>(null);
+  useEffect(() => { onHoverTimeRef.current = onHoverTime; });
+  useEffect(() => {
+    const cb = onHoverTimeRef.current;
+    if (!cb) return;
+    let ct: number | null = null;
+    if (model && hoverIdx !== null && hoverIdx >= 0 && hoverIdx < model.ends.length) ct = closeTimeAt(rawTimes, interval, model.ends[hoverIdx]);
+    if (ct === lastHoverTime.current) return;
+    lastHoverTime.current = ct;
+    cb(ct);
+  }, [hoverIdx, model, rawTimes, interval]);
+
+  // Static link overlays: forming shade, levels, band, markers.
+  const linkStatic = useMemo(() => {
+    if (!model || !(formingFrom != null || (levels && levels.length) || band || (markers && markers.length))) return null;
+    const { slice, x, y, step, ends } = model;
+    const right = PAD_L + slice.length * step;
+    const bucket = (rawIdx: number) => bucketOf(ends, rawIdx);
+    let forming: React.ReactNode = null;
+    if (formingFrom != null) {
+      const sp = formingSpan(rawTimes, formingFrom);
+      const b0 = sp ? bucket(sp.i0) : -1;
+      if (sp && b0 >= 0) {
+        const x0 = x(b0) - step / 2;
+        forming = (
+          <g data-testid={tid("forming")} pointerEvents="none">
+            <rect x={x0} y={PAD_T} width={Math.max(0, right - x0)} height={priceH} fill={LINK_COLOURS.formingFill} opacity={0.1} />
+            <line x1={x0} y1={PAD_T} x2={x0} y2={PAD_T + priceH} stroke={LINK_COLOURS.forming} strokeWidth={1} opacity={0.6} />
+            {formingLabel && <text x={x0 + 4} y={PAD_T + 11} fill={LINK_COLOURS.forming} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{formingLabel}</text>}
+          </g>
+        );
+      }
+    }
+    const levelEls = (levels ?? []).map((lv, i) => {
+      if (!Number.isFinite(lv.price)) return null;
+      const ly = y(lv.price);
+      if (ly < PAD_T || ly > PAD_T + priceH) return null;
+      const i0 = firstIndexAtOrAfter(rawTimes, lv.fromTime);
+      if (i0 >= rawTimes.length) return null;
+      const b0 = bucket(i0);
+      if (b0 < 0) return null;
+      // The level exists from `fromTime` (the close of the candle that confirmed it): drawn from that candle edge.
+      const x0 = lv.fromTime < rawTimes[0] ? PAD_L : x(b0) - step / 2;
+      const col = lv.kind === "H" ? LINK_COLOURS.H : LINK_COLOURS.L;
+      const word = lv.nearest && nearestLabels ? nearestLabels[lv.nearest] : null;
+      return (
+        <g key={`lv${i}`} data-testid={tid("level")} data-kind={testIdPrefix ? lv.kind : undefined} data-from={testIdPrefix ? lv.fromTime : undefined} data-price={testIdPrefix ? lv.price : undefined}
+          data-nearest={testIdPrefix && lv.nearest ? lv.nearest : undefined} pointerEvents="none">
+          <line x1={x0} y1={ly} x2={right} y2={ly} stroke={col} strokeWidth={lv.nearest ? 1.6 : 1} strokeDasharray={lv.nearest ? "8 3" : "5 3"} opacity={lv.nearest ? 1 : 0.85} />
+          <text x={right - 3} y={ly - 3} textAnchor="end" fill={col} fontSize={9} fontWeight={lv.nearest ? 700 : undefined} fontFamily="ui-monospace, monospace" {...HALO}>{word ? `${word} · ${lv.kind}` : lv.kind}</text>
+        </g>
+      );
+    });
+    let bandEl: React.ReactNode = null;
+    if (band) {
+      const sp = bandSpan(rawTimes, interval, band.from, band.to);
+      const b0 = sp ? bucket(sp.i0) : -1, b1 = sp ? bucket(sp.i1) : -1;
+      if (sp && b0 >= 0 && b1 >= 0) {
+        const x0 = x(b0) - step / 2, x1 = x(b1) + step / 2;
+        bandEl = (
+          <g data-testid={tid("band")} pointerEvents="none">
+            <rect x={x0} y={PAD_T} width={Math.max(1, x1 - x0)} height={priceH} fill={LINK_COLOURS.bandFill} opacity={0.1} />
+            <line x1={x1} y1={PAD_T} x2={x1} y2={PAD_T + priceH} stroke={LINK_COLOURS.band} strokeWidth={1.5} opacity={0.8} />
+            {/* On the second line (the first holds "forming"), ending at the marker when it fits on its left; else from the band's start. */}
+            {x1 - PAD_L - 3 >= band.label.length * 6.2
+              ? <text x={x1 - 3} y={PAD_T + 23} textAnchor="end" fill={LINK_COLOURS.band} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{band.label}</text>
+              : <text x={Math.max(PAD_L + 2, x0 + 3)} y={PAD_T + 23} fill={LINK_COLOURS.band} fontSize={10} fontFamily="ui-monospace, monospace" {...HALO}>{band.label}</text>}
+          </g>
+        );
+      }
+    }
+    const markerEls = (markers ?? []).map((m, i) => {
+      const i0 = indexOfOpen(rawTimes, m.time);
+      if (i0 < 0) return null;
+      const b = bucket(i0);
+      if (b < 0) return null;
+      const bar = slice[b];
+      const cx = x(b), up = m.dir === "up";
+      if (m.kind === "flip") {
+        const y0 = up ? y(bar.low) + 3 : y(bar.high) - 3;
+        return <path key={`mk${i}`} data-testid={tid("marker-flip")} data-time={testIdPrefix ? m.time : undefined} data-dir={testIdPrefix ? m.dir : undefined}
+          d={up ? `M${cx},${y0} l-4,7 h8 z` : `M${cx},${y0} l-4,-7 h8 z`} fill={up ? LINK_COLOURS.flip : LINK_COLOURS.flipDown} pointerEvents="none" />;
+      }
+      const cy = up ? y(bar.low) + 9 : y(bar.high) - 9;
+      return <path key={`mk${i}`} data-testid={tid("marker-level")} data-time={testIdPrefix ? m.time : undefined} data-dir={testIdPrefix ? m.dir : undefined}
+        d={`M${cx},${cy - 4} l4,4 l-4,4 l-4,-4 z`} fill={LINK_COLOURS.level} pointerEvents="none" />;
+    });
+    // Levels and markers first, so the band and "forming" labels (with their halo) stay on top of the level lines.
+    // With a test id prefix, the group also lists every level it was given (drawn or off the price range), so linked panes
+    // can be compared (MTF-3: the entry pane's levels are the structure pane's, from the same series).
+    const levelSet = testIdPrefix && levels?.length ? levels.map((lv) => `${lv.kind}:${lv.price}:${lv.fromTime}`).join(" ") : undefined;
+    return <g data-link="static" data-testid={levelSet ? tid("levels") : undefined} data-levels={levelSet}>{levelEls}{markerEls}{bandEl}{forming}</g>;
+  }, [model, rawTimes, interval, formingFrom, formingLabel, levels, nearestLabels, band, markers, priceH, testIdPrefix]);
+
+  // Guide for the hover of ANOTHER pane: the candle that contains (hoverTime - 1 ms).
+  const linkGuide = useMemo(() => {
+    if (!model || hoverTime == null) return null;
+    const raw = indexContaining(rawTimes, interval, hoverTime - 1);
+    const b = raw < 0 ? -1 : bucketOf(model.ends, raw);
+    if (b < 0) return null;
+    const gx = model.x(b);
+    return <line data-testid={tid("guide")} x1={gx} y1={PAD_T} x2={gx} y2={PAD_T + priceH} stroke={LINK_COLOURS.guide} strokeWidth={1} strokeDasharray="2 3" pointerEvents="none" />;
+  }, [model, rawTimes, interval, hoverTime, priceH, testIdPrefix]);
+
   const activeTab: Scenario | null = projection ? (tab ?? initialTab(projection)) : null;
   const simCandles = useMemo(() => {
     if (!model || !model.sim) return null;
@@ -831,6 +989,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   const activeIdx = clampHover(hoverIdx, slice.length) ?? slice.length - 1;
   const hover = slice[activeIdx];
   const isFull = full !== "off";
+  const filled = !!fill && !isFull;
   const zoomedOut = v.count >= total;
   const btn = "inline-flex min-h-8 min-w-8 items-center justify-center rounded border border-zinc-600 px-2 py-1 text-sm text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 max-sm:min-h-11 max-sm:min-w-11";
 
@@ -845,14 +1004,17 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       className={
         isFull
           ? "fixed inset-0 z-[200] flex flex-col bg-zinc-950 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))]"
+          : filled ? "flex h-full min-h-0 flex-col rounded-lg border border-zinc-800 bg-zinc-950/60 p-1"
           : "rounded-lg border border-zinc-800 bg-zinc-950/60 p-2"
       }
       style={isFull ? { height: "100dvh", width: "100vw" } : undefined}
     >
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Chart controls">
-        <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className={btn}>
+      <div className={filled ? "mb-1 flex shrink-0 flex-wrap items-center gap-1.5" : "mb-2 flex flex-wrap items-center gap-1.5"} role="toolbar" aria-label="Chart controls">
+        <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
+          className={filled ? "inline-flex min-h-6 items-center justify-center rounded border border-zinc-600 px-1.5 text-xs text-zinc-200 hover:bg-zinc-800" : btn}>
           Indicators
         </button>
+        {!compact && <>
         <span className="mx-1 h-5 w-px bg-zinc-700" aria-hidden />
         <button type="button" className={btn} aria-label="Zoom in" title="Zoom in (+)" disabled={v.count <= Math.min(20, total)} onClick={() => zoomBy(1.6)}>+</button>
         <button type="button" className={btn} aria-label="Zoom out" title="Zoom out (−)" disabled={zoomedOut} onClick={() => zoomBy(1 / 1.6)}>−</button>
@@ -862,6 +1024,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
           onClick={() => (isFull ? exitFull() : void enterFull())}>
           {isFull ? "Exit full screen" : "Full screen"}
         </button>
+        </>}
         <span className="ms-auto font-mono text-[11px] text-zinc-500" data-testid="chart-bars">{v.count} / {total} bars</span>
       </div>
       {projection && (
@@ -883,7 +1046,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       {menuOpen && (
         <fieldset className="mb-2 grid gap-2 rounded border border-zinc-700 p-2 text-sm text-zinc-200 sm:grid-cols-2">
           <legend>Chart indicators</legend>
-          {LAYER_IDS.map((id) => {
+          {LAYER_IDS.filter((id) => !compact || (id !== "macd" && id !== "volume")).map((id) => {
             const average = id in DEFAULT_PERIODS ? id as Average : null;
             const period = average ? periods[average] : null;
             const enabled = !hidden.includes(id);
@@ -922,7 +1085,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
               </div>
             );
           })}
-          {OPTIN_IDS.map((id) => (
+          {OPTIN_IDS.filter((id) => !compact || (id !== "fund-ribbon" && id !== "fund-panel")).map((id) => (
             <div key={id} className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={optIns.has(id)} onChange={(event) => optIns.set(id, event.target.checked)} />
@@ -934,9 +1097,10 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
             onClick={() => { updateSettings(DEFAULT_SETTINGS); clearChartOptIn(); }}>Reset to defaults</button>
         </fieldset>
       )}
-      <div ref={plotRef} className={isFull ? "min-h-0 flex-1" : undefined}>
+      <div ref={plotRef} className={isFull ? "min-h-0 flex-1" : filled ? "min-h-0 flex-1 overflow-hidden" : undefined}>
       <svg
         ref={svgRef}
+        data-testid={tid("svg")}
         viewBox={`0 0 ${viewW} ${viewH}`}
         className="w-full select-none"
         data-reflect={reflect ? "1" : undefined}
@@ -978,6 +1142,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         )}
         {simStatic}
         {simCandles}
+        {linkStatic}
+        {linkGuide}
         {hover && (
           <g>
             <line x1={x(activeIdx)} y1={PAD_T} x2={x(activeIdx)} y2={plotBottom} stroke="var(--color-zinc-600)" strokeWidth={1} strokeDasharray="3 3" />
@@ -994,8 +1160,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         </p>
       )}
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className={filled ? "mt-0.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]" : "mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]"}>
+        {!filled && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {series.map((s, i) => (
             <span key={i} className="flex items-center gap-1.5 text-zinc-400">
               <span className="inline-block h-2 w-3 rounded-sm" style={{ background: s.color }} />
@@ -1010,7 +1176,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
             <span className="inline-block h-2 w-3 rounded-sm bg-emerald-400/70" />
             MACD hist
           </span>}
-        </div>
+        </div>}
         {hover && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-zinc-300" aria-live="polite" data-testid="chart-readout">
             <span className="text-zinc-500">{fmtTime(hover.time)}{perBar > 1 ? ` · ${perBar} bars per candle` : ""}</span>
@@ -1029,7 +1195,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
           </div>
         )}
       </div>
-      {!isFull && (
+      {!isFull && !compact && (
         <p className="mt-1 px-1 text-[10px] text-zinc-600">
           Tap or hover to inspect · pinch or Ctrl/⌘ + scroll to zoom · drag to pan · double-tap to reset · F for full screen.
         </p>

@@ -538,7 +538,7 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
       // v2.9 (WP36): workspace rules first, so Telegram/webhook rule alerts go out in this cycle's flush.
       result.alerts += evaluateWorkspaceAlerts(outDir, catchUp, live, result.ok && rankUniverse && tf !== "1M"
         ? { bar: result.newestBarOpen, intervalMs, symbols: rankUniverse } : undefined,
-        { klinesOf, intervalMs, profile: config.profile ?? null, route: (e, channel) => alerter.rule(e, channel, now) });
+        { klinesOf, intervalMs, profile: config.profile ?? null, route: (e, channel) => alerter.rule(e, channel, now), warn: (m) => log(`warning: ${m}`) });
       await alerter.flush(signal, now);
     } catch (error) {
       pushError(`alerts: ${error instanceof Error ? error.message : error}`);

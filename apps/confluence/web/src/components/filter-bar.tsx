@@ -1,15 +1,15 @@
 "use client";
 /**
- * filter-bar.tsx — v2.9 (WP32, ADR-0024): the Scanner's filter bar. Timeframes (up to 3, base first), condition chips
+ * filter-bar.tsx — v2.9 (WP32, ADR-0024): the Scanner's filter bar. Timeframes (up to 4 since v2.10, base first), condition chips
  * with their timeframe, "+ Condition", match all/any, presets and Clear, the match count, and the venue-limit notice
  * with "Check anyway" / "View on …". Filtering only: it never changes a score, a vote or the ledger.
  */
 import { useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { MAX_CONDITIONS, MAX_TFS, validateRuleSet, type Condition, type Group, type RuleSet } from "@/lib/conditions";
+import { MAX_CONDITIONS, MAX_TFS, reindexCondition, validateRuleSet, type Condition, type Group, type RuleSet } from "@/lib/conditions";
 import { CONDITION_TFS, tfMs } from "@/lib/conditions-tf";
 import { PRESETS, presetRuleSet, type PresetId } from "@/lib/conditions-presets";
-import { ALT_VENUES, type Regime } from "@/lib/rule-scan";
+import { ALT_VENUES, effectiveLevels, levelsChoices, swingLevelParams, type Regime } from "@/lib/rule-scan";
 import type { RulePrompt } from "@/lib/use-rule-scan";
 import { VOTING_SLOT_IDS } from "@/lib/indicators";
 
@@ -32,7 +32,7 @@ function levelName(level: number, t: T): string {
 }
 
 /** The chip text of one condition (without its timeframe tag). */
-export function conditionLabel(c: Condition, t: T): string {
+export function conditionLabel(c: Condition, t: T, tfs?: readonly string[]): string {
   const p = c.params as Record<string, string | number>;
   let s: string;
   switch (c.kind) {
@@ -52,6 +52,13 @@ export function conditionLabel(c: Condition, t: T): string {
     case "squeeze": s = t("rules.k.squeeze"); break;
     case "relVolume": s = t("rules.k.relVolume", { x: p.x }); break;
     case "change": s = t("rules.k.change", { n: p.bars, op: op(p.op), x: p.x }); break;
+    // v2.10 (D2): with the rule's timeframes known, name the levels' timeframe when it is not the condition's own.
+    case "swingLevel": {
+      s = t(p.dir === "down" ? "rules.k.slDown" : "rules.k.slUp", { size: t(`rules.size.${p.size ?? "medium"}`) });
+      const lv = p.levels === undefined ? undefined : tfs?.[Number(p.levels)];
+      if (lv && Number(p.levels) !== (c.tf ?? 0)) s = `${s} · ${lv}`;
+      break;
+    }
   }
   if ((c.within ?? 1) > 1) s = t("rules.within", { label: s, n: c.within });
   return c.not ? t("rules.not", { label: s }) : s;
@@ -60,7 +67,7 @@ export function conditionLabel(c: Condition, t: T): string {
 /* -------------------------------------------------------------------- condition editor templates */
 
 type Field = { key: string; label: string; kind: "num" | "select"; options?: { value: string | number; label: string }[]; min?: number; max?: number; step?: number };
-interface Template { id: string; kind: Condition["kind"]; fixed: Record<string, string | number>; fields: (t: T) => Field[]; defaults: Record<string, string | number> }
+interface Template { id: string; kind: Condition["kind"]; fixed: Record<string, string | number>; fields: (t: T, tfs: string[], tf: number) => Field[]; defaults: Record<string, string | number> }
 
 const OPS = [{ value: "gte", label: "≥" }, { value: "lte", label: "≤" }];
 const TEMPLATES: Template[] = [
@@ -85,6 +92,9 @@ const TEMPLATES: Template[] = [
     { key: "lo", label: t("rules.p.from"), kind: "select", options: FIB_OPTS }, { key: "hi", label: t("rules.p.to"), kind: "select", options: FIB_OPTS }] },
   { id: "ewUp", kind: "elliott", fixed: { dir: "up" }, defaults: { size: "medium" }, fields: (t) => [sizeField(t)] },
   { id: "ewDown", kind: "elliott", fixed: { dir: "down" }, defaults: { size: "medium" }, fields: (t) => [sizeField(t)] },
+  // "Levels from" defaults to the condition's own timeframe (no `levels` in the defaults; see effectiveLevels).
+  { id: "slUp", kind: "swingLevel", fixed: { dir: "up" }, defaults: { size: "medium" }, fields: (t, tfs, tf) => [sizeField(t), levelsField(t, tfs, tf)] },
+  { id: "slDown", kind: "swingLevel", fixed: { dir: "down" }, defaults: { size: "medium" }, fields: (t, tfs, tf) => [sizeField(t), levelsField(t, tfs, tf)] },
   { id: "efficiency", kind: "efficiency", fixed: {}, defaults: { op: "gte", x: 0.4 }, fields: (t) => [{ key: "op", label: t("rules.p.op"), kind: "select", options: OPS }, { key: "x", label: t("rules.p.value"), kind: "num", min: 0, max: 1, step: 0.05 }] },
   { id: "adx", kind: "adx", fixed: {}, defaults: { op: "gte", x: 25 }, fields: (t) => [{ key: "op", label: t("rules.p.op"), kind: "select", options: OPS }, { key: "x", label: t("rules.p.value"), kind: "num", min: 0, max: 100, step: 1 }] },
   { id: "rsi", kind: "rsi", fixed: {}, defaults: { lo: 40, hi: 60 }, fields: (t) => [{ key: "lo", label: t("rules.p.from"), kind: "num", min: 0, max: 100, step: 1 }, { key: "hi", label: t("rules.p.to"), kind: "num", min: 0, max: 100, step: 1 }] },
@@ -103,6 +113,13 @@ function maFields(t: T): Field[] {
 function sizeField(t: T): Field {
   return { key: "size", label: t("rules.p.size"), kind: "select", options: ["small", "medium", "large"].map((v) => ({ value: v, label: t(`rules.size.${v}`) })) };
 }
+/**
+ * v2.10 (D2): the timeframe whose confirmed swings give a swingLevel's level (index into the rule's timeframes). M3: only
+ * the condition's own timeframe and those above it are offered.
+ */
+function levelsField(t: T, tfs: string[], tf: number): Field {
+  return { key: "levels", label: t("rules.p.levels"), kind: "select", options: levelsChoices(tfs.length, tf).map((j) => ({ value: j, label: tfs[j] })) };
+}
 function templateName(tp: Template, t: T): string {
   return conditionLabel({ kind: tp.kind, params: { ...tp.defaults, ...tp.fixed } }, t);
 }
@@ -117,12 +134,17 @@ function ConditionEditor({ tfs, t, onAdd, onCancel }: { tfs: string[]; t: T; onA
   const [not, setNot] = useState(false);
   const [err, setErr] = useState("");
   const pick = (id: string) => { const n = TEMPLATES.find((x) => x.id === id)!; setTplId(id); setVals(n.defaults); setErr(""); };
+  // M3: "Levels from" shows the condition's own timeframe until a higher one is chosen (and moves up with it).
+  const levelsNow = effectiveLevels(vals.levels === undefined || vals.levels === "" ? undefined : Number(vals.levels), tf);
+  const valueOf = (key: string) => (key === "levels" ? levelsNow : vals[key]);
   const submit = () => {
-    const params: Record<string, string | number> = { ...tpl.fixed };
-    for (const f of tpl.fields(t)) {
-      const raw = vals[f.key];
-      params[f.key] = f.kind === "num" || typeof tpl.defaults[f.key] === "number" ? Number(raw) : String(raw);
+    let params: Record<string, string | number> = { ...tpl.fixed };
+    for (const f of tpl.fields(t, tfs, tf)) {
+      const raw = valueOf(f.key);
+      params[f.key] = f.kind === "num" || typeof tpl.defaults[f.key] === "number" || f.key === "levels" ? Number(raw) : String(raw);
     }
+    // M3: `levels` equal to the condition's own timeframe is left out (one fingerprint for the same logic).
+    if (tpl.kind === "swingLevel") params = swingLevelParams(params, tf) as Record<string, string | number>;
     const cond: Condition = { kind: tpl.kind, params, ...(tf ? { tf } : {}), ...(within > 1 ? { within } : {}), ...(not ? { not: true } : {}) };
     const v = validateRuleSet({ v: 1, tfs, root: { op: "all", items: [cond] } });
     if (!v.ok) { setErr(t("rules.invalid")); return; }
@@ -138,10 +160,10 @@ function ConditionEditor({ tfs, t, onAdd, onCancel }: { tfs: string[]; t: T; onA
           {TEMPLATES.map((x) => <option key={x.id} value={x.id}>{templateName(x, t)}</option>)}
         </select>
       </div>
-      {tpl.fields(t).map((f) => (
+      {tpl.fields(t, tfs, tf).map((f) => (
         <div key={f.key} className="grid gap-0.5"><label htmlFor={`${uid}-${f.key}`}>{f.label}</label>
           {f.kind === "select" ? (
-            <select id={`${uid}-${f.key}`} className={cls} value={String(vals[f.key])} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}>
+            <select id={`${uid}-${f.key}`} className={cls} value={String(valueOf(f.key))} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}>
               {f.options!.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
             </select>
           ) : (
@@ -218,9 +240,8 @@ export function RuleChips({ rules, baseTf, onChange, t, fixedTfs, presets = true
     // Conditions on the removed timeframe go with it; later timeframes shift down by one.
     const fix = (n: Condition | Group): (Condition | Group)[] => {
       if ("op" in n) { const it = n.items.flatMap(fix); return it.length ? [{ ...n, items: it }] : []; }
-      const tf = n.tf ?? 0;
-      if (tf === j) return [];
-      return [tf > j ? { ...n, tf: tf - 1 } : n];
+      const r = reindexCondition(n, (x) => (x === j ? -1 : x > j ? x - 1 : x));
+      return r ? [r] : [];
     };
     const root = fix(rules.root)[0] as Group | undefined;
     const next = { ...rules, tfs: rules.tfs.filter((_, x) => x !== j), root: root ?? { op: rules.root.op, items: [] } };
@@ -263,9 +284,9 @@ export function RuleChips({ rules, baseTf, onChange, t, fixedTfs, presets = true
       {items.map((it, i) => (
         <span key={i} className={chip} data-testid="rule-chip">
           {"op" in it ? (
-            <span>{leaves(it).map((c) => `${tfs[c.tf ?? 0]} ${conditionLabel(c, t)}`).join(it.op === "any" ? ` ${t("rules.or")} ` : " · ")}</span>
+            <span>{leaves(it).map((c) => `${tfs[c.tf ?? 0]} ${conditionLabel(c, t, tfs)}`).join(it.op === "any" ? ` ${t("rules.or")} ` : " · ")}</span>
           ) : (
-            <><span className="font-mono text-[10px] text-zinc-500">{tfs[it.tf ?? 0]}</span><span>{conditionLabel(it, t)}</span></>
+            <><span className="font-mono text-[10px] text-zinc-500">{tfs[it.tf ?? 0]}</span><span>{conditionLabel(it, t, tfs)}</span></>
           )}
           <button type="button" aria-label={t("rules.remove", { label: "op" in it ? leaves(it).map((c) => conditionLabel(c, t)).join(", ") : conditionLabel(it, t) })}
             onClick={() => removeItem(i)} className="text-zinc-500 hover:text-zinc-200"><X className="h-3 w-3" aria-hidden="true" /></button>
