@@ -3994,14 +3994,38 @@ async function hdPinnedBoxes(w, h, lang) {
     await asset.selectOption("BTCUSDT");
     await settled(p);
     const stripBefore = await stripOf(p);
-    // Hover the 15m pane by keyboard: End = newest closed candle (closes 10:00), each ← one candle back.
-    const hoverAt = async (back) => {
+    // Hover the 15m pane by keyboard (End = newest closed candle, closing 10:00; ← / → one candle) until the pane's own
+    // readout names the candle that closes at `close` — the candle is picked by its time, not by counting key presses —
+    // then wait until the linked hover has reached the panes (the 15m pane's guide on that candle) before reading them.
+    // WP41 (CI, PR #36): the panes were read a fixed 150 ms after the last key while the linked re-render of the four panes
+    // (the hover is reported from an effect) was still pending, so the guides were one candle behind on a slow runner.
+    const newest15 = barStart(T, H15) - H15;
+    const opens15 = Array.from({ length: 400 }, (_, i) => newest15 - i * H15);
+    const readout15 = () => p.evaluate(() => (document.querySelector('[data-testid="mtf-pane-15m"] [data-testid="chart-readout"] span')?.textContent ?? "").split(" · ")[0].trim());
+    const hoverAt = async (close) => {
+      const target = close - H15;
+      // The readout's labels for the candidate candles, formatted by the page itself (same locale, time zone and format).
+      const labels = await p.evaluate((ts) => ts.map((t) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })), opens15);
       const svg = p.getByTestId("mtf-15m-svg");
       await svg.focus();
       await p.keyboard.press("End");
-      for (let i = 0; i < back; i++) await p.keyboard.press("ArrowLeft");
-      await p.waitForTimeout(150);
-      return p.evaluate(() => ["1d", "4h", "1h", "15m"].map((tf) => {
+      let shown = null;
+      for (let i = 0; i < 2 * opens15.length; i++) {
+        const k = labels.indexOf(await readout15());
+        shown = k < 0 ? null : opens15[k];
+        if (shown === target) break;
+        await p.keyboard.press(shown === null || shown > target ? "ArrowLeft" : "ArrowRight");
+      }
+      const back = (newest15 - target) / H15;
+      await p.waitForFunction((b) => {
+        const svg = document.querySelector('[data-testid="mtf-15m-svg"]');
+        const bars = /(\d+) \//.exec(document.querySelector('[data-testid="mtf-pane-15m"] [data-testid="chart-bars"]')?.textContent ?? "");
+        const g = svg?.querySelector('[data-testid="mtf-15m-guide"]');
+        if (!svg || !bars || !g) return false;
+        const step = (svg.viewBox.baseVal.width - 72) / Number(bars[1]);
+        return Math.abs(Number(g.getAttribute("x1")) - (8 + (Number(bars[1]) - 1 - b + 0.5) * step)) < 0.5;
+      }, back, { timeout: 10000 }).catch(() => null);
+      const panes = await p.evaluate(() => ["1d", "4h", "1h", "15m"].map((tf) => {
         const svg = document.querySelector(`[data-testid="mtf-${tf}-svg"]`);
         const bars = /(\d+) \//.exec(document.querySelector(`[data-testid="mtf-pane-${tf}"] [data-testid="chart-bars"]`)?.textContent ?? "");
         const g = svg?.querySelector(`[data-testid="mtf-${tf}-guide"]`);
@@ -4009,6 +4033,7 @@ async function hdPinnedBoxes(w, h, lang) {
         const step = svg && bars ? (svg.viewBox.baseVal.width - 72) / Number(bars[1]) : NaN;
         return { tf, guide: g ? Number(g.getAttribute("x1")) : null, forming: f ? Number(f.getAttribute("x")) : null, step, bars: bars ? Number(bars[1]) : null };
       }));
+      return { panes, hovered: shown === null ? null : new Date(shown).toISOString() };
     };
     // M9: where the guide must be on every pane (forming or not): the centre of the candle containing (close − 1 ms) —
     // the pane shows its newest `bars` closed candles, so that candle's slot is bars − 1 − (newest open − its open) / step.
@@ -4017,17 +4042,17 @@ async function hdPinnedBoxes(w, h, lang) {
       const ms = STEP[x.tf], open = barStart(close - 1, ms), newest = barStart(T, ms) - ms;
       return 8 + (x.bars - 1 - (newest - open) / ms + 0.5) * x.step;
     };
-    // 45 back: the 15m candle closing 22:45 on 8 Dec — inside a forming 1h (22:00), 4h (20:00) and 1d (8 Dec) candle.
-    const h1 = await hoverAt(45);
-    // 56 back: closing 20:00 — the 1h and 4h candles closing at 20:00 are closed; the 8 Dec candle is still forming.
-    const h2 = await hoverAt(56);
+    const c1 = barStart(T, H15) - 45 * H15, c2 = barStart(T, H15) - 56 * H15; // 22:45 and 20:00 on 8 Dec
+    // The 15m candle closing 22:45 on 8 Dec — inside a forming 1h (22:00), 4h (20:00) and 1d (8 Dec) candle.
+    const h1 = await hoverAt(c1);
+    // The 15m candle closing 20:00 — the 1h and 4h candles closing at 20:00 are closed; the 8 Dec candle is still forming.
+    const h2 = await hoverAt(c2);
     const stripHover = await stripOf(p);
-    const shadeOk = (h, formingTfs, close) => h.every((x) => x.guide !== null && Math.abs(x.guide - guideAt(x, close)) < 0.5 && (formingTfs.includes(x.tf)
+    const shadeOk = (h, formingTfs, close) => h.hovered === new Date(close - H15).toISOString() && h.panes.every((x) => x.guide !== null && Math.abs(x.guide - guideAt(x, close)) < 0.5 && (formingTfs.includes(x.tf)
       ? x.forming !== null && Math.abs(x.guide - (x.forming + x.step / 2)) < 0.5 : x.forming === null));
-    const c1 = barStart(T, H15) - 45 * H15, c2 = barStart(T, H15) - 56 * H15; // 22:45 and 20:00
     record("MTF-2", "Linked crosshair: hovering a 15m candle draws a guide on all four panes at the candle that contains it; higher candles still forming at that time are shaded from that candle (22:45 → 1h, 4h and 1d forming; 20:00 → only 1d, as the 1h and 4h candles closing at 20:00 are closed); the strip does not change on hover",
       shadeOk(h1, ["1h", "4h", "1d"], c1) && shadeOk(h2, ["1d"], c2) && JSON.stringify(stripHover) === JSON.stringify(stripBefore),
-      { h1: h1.map((x) => ({ ...x, want: guideAt(x, c1) })), h2: h2.map((x) => ({ ...x, want: guideAt(x, c2) })) });
+      { h1: { hovered: h1.hovered, panes: h1.panes.map((x) => ({ ...x, want: guideAt(x, c1) })) }, h2: { hovered: h2.hovered, panes: h2.panes.map((x) => ({ ...x, want: guideAt(x, c2) })) } });
 
     // MTF-3: the structure (1h) pane draws its confirmed swings itself, and the entry pane's dashed levels are the same
     // levels (same prices and start times, one array from the same series); each starts at the close of the candle that
@@ -4236,28 +4261,45 @@ async function hdPinnedBoxes(w, h, lang) {
     }
   /* MTF-7: a rate-tight venue (Coins.ph) asks before loading and offers "View on …"; declining sends nothing. */
   {
+    // WP41 (CI, PR #36): the page clock starts at a fixed time (Wednesday 9 Dec 2026, 10:07 UTC) and then runs (Coins.ph
+    // pacing needs a running clock); the mocked candles follow the same clock, so bar edges do not depend on the time of day.
+    const T7 = Date.UTC(2026, 11, 9, 10, 7, 0);
+    let t7 = null;
+    const now7 = () => (t7 === null ? T7 : T7 + (Date.now() - t7));
     const c = await newContext(browser, { timezoneId: "Asia/Manila" });
-    await mockExchanges(c, null);
+    await mockExchanges(c, null, { now: () => now7() });
     const klx = [];
     await c.route(/^https:\/\/api\.pro\.coins\.ph\//, (route) => route.abort());
     await c.route(/\/x\/coinsph\/openapi\//, (route) => {
       const u = new URL(route.request().url());
       const json = (b) => route.fulfill({ status: 200, contentType: "text/plain;charset=UTF-8", body: JSON.stringify(b) });
       const pairs = ["BTC", "ETH", "SOL", "DOGE", "USDT"];
-      if (u.pathname.endsWith("/exchangeInfo")) return json({ timezone: "UTC", serverTime: Date.now(), symbols: pairs.map((b) => ({ symbol: `${b}PHP`, status: "trading", baseAsset: b, quoteAsset: "PHP" })) });
+      if (u.pathname.endsWith("/exchangeInfo")) return json({ timezone: "UTC", serverTime: now7(), symbols: pairs.map((b) => ({ symbol: `${b}PHP`, status: "trading", baseAsset: b, quoteAsset: "PHP" })) });
       if (u.pathname.endsWith("/ticker/24hr")) return json(pairs.map((b, i) => ({ symbol: `${b}PHP`, lastPrice: b === "USDT" ? "63" : "101", openPrice: "100", priceChangePercent: "1", quoteVolume: String(9e8 - i) })));
       if (u.pathname.endsWith("/klines")) klx.push({ sym: u.searchParams.get("symbol"), iv: u.searchParams.get("interval") });
-      return json(klines(u.searchParams.get("symbol") || "X", Math.min(1000, Number(u.searchParams.get("limit") || 200)), stepOf(u)));
+      return json(klines(u.searchParams.get("symbol") || "X", Math.min(1000, Number(u.searchParams.get("limit") || 200)), stepOf(u), now7()));
     });
     const p = await c.newPage();
+    await p.clock.install({ time: T7 });
+    t7 = Date.now();
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
     await p.locator('header [role="combobox"]').nth(1).click();
     await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
     await p.waitForFunction(() => /PHP/.test(document.querySelector("tbody tr")?.textContent ?? "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
-    // After the scan's own follow-ups (the daily-bar feed) have stopped.
+    // After the scan's own follow-ups have stopped: the daily-bar feed has asked for the 1d series of every scanned pair (one
+    // request per pair, paced by the venue gate — gaps of more than 2 s on a busy runner, so "quiet for 2 s" alone was not
+    // enough: in CI the feed's ETHPHP, DOGEPHP and SOLPHP 1d requests landed after the baseline and were counted as the
+    // workspace's), and then nothing for 2 s.
+    const feedDone = () => {
+      const scanned = new Set(klx.filter((x) => x.iv === "4h").map((x) => x.sym));
+      const daily = new Set(klx.filter((x) => x.iv === "1d").map((x) => x.sym));
+      return scanned.size > 0 && [...scanned].every((s) => daily.has(s));
+    };
+    for (let t = 0; !feedDone() && t < 90000; t += 250) await p.waitForTimeout(250);
     await quiet(p, klx, 2000);
+    const feed = { done: feedDone(), daily: klx.filter((x) => x.iv === "1d").map((x) => x.sym) };
     const extra = () => klx.filter((x) => x.iv !== "4h");
     const before = extra().length;
     await p.getByTestId("ws-mtf").click();
@@ -4270,8 +4312,9 @@ async function hdPinnedBoxes(w, h, lang) {
       buttons: await prompt.getByRole("button").allTextContents().catch(() => []), panes: await p.locator('[data-testid^="mtf-pane-"]').evaluateAll((xs) => xs.map((x) => `${x.getAttribute("data-testid").slice(9)}:${x.getAttribute("data-status")}`)),
       sent: extra().slice(before).map((x) => `${x.sym} ${x.iv}`),
     };
-    // "Load" on another asset loads only the series asked for (1d may come from the history stored by the daily-bar feed).
-    const second = (await p.getByTestId("mtf-asset").locator("option").nth(1).getAttribute("value")) ?? "";
+    // "Load" on another asset (pinned: ETHPHP, not the second option, whose place follows the scores) loads only the
+    // series asked for (1d may come from the history stored by the daily-bar feed).
+    const second = first === "ETHPHP" ? "SOLPHP" : "ETHPHP";
     await p.getByTestId("mtf-asset").selectOption(second);
     await p.getByTestId("mtf-load").click();
     await settled(p);
@@ -4290,7 +4333,7 @@ async function hdPinnedBoxes(w, h, lang) {
         && ask.sent.length === 0 && ["1d:wait", "4h:ok", "1h:wait", "15m:wait"].every((x) => ask.panes.includes(x))
         && loaded.reqs.length <= 3 && loaded.reqs.every((iv) => ["1d", "1h", "15m"].includes(iv)) && loaded.reqs.includes("1h") && loaded.reqs.includes("15m")
         && loaded.panes.every((x) => x === "ok") && loaded.prompt === 0 && again.prompt === 1 && again.sentFirst === 0 && /Binance Spot/.test(again.source),
-      { ask, loaded, again });
+      { ask, loaded, again, feed });
     await c.close();
   }
   /* MTF-8: a tokenised stock — session candles only, and the entry pane hidden while the stock market is closed. */
