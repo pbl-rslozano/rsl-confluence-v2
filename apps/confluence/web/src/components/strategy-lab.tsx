@@ -11,7 +11,7 @@ import { RuleChips } from "@/components/filter-bar";
 import type { RuleSet } from "@/lib/conditions";
 import { tfMs } from "@/lib/conditions-tf";
 import type { Kline } from "@/lib/indicators";
-import { costsFor, type AssetClass } from "@/lib/ledger-metrics";
+import { costsForPair, type AssetClass } from "@/lib/ledger-metrics";
 import { defaultStrategy, strategyId, validateStrategy, type BacktestResult, type Strategy } from "@/lib/strategy";
 import { runBacktestAsync } from "@/lib/report-runner";
 import type { BacktestRequest } from "@/lib/strategy-run";
@@ -111,7 +111,8 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
   const v = validateStrategy(strategy);
   const noEntry = strategy.entry.root.items.length === 0;
   const universe = useMemo(() => [...rows].sort((a, b) => a.rank - b.rank).slice(0, LAB_MAX_ASSETS), [rows]);
-  const costs = costsFor(source, "crypto");
+  // v2.10 (F2): the shown costs follow the list's quote (Upbit KRW markets are cheaper).
+  const costs = costsForPair(source, "crypto", universe[0]?.pair ?? "");
 
   const persist = async (next: Saved[]) => { await port.put("preferences", "lab-strategies-v1", { version: 1, items: next }); setSaved(next); };
   const save = async () => {
@@ -156,7 +157,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
           if (!h?.length) missing.set(tfs[j], (missing.get(tfs[j]) ?? 0) + 1);
           series.push(h?.length ? { k: h, intervalMs: tfMs(tfs[j]) ?? 0 } : null);
         }
-        assets.push({ pair: row.pair, series, costs: costsFor(source, row.assetClass), assetClass: row.assetClass });
+        assets.push({ pair: row.pair, series, costs: costsForPair(source, row.assetClass, row.pair), assetClass: row.assetClass });
         done++;
       }
       setWarn([...missing].map(([tf, n]) => t("lab.htfMissing", { tf, n })));

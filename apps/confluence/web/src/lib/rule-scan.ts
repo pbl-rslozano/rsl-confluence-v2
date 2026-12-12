@@ -99,6 +99,11 @@ export function regimeOf(k: readonly Kline[], tf: string): Regime | null {
   const bull = ask("bullTrend"), bear = ask("bearTrend"), range = ask("sideways");
   if (bull) return "bull";
   if (bear) return "bear";
+  // v2.10 (F1): no squeeze/range tag while the trend presets are still warming up — that would be a guess. An "all"
+  // group can answer false before its EMA 200 is warm, so ask the EMA 200 condition itself.
+  if (bull === null || bear === null) return null;
+  const ema200 = evaluateLast(prepare({ v: 1, tfs: [tf], root: { op: "all", items: [{ kind: "ma", params: { type: "ema", len: 200, side: "above" } }] } }, [{ k }])).value;
+  if (ema200 === null) return null;
   if (squeeze) return "squeeze";
   if (range) return "range";
   // Not every regime could be answered yet (warm-up): no tag rather than a guess.

@@ -25,6 +25,7 @@
  */
 import { atr as atrSeries, type Kline } from "./indicators";
 import { detectSplit } from "./splits";
+import { splitPair } from "./quotes";
 import { ENGINE_BARS } from "./engine-window";
 import { FR_MAX, OI_CHG_MAX, OI_CHG_MIN } from "./derivatives-context";
 import type { RadarContext } from "./radar/snapshot";
@@ -226,6 +227,11 @@ export function costsFor(source: string, ac: AssetClass, measuredSlipBps?: numbe
     : base.slipBps + (CLASS_EXTRA_SLIP_BPS[ac] ?? 0);
   const fee = quote ? QUOTE_FEE_BPS[source]?.[quote.toUpperCase()] : undefined;
   return { ...base, ...(fee !== undefined ? { feeBps: fee } : {}), slipBps: slip };
+}
+
+/** v2.10 (F2): costs for one pair — its quote picks a cheaper fee where the venue has one (Upbit KRW markets). */
+export function costsForPair(source: string, ac: AssetClass, pair: string): CostModel {
+  return costsFor(source, ac, undefined, splitPair(pair, source).quote);
 }
 
 export const DEFAULT_HORIZONS = [1, 3, 6, 12, 24];
