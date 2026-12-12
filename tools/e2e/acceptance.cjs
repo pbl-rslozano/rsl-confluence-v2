@@ -33,14 +33,21 @@ const record = (id, name, pass, evidence) => {
 
 /* ---------- deterministic exchange mock ---------- */
 const H15 = 15 * 60e3;
+// v2.10 (WP41): weekly bars open on Monday 00:00 UTC (the venues' week edge; F3 drops weekly candles off that edge).
+const W1 = 7 * 864e5, MONDAY0 = 4 * 864e5;
 // Bar length from the request (Binance "1h", Bybit "60", Bitget "1h"/"15min").
 function stepOf(u) {
   const v = u.searchParams.get("interval") || u.searchParams.get("granularity") || "15m";
-  const map = { "1m": 60e3, "5m": 3e5, "15m": H15, "1h": 36e5, "4h": 144e5, "1d": 864e5, "60": 36e5, "240": 144e5, "15": H15, D: 864e5, "15min": H15, "1day": 864e5, "1Dutc": 864e5, "4H": 144e5, "1H": 36e5 };
+  const map = { "1m": 60e3, "5m": 3e5, "15m": H15, "1h": 36e5, "4h": 144e5, "1d": 864e5, "1w": W1, "60": 36e5, "240": 144e5, "15": H15, D: 864e5, W: W1, "15min": H15, "1day": 864e5, "1week": W1, "1Dutc": 864e5, "1Wutc": W1, "4H": 144e5, "1H": 36e5 };
   return map[v] ?? H15;
 }
+/** Open time of the bar of length `step` that contains `now` (epoch-aligned; weeks from Monday 00:00 UTC). */
+function barStart(now, step) {
+  const a = step === W1 ? MONDAY0 : 0;
+  return Math.floor((now - a) / step) * step + a;
+}
 function klines(sym, n = 200, step = H15, now = Date.now()) {
-  const start = Math.floor(now / step) * step - n * step;
+  const start = barStart(now, step) - n * step;
   let px = 100, s = [...sym].reduce((a, c) => a + c.charCodeAt(0), 7);
   const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647 - 0.5; };
   const drift = sym.startsWith("BTC") ? 0.004 : sym.startsWith("ETH") ? -0.004 : 0;
@@ -51,7 +58,7 @@ function klines(sym, n = 200, step = H15, now = Date.now()) {
 /** v2.8 (K-Dense v2 round 3, SC-2): a daily zig-zag (20 days up, 20 days down, with small noise) so the Fund trend
  *  changes state through the chart's history; same row shape as klines(). */
 function zigzagDaily(sym, n = 200, step = 864e5, now = Date.now()) {
-  const start = Math.floor(now / step) * step - n * step;
+  const start = barStart(now, step) - n * step;
   let px = 100, s = [...sym].reduce((a, c) => a + c.charCodeAt(0), 11);
   const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647 - 0.5; };
   const out = [];
@@ -3452,10 +3459,12 @@ async function hdPinnedBoxes(w, h, lang) {
     const rowsN = await p.locator("tbody tr:has(td button)").count();
     const lab = p.getByTestId("strategy-lab");
     // SL-1: at rest the list toolbar carries the workspace switch with Scanner selected; no Lab.
+    // v2.10 (WP41): the toolbar also carries Paper & Alerts (v2.9) and Multi-timeframe; none of them is open at rest.
     const sl1 = { scanner: await p.getByTestId("ws-scanner").getAttribute("aria-pressed"), lab: await p.getByTestId("ws-lab").getAttribute("aria-pressed"), section: await lab.count(),
-      inToolbar: await p.getByTestId("ws-lab").evaluate((el) => !!el.closest("main") && !el.closest("header")) };
-    record("SL-1", "Workspaces at rest: Scanner · Strategy Lab in the list toolbar (not the header), Scanner selected, no Strategy Lab section",
-      sl1.scanner === "true" && sl1.lab === "false" && sl1.section === 0 && sl1.inToolbar, sl1);
+      inToolbar: await p.getByTestId("ws-lab").evaluate((el) => !!el.closest("main") && !el.closest("header")),
+      others: [await p.getByTestId("ws-alerts").getAttribute("aria-pressed"), await p.getByTestId("ws-mtf").getAttribute("aria-pressed")], mtfSection: await p.getByTestId("mtf-workspace").count() };
+    record("SL-1", "Workspaces at rest: Scanner · Strategy Lab · Paper & Alerts · Multi-timeframe in the list toolbar (not the header), Scanner selected, no Strategy Lab (or Multi-timeframe) section",
+      sl1.scanner === "true" && sl1.lab === "false" && sl1.section === 0 && sl1.inToolbar && sl1.others.join() === "false,false" && sl1.mtfSection === 0, sl1);
     // SL-2: the Lab replaces the list; Build shows entry, exit and risk; no run without an entry condition.
     await p.getByTestId("ws-lab").click();
     await lab.waitFor({ timeout: 10000 });
@@ -3712,7 +3721,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
     const rowsN = await p.locator("tbody tr:has(td button)").count();
     const ws = p.getByTestId("paper-alerts");
-    // AL-1: a third workspace in the list toolbar; at rest: the information-only banner, no rules, recent alerts, paper account, forward tests, ledger.
+    // AL-1: a third workspace in the list toolbar (v2.10 WP41: a fourth, Multi-timeframe, follows it); at rest: the information-only banner, no rules, recent alerts, paper account, forward tests, ledger.
     const tabs = await p.locator('[role="group"] [data-testid^="ws-"]').allTextContents();
     await p.getByTestId("ws-alerts").click();
     await ws.waitFor({ timeout: 10000 });
@@ -3723,8 +3732,8 @@ async function hdPinnedBoxes(w, h, lang) {
       sections: await Promise.all(["al-recent", "al-paper", "al-forward", "al-ledger"].map((id) => p.getByTestId(id).count())),
       equity: ((await p.getByTestId("al-equity").textContent().catch(() => "")) ?? "").trim(), locks: ((await p.getByTestId("al-locks").textContent().catch(() => "")) ?? "").trim(),
     };
-    record("AL-1", "Workspaces Scanner · Strategy Lab · Paper & Alerts in the list toolbar; Paper & Alerts replaces the list and shows the banner (information only, never an order; Telegram and webhooks only by the recorder), no alert rules (export disabled), recent alerts, the paper account (equity, no locks), forward tests and the ledger",
-      tabs.join("|") === "Scanner|Strategy Lab|Paper & Alerts" && !al1.tableVisible && /never place or relay an order/.test(al1.banner) && /only by the recorder/.test(al1.banner)
+    record("AL-1", "Workspaces Scanner · Strategy Lab · Paper & Alerts · Multi-timeframe in the list toolbar; Paper & Alerts replaces the list and shows the banner (information only, never an order; Telegram and webhooks only by the recorder), no alert rules (export disabled), recent alerts, the paper account (equity, no locks), forward tests and the ledger",
+      tabs.join("|") === "Scanner|Strategy Lab|Paper & Alerts|Multi-timeframe" && !al1.tableVisible && /never place or relay an order/.test(al1.banner) && /only by the recorder/.test(al1.banner)
         && al1.none === 1 && al1.exportDisabled && al1.sections.every((n) => n === 1) && /^Equity [\d,]+\.\d\d$/.test(al1.equity) && al1.locks === "No locks", al1);
     // AL-2: Alert me on a saved scan with filters → an inbox rule on that scan's exchange and timeframe, switched on.
     await p.getByTestId("ws-scanner").click();
@@ -3814,6 +3823,448 @@ async function hdPinnedBoxes(w, h, lang) {
     record("AL-5", "Export for the recorder: workspace-rules.json version 2 with only the switched-on rules (scan filters → Telegram, strategy → inbox; the switched-off regime rule left out), no token, secret or URL; the browser sent nothing to Telegram, a webhook or an order endpoint",
       al5.name === "workspace-rules.json" && al5.version === 2 && al5.kinds.join(",") === "rules:telegram,strategy:inbox" && !al5.secret && /^2 switched-on rules saved as workspace-rules\.json/.test(exported) && sent.length === 0, al5);
     await c.close();
+  }
+
+  /* ===== v2.10 (WP41, ADR-0028): Multi-timeframe workspace — four linked charts and the alignment strip; display only ===== */
+  /* acceptance-ids: MTF-1, MTF-2, MTF-3, MTF-4, MTF-5, MTF-6, MTF-7, MTF-8, MTF-9, MTF-10, MTF-11, MTF-R */
+  {
+    // Fixed clock (Wednesday 9 Dec 2026, 10:07 UTC) for the page and the mocked candles, so bar edges are known: the newest
+    // closed 15m candle opens 09:45, the 1h one 09:00, the 4h one 04:00, the 1d one 8 Dec. Binance universe of 11 assets,
+    // so the background prefetch (top 10 by volume) leaves NEARUSDT (rank 11) with an empty cache. Candle shapes by symbol:
+    //   sine (BTC, ETH, …, NEAR): swinging candles (±11 % around 100, period ≈ 57 candles, a function of the candle's
+    //     open time, so every request returns the same price at the same time) — swings, flips and levels on every timeframe;
+    //   FLIPA / FLIPB: 4h and 1d rising (Master Signal BUY side), 1h falling steadily (no swing level to reclaim), 15m falling
+    //     then one +8 % candle — the 4th newest closed 15m candle (FLIPA) or the 5th (FLIPB) — then flat: one SuperTrend flip up;
+    //   YOUNG: 4h rising, only 40 daily candles (a young listing), 1h ending 3 hours early (stale).
+    const T = Date.UTC(2026, 11, 9, 10, 7, 0);
+    const H1 = 36e5, H4 = 144e5, D1 = 864e5;
+    const SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "FLIPAUSDT", "FLIPBUSDT", "YOUNGUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "NEARUSDT"];
+    const series = (sym, step, n, now = T) => {
+      let end = now;
+      if (sym === "YOUNGUSDT" && step === D1) n = Math.min(n, 40);
+      if (sym === "YOUNGUSDT" && step === H1) end = now - 3 * H1;
+      const start = barStart(end, step) - n * step;
+      let sd = [...sym].reduce((a, ch) => a + ch.charCodeAt(0), 3);
+      const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
+      const kind = sym === "YOUNGUSDT" ? (step === H15 ? "sine" : "up") : sym.startsWith("FLIP") ? (step === H15 ? "spike" : step === H1 ? "fall" : "up") : "sine";
+      const spikeBack = sym === "FLIPAUSDT" ? 4 : 5; // rows back from the forming one (row n): 4 = the 4th newest closed candle
+      const rows = [];
+      const noise = (a) => { const v = Math.sin(a * 12.9898 + sd * 78.233) * 43758.5453; return v - Math.floor(v) - 0.5; };
+      const sineAt = (a) => 100 * Math.exp(0.11 * Math.sin(a / 9) + 0.01 * noise(a));
+      let px = 100;
+      for (let i = 0; i <= n; i++) {
+        let o = px;
+        let pad = 0.001;
+        if (kind === "sine") { const a = Math.round((start + i * step) / step); o = sineAt(a - 1); px = sineAt(a); pad = 0.003; }
+        else if (kind === "up") { px *= Math.exp(0.004 + r() * 0.01); pad = 0.002; }
+        else if (kind === "fall") px *= 0.998;
+        else if (n - i > spikeBack) px *= 0.998;
+        else if (n - i === spikeBack) px *= 1.08;
+        rows.push([start + i * step, String(o), String(Math.max(o, px) * (1 + pad)), String(Math.min(o, px) * (1 - pad)), String(px), String(1000 + i), start + (i + 1) * step - 1]);
+      }
+      return rows;
+    };
+    const quiet = async (p, kl, ms = 1500) => {
+      for (let n = kl.length, q = 0, t = 0; q < ms && t < 90000; t += 250) {
+        await p.waitForTimeout(250);
+        if (kl.length === n) q += 250; else { n = kl.length; q = 0; }
+      }
+    };
+    const tickers = SYMS.map((symbol, i) => ({ symbol, openPrice: "100", lastPrice: "101", quoteVolume: String(1e9 - i * 1e6) }));
+    const mtfContext = async (opts) => {
+      const c = await newContext(browser, { timezoneId: "UTC", ...opts });
+      const kl = [];
+      await mockExchanges(c, null, { tickers, now: () => T });
+      await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, (route) => {
+        const u = new URL(route.request().url());
+        const sym = u.searchParams.get("symbol") || "X";
+        kl.push({ sym, iv: u.searchParams.get("interval") });
+        const n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(series(sym, stepOf(u), n)) });
+      });
+      const p = await c.newPage();
+      await p.clock.setFixedTime(T);
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p);
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+      // The scan's background work (other timeframes of the top 10, the daily-bar feed) has stopped for 2 s.
+      await quiet(p, kl, 2000);
+      await p.mouse.move(1, 1);
+      return { c, p, kl };
+    };
+    // Every pane loaded and scored (no "loading" reason left in the strip).
+    const settled = (p, n = 4) => p.waitForFunction((want) => {
+      const panes = [...document.querySelectorAll('[data-testid^="mtf-pane-"]')];
+      return panes.length === want && panes.every((x) => x.getAttribute("data-status") === "ok")
+        && [...document.querySelectorAll('[data-testid^="mtf-step-"]')].every((x) => x.getAttribute("data-reason") !== "mtf.r.loading");
+    }, n, { timeout: 60000 }).catch(() => null);
+    const panesOf = (p) => p.locator('[data-testid^="mtf-pane-"]').evaluateAll((xs) => xs.map((x) => ({ id: x.getAttribute("data-testid").slice(9), role: x.getAttribute("data-role"), status: x.getAttribute("data-status") })));
+    const stripOf = (p) => p.evaluate(() => {
+      const out = {};
+      for (const el of document.querySelectorAll('[data-testid^="mtf-step-"]')) {
+        out[el.getAttribute("data-testid").slice(9)] = { mark: el.getAttribute("data-mark"), reason: el.getAttribute("data-reason"), glyph: el.querySelector("span")?.textContent ?? "", text: (el.textContent ?? "").trim() };
+      }
+      out.overall = document.querySelector('[data-testid="mtf-overall"]')?.getAttribute("data-overall") ?? null;
+      return out;
+    });
+    const sideOf = (text) => (/SELL/.test(text) ? -1 : /BUY/.test(text) ? 1 : /NEUTRAL/.test(text) ? 0 : null);
+    const reqs = (kl, from, sym) => kl.slice(from).filter((x) => x.sym === sym).map((x) => x.iv);
+    const entryCut = barStart(T, H15) - 4 * H15; // open time of the 4th newest closed 15m candle (09:00)
+
+    /* ---- desktop 1280 × 900 ---- */
+    {
+    const { c, p, kl } = await mtfContext({ viewport: { width: 1280, height: 900 } });
+    const ws = p.getByTestId("mtf-workspace");
+    const asset = p.getByTestId("mtf-asset");
+    // MTF-9: nothing for the workspace before it opens; it opens on the top row, then on the last detail-sheet asset.
+    // (4h = the scan, 1d = the daily-bar feed of every row; the workspace's own are 1h, 15m and 1w.)
+    const beforeOpen = kl.filter((x) => x.sym === "NEARUSDT" && ["1h", "15m", "1w"].includes(x.iv)).length;
+    const topRow = ((await p.locator("tbody tr").first().textContent()) ?? "").trim();
+    await p.getByTestId("ws-mtf").click();
+    await ws.waitFor({ timeout: 10000 });
+    const firstAsset = { value: await asset.inputValue(), firstOption: await asset.locator("option").first().getAttribute("value"), pressed: await p.getByTestId("ws-mtf").getAttribute("aria-pressed") };
+    await p.getByTestId("ws-scanner").click();
+    await p.getByRole("button", { name: /^NEAR/ }).first().click();
+    const openBtn = p.getByTestId("open-mtf");
+    await openBtn.waitFor({ timeout: 15000 });
+    await quiet(p, kl);
+    const k0 = kl.length;
+    await openBtn.click();
+    await ws.waitFor({ timeout: 10000 });
+    await p.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    const landed = { value: await asset.inputValue(), sheet: await p.locator('[role="dialog"]').count() };
+    await settled(p);
+    // MTF-5: an empty cache costs at most 4 candle requests (the scan row covers 4h).
+    const openReqs = reqs(kl, k0, "NEARUSDT");
+    const panesA = await panesOf(p);
+    // Desktop: the strip and both rows of the 2 × 2 grid fit a 1280 × 900 window (no page or list scrolling).
+    const fit = await p.evaluate(() => {
+      const w = document.querySelector('[data-testid="mtf-workspace"]');
+      const sc = w.parentElement;
+      const bottom = Math.max(...[...document.querySelectorAll('[data-testid^="mtf-pane-"]')].map((x) => x.getBoundingClientRect().bottom));
+      const svgs = [...document.querySelectorAll('svg[data-testid^="mtf-"]')].map((x) => Math.round(x.getBoundingClientRect().height));
+      return { scroll: sc.scrollHeight - sc.clientHeight, doc: document.documentElement.scrollHeight - innerHeight, bottom: Math.round(bottom), vh: innerHeight, stripTop: Math.round(document.querySelector('[data-testid="mtf-strip"]').getBoundingClientRect().top), svgs };
+    });
+    await p.screenshot({ path: path.join(OUT, "mtf-desktop.png") });
+    // Ladder B: only the new timeframe (1w) is requested; the shared 1d · 4h · 1h panes stay as they are.
+    const k1 = kl.length;
+    await p.getByTestId("mtf-ladder-B").click();
+    const sharedAtSwitch = await panesOf(p);
+    await settled(p);
+    const switchReqs = reqs(kl, k1, "NEARUSDT");
+    const panesB = await panesOf(p);
+    const ladderStored = await p.evaluate(() => { try { return localStorage.getItem("rsl-mtf-ladder"); } catch { return null; } });
+    const bPressed = await p.getByTestId("mtf-ladder-B").getAttribute("aria-pressed");
+    const k2 = kl.length;
+    await p.getByTestId("mtf-ladder-A").click();
+    await settled(p);
+    const backReqs = reqs(kl, k2, "NEARUSDT");
+    // Closed and opened again (fresh series in the cache): no request; it opens on the last detail-sheet asset.
+    await p.getByTestId("ws-scanner").click();
+    const k3 = kl.length;
+    const r0 = Date.now();
+    await p.getByTestId("ws-mtf").click();
+    await settled(p);
+    await p.waitForFunction(() => document.querySelectorAll('svg[data-testid^="mtf-"][data-testid$="-svg"]').length === 4, null, { timeout: 30000 }).catch(() => null);
+    const renderDesktop = Date.now() - r0;
+    const reopen = { value: await asset.inputValue(), reqs: reqs(kl, k3, "NEARUSDT") };
+    const roles = (ps) => ps.map((x) => `${x.id}:${x.role}`).join(",");
+    record("MTF-1", "Multi-timeframe: four panes bias · signal · structure · entry — ladder A 1d · 4h · 1h · 15m, ladder B 1w · 1d · 4h · 1h (remembered on the device); switching keeps the shared panes (shown at once, no request for them); on desktop the strip and the 2 × 2 grid fit 1280 × 900 without scrolling",
+      roles(panesA) === "1d:bias,4h:signal,1h:structure,15m:entry" && panesA.every((x) => x.status === "ok")
+        && roles(panesB) === "1w:bias,1d:signal,4h:structure,1h:entry" && panesB.every((x) => x.status === "ok")
+        && ["1d", "4h", "1h"].every((tf) => sharedAtSwitch.find((x) => x.id === tf)?.status === "ok") && switchReqs.every((iv) => iv === "1w")
+        && ladderStored === "B" && bPressed === "true" && fit.scroll <= 1 && fit.doc <= 1 && fit.bottom <= fit.vh && fit.svgs.every((h) => h >= 80),
+      { panesA: roles(panesA), panesB: roles(panesB), sharedAtSwitch: roles(sharedAtSwitch) + " " + sharedAtSwitch.map((x) => x.status).join(","), switchReqs, ladderStored, fit });
+    record("MTF-5", "Requests (Binance, rank-11 asset outside the prefetch): opening with an empty cache sends at most 4 candle requests (1d, 1h, 15m; 4h is the scan row's), a switch to ladder B exactly 1 (1w), back to A none (15m still fresh), and opening again with fresh series none",
+      openReqs.length <= 4 && openReqs.every((iv) => ["1d", "1h", "15m"].includes(iv)) && openReqs.includes("1h") && openReqs.includes("15m") && switchReqs.join(",") === "1w" && backReqs.length === 0 && reopen.reqs.length === 0,
+      { openReqs, switchReqs, backReqs, reopenReqs: reopen.reqs });
+    record("MTF-9", "The workspace sends nothing before it is opened; it opens on the top row, \"Open in Multi-timeframe\" in the detail sheet lands on that asset (sheet closed), and it reopens on the last detail-sheet asset",
+      beforeOpen === 0 && firstAsset.value === "BTCUSDT" && firstAsset.firstOption === "BTCUSDT" && /^1\s*BTC/.test(topRow) && firstAsset.pressed === "true"
+        && landed.value === "NEARUSDT" && landed.sheet === 0 && reopen.value === "NEARUSDT",
+      { beforeOpen, firstAsset, topRow: topRow.slice(0, 20), landed, reopen: reopen.value });
+
+    // MTF-2 / MTF-3 / MTF-4 / MTF-10 on BTC (swinging candles; its series are in the cache from the prefetch).
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    const stripBefore = await stripOf(p);
+    // Hover the 15m pane by keyboard: End = newest closed candle (closes 10:00), each ← one candle back.
+    const hoverAt = async (back) => {
+      const svg = p.getByTestId("mtf-15m-svg");
+      await svg.focus();
+      await p.keyboard.press("End");
+      for (let i = 0; i < back; i++) await p.keyboard.press("ArrowLeft");
+      await p.waitForTimeout(150);
+      return p.evaluate(() => ["1d", "4h", "1h", "15m"].map((tf) => {
+        const svg = document.querySelector(`[data-testid="mtf-${tf}-svg"]`);
+        const bars = /(\d+) \//.exec(document.querySelector(`[data-testid="mtf-pane-${tf}"] [data-testid="chart-bars"]`)?.textContent ?? "");
+        const g = svg?.querySelector(`[data-testid="mtf-${tf}-guide"]`);
+        const f = svg?.querySelector(`[data-testid="mtf-${tf}-forming"] rect`);
+        const step = svg && bars ? (svg.viewBox.baseVal.width - 72) / Number(bars[1]) : NaN;
+        return { tf, guide: g ? Number(g.getAttribute("x1")) : null, forming: f ? Number(f.getAttribute("x")) : null, step };
+      }));
+    };
+    // 45 back: the 15m candle closing 22:45 on 8 Dec — inside a forming 1h (22:00), 4h (20:00) and 1d (8 Dec) candle.
+    const h1 = await hoverAt(45);
+    // 56 back: closing 20:00 — the 1h and 4h candles closing at 20:00 are closed; the 8 Dec candle is still forming.
+    const h2 = await hoverAt(56);
+    const stripHover = await stripOf(p);
+    const shadeOk = (h, formingTfs) => h.every((x) => x.guide !== null && (formingTfs.includes(x.tf)
+      ? x.forming !== null && Math.abs(x.guide - (x.forming + x.step / 2)) < 0.5 : x.forming === null));
+    record("MTF-2", "Linked crosshair: hovering a 15m candle draws a guide on all four panes at the candle that contains it; higher candles still forming at that time are shaded from that candle (22:45 → 1h, 4h and 1d forming; 20:00 → only 1d, as the 1h and 4h candles closing at 20:00 are closed); the strip does not change on hover",
+      shadeOk(h1, ["1h", "4h", "1d"]) && shadeOk(h2, ["1d"]) && JSON.stringify(stripHover) === JSON.stringify(stripBefore), { h1, h2 });
+
+    // MTF-3: the entry pane's dashed levels are the structure (1h) pane's confirmed swings, each drawn from the close of the candle that confirmed it.
+    const st = series("BTCUSDT", H1, 1000);
+    const lastClose = barStart(T, H1);
+    const levels = await p.locator('[data-testid="mtf-15m-level"]').evaluateAll((xs) => xs.map((x) => ({ kind: x.getAttribute("data-kind"), from: Number(x.getAttribute("data-from")), price: x.getAttribute("data-price") })));
+    const checked = levels.map((lv) => {
+      const at = st.findIndex((row) => (lv.kind === "H" ? row[2] : row[3]) === lv.price); // the extreme candle (its wick)
+      const conf = st.findIndex((row) => row[0] === lv.from - H1); // the candle that confirmed it
+      const ok = at >= 0 && conf > at && lv.from % H1 === 0 && lv.from <= lastClose
+        && (lv.kind === "H" ? Number(st[conf][4]) < Number(lv.price) : Number(st[conf][4]) > Number(lv.price));
+      return { ...lv, at, conf, ok };
+    });
+    const kinds = [...checked].sort((a, b) => a.from - b.from).map((x) => x.kind).join("");
+    record("MTF-3", "Structure levels on the entry pane: every dashed level is a 1h swing extreme (a 1h candle's high for H, low for L), drawn from the close of a later 1h candle that confirmed it (closing beyond the extreme, on the 1h grid, already closed) — never from the extreme's own time; highs and lows alternate",
+      checked.length > 0 && checked.every((x) => x.ok) && !/HH|LL/.test(kinds), { levels: checked.length, kinds, bad: checked.filter((x) => !x.ok).slice(0, 3) });
+
+    // MTF-4 (a): the strip agrees with what the panes show — BTC here, FLIPA (a signal with a direction) below.
+    const panesRead = async () => {
+      const sig = {};
+      for (const tf of ["1d", "4h", "1h", "15m"]) sig[tf] = { text: ((await p.getByTestId(`mtf-${tf}-signal`).textContent()) ?? "").trim(), regime: await p.getByTestId(`mtf-${tf}-regime`).getAttribute("data-regime") };
+      const brk = await p.getByTestId("mtf-structure-info").getAttribute("data-break");
+      const marks = await p.locator('[data-testid="mtf-15m-marker-flip"], [data-testid="mtf-15m-marker-level"]').evaluateAll((xs) => xs.map((x) => ({ kind: x.getAttribute("data-testid").endsWith("flip") ? "flip" : "level", time: Number(x.getAttribute("data-time")), dir: x.getAttribute("data-dir") })));
+      return { sig, brk, marks, strip: await stripOf(p) };
+    };
+    const expectStrip = ({ sig: s, brk, marks, strip: ss }) => {
+      const side = sideOf(s["4h"].text);
+      const dir = side > 0 ? "up" : side < 0 ? "down" : null;
+      if (side === null) return false;
+      if (!dir) return ss.signal.mark !== "yes" && ss.bias.mark === "na" && ss.structure.mark === "na" && ss.entry.mark === "na" && ss.overall === "none";
+      const b = sideOf(s["1d"].text);
+      const biasYes = b === (dir === "up" ? 1 : -1) || (b === 0 && (dir === "up" ? ["bull", "squeeze", "range"] : ["bear", "squeeze", "range"]).includes(s["1d"].regime));
+      const recent = marks.filter((m) => m.dir === dir && m.time >= entryCut);
+      const want = { signal: "yes", bias: biasYes ? "yes" : "no", structure: brk === dir ? "yes" : "no", entry: recent.length ? "yes" : "no" };
+      const all = Object.values(want).every((m) => m === "yes");
+      return Object.entries(want).every(([k, m]) => ss[k].mark === m) && ss.overall === (all ? (dir === "up" ? "long" : "short") : "none")
+        && ss.signal.reason === (dir === "up" ? "mtf.r.signalLong" : "mtf.r.signalShort");
+    };
+    const btcRead = await panesRead();
+    const btcOk = expectStrip(btcRead);
+    await asset.selectOption("FLIPAUSDT");
+    await settled(p);
+    const flipRead = await panesRead();
+    const flipOk4 = expectStrip(flipRead) && flipRead.strip.signal.mark === "yes";
+    const brief = (r) => ({ sig: Object.fromEntries(Object.entries(r.sig).map(([k, v]) => [k, `${v.text.replace("Master signal ", "")} ${v.regime}`])), brk: r.brk,
+      strip: Object.fromEntries(Object.entries(r.strip).map(([k, v]) => [k, v.mark ?? v])), recent: r.marks.filter((m) => m.time >= entryCut) });
+    // MTF-4 (b): a young listing (40 daily candles) and a stale 1h series read "–", never ✓ or ✗.
+    await asset.selectOption("YOUNGUSDT");
+    await settled(p);
+    const young = { strip: await stripOf(p), short: await p.getByTestId("mtf-1d-short").count(), stale: await p.getByTestId("mtf-1h-stale").count(),
+      sig1d: ((await p.getByTestId("mtf-1d-signal").textContent()) ?? "").trim(), sig1h: ((await p.getByTestId("mtf-1h-signal").textContent()) ?? "").trim() };
+    record("MTF-4", "Alignment strip matches the panes: the signal pane's Master Signal sets the direction, bias / structure break / entry triggers in the last 4 closed candles give ✓ or ✗ and the overall verdict (a neutral signal: no direction, the other steps \"–\"); a pane with fewer than 80 candles (young listing, 40 daily) or a missing newest closed candle (stale 1h) shows \"–\" in the strip and in the pane, never ✓ or ✗",
+      btcOk && flipOk4 && young.strip.signal.mark === "yes" && young.strip.bias.mark === "na" && young.strip.bias.reason === "mtf.r.short" && young.strip.bias.glyph === "–"
+        && young.strip.structure.mark === "na" && young.strip.structure.reason === "mtf.r.stale" && young.strip.structure.glyph === "–" && young.strip.overall === "none"
+        && young.short === 1 && young.stale === 1 && /Master signal – · score –/.test(young.sig1d) && /Master signal – · score –/.test(young.sig1h),
+      { btc: brief(btcRead), flipa: brief(flipRead), young });
+
+    // MTF-10: SuperTrend flip and swing-level markers are drawn and named separately; entry ✓ only within the last 4 closed candles.
+    const btcTrig = { flip: await p.locator('[data-testid="mtf-15m-marker-flip"]').count(), level: await p.locator('[data-testid="mtf-15m-marker-level"]').count() };
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    const legend = { flip: ((await p.getByTestId("mtf-trig-flip").textContent()) ?? "").trim(), level: ((await p.getByTestId("mtf-trig-level").textContent()) ?? "").trim(),
+      flipN: Number(await p.getByTestId("mtf-trig-flip").getAttribute("data-count")), levelN: Number(await p.getByTestId("mtf-trig-level").getAttribute("data-count")),
+      flipMarks: await p.locator('[data-testid="mtf-15m-marker-flip"]').count(), levelMarks: await p.locator('[data-testid="mtf-15m-marker-level"]').count() };
+    const flipCase = async (sym) => {
+      await asset.selectOption(sym);
+      await settled(p);
+      const s = await stripOf(p);
+      const m = await p.locator('[data-testid="mtf-15m-marker-flip"]').evaluateAll((xs) => xs.map((x) => ({ time: Number(x.getAttribute("data-time")), dir: x.getAttribute("data-dir") })));
+      const lv = await p.locator('[data-testid="mtf-15m-marker-level"]').count();
+      return { signal: s.signal.reason, entry: s.entry.mark, reason: s.entry.reason, flips: m, levels: lv };
+    };
+    const fa = await flipCase("FLIPAUSDT");
+    const fb = await flipCase("FLIPBUSDT");
+    const flipOk = (f, back) => f.signal === "mtf.r.signalLong" && f.flips.length === 1 && f.flips[0].dir === "up" && f.flips[0].time === barStart(T, H15) - back * H15 && f.levels === 0;
+    record("MTF-10", "Entry triggers: SuperTrend flip (▲▼) and swing-level reclaim / rejection (◆) are drawn as separate markers and named separately; entry ✓ (\"SuperTrend flip in the last 4 candles\") when the flip is the 4th newest closed candle, ✗ when it is the 5th",
+      legend.flip.endsWith("SuperTrend flip") && legend.level.endsWith("Swing-level reclaim / rejection") && legend.flipN > 0 && legend.levelN > 0 && legend.flipMarks > 0 && legend.levelMarks > 0
+        && flipOk(fa, 4) && fa.entry === "yes" && fa.reason === "mtf.r.entryFlip" && flipOk(fb, 5) && fb.entry === "no" && fb.reason === "mtf.r.entryNone",
+      { legend, btcTrig, fa, fb });
+
+    // MTF-11: the filter bar takes a 4th timeframe and not a 5th; the Lab hand-over only on the entry timeframe's scan.
+    await p.getByTestId("ws-scanner").click();
+    await p.getByTestId("rules-toggle").click();
+    const bar = p.getByTestId("filter-bar");
+    await bar.waitFor({ timeout: 10000 });
+    const addTf = bar.getByRole("combobox", { name: "+ Timeframe" });
+    for (const tf of ["8h", "1d", "1w"]) await addTf.selectOption(tf);
+    const tfBar = { chips: await bar.getByTestId("rule-tf").allTextContents(), add: await addTf.count() };
+    for (const tf of ["1w", "1d", "8h"]) await bar.getByRole("button", { name: `Remove timeframe ${tf}`, exact: true }).click();
+    tfBar.after = await bar.getByTestId("rule-tf").count();
+    await p.getByTestId("rules-toggle").click();
+    await p.getByTestId("ws-mtf").click();
+    await asset.selectOption("FLIPAUSDT");
+    await settled(p);
+    const lab = p.getByTestId("strategy-lab");
+    const on4h = { disabled: await p.getByTestId("mtf-test-lab").isDisabled(), switchText: ((await p.getByTestId("mtf-switch-scan").textContent().catch(() => "")) ?? "").trim(),
+      note: ((await p.getByTestId("mtf-lab-switch").textContent().catch(() => "")) ?? "").trim() };
+    await p.getByTestId("mtf-test-lab").click({ force: true }).catch(() => null);
+    on4h.lab = await lab.count();
+    on4h.stillMtf = await p.getByTestId("ws-mtf").getAttribute("aria-pressed");
+    await p.getByTestId("mtf-switch-scan").click();
+    await p.waitForFunction(() => /15 min/.test(document.querySelector('header [role="combobox"]')?.textContent ?? ""), null, { timeout: 15000 }).catch(() => null);
+    await p.waitForFunction(() => { const b = document.querySelector('[data-testid="mtf-test-lab"]'); return b && !b.disabled; }, null, { timeout: 90000 }).catch(() => null);
+    const on15 = { header: ((await p.locator('header [role="combobox"]').first().textContent()) ?? "").trim(), asset: await asset.inputValue(), enabled: await p.getByTestId("mtf-test-lab").isEnabled(), switch: await p.getByTestId("mtf-switch-scan").count() };
+    await p.getByTestId("mtf-test-lab").click();
+    await lab.waitFor({ timeout: 10000 }).catch(() => null);
+    on15.tfs = await p.getByTestId("lab-entry").getByTestId("rule-tf").allTextContents();
+    on15.chips = await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents();
+    on15.universe = ((await p.getByTestId("lab-universe").textContent().catch(() => "")) ?? "").trim();
+    on15.wsLab = await p.getByTestId("ws-lab").getAttribute("aria-pressed");
+    record("MTF-11", "Four timeframes: the filter bar takes a 4th timeframe and then offers no 5th; on a 4h scan \"Test in Strategy Lab\" is disabled, hands nothing over and offers \"Switch the scan to 15m\"; after the switch it hands the ladder to the Strategy Lab as 15m, 1h, 4h, 1d (15m entry trigger on 1h swing levels, 4h Master Signal, 1d bias)",
+      tfBar.chips.join(",") === "4h,8h,1d,1w" && tfBar.add === 0 && tfBar.after === 1
+        && on4h.disabled && on4h.switchText === "Switch the scan to 15m" && on4h.lab === 0 && on4h.stillMtf === "true"
+        && /15 min/.test(on15.header) && on15.asset === "FLIPAUSDT" && on15.enabled && on15.switch === 0
+        && on15.tfs.join(",") === "15m,1h,4h,1d" && on15.wsLab === "true" && /^15m SuperTrend turned up or 15m Reclaimed a swing low/.test(on15.chips[0] ?? "")
+        && /^4h\s*Master Signal BUY or better/.test(on15.chips[1] ?? "") && /^1d\s*Master Signal NEUTRAL or better/.test(on15.chips[2] ?? "") && / · 15m$/.test(on15.universe),
+      { tfBar, on4h, on15 });
+    await c.close();
+
+    /* ---- phone 390 × 844 ---- */
+    const ph = await mtfContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const pp = ph.p;
+    await pp.getByTestId("ws-mtf").click();
+    await settled(pp, 1);
+    await pp.getByTestId("ws-scanner").click();
+    const r1 = Date.now();
+    await pp.getByTestId("ws-mtf").click();
+    await pp.waitForFunction(() => document.querySelector('[data-testid="mtf-strip"]') && document.querySelector('svg[data-testid="mtf-1d-svg"]'), null, { timeout: 30000 }).catch(() => null);
+    const renderPhone = Date.now() - r1;
+    await settled(pp, 1);
+    const phone = await pp.evaluate(() => {
+      const strip = document.querySelector('[data-testid="mtf-strip"]').getBoundingClientRect();
+      return { panes: [...document.querySelectorAll('[data-testid^="mtf-pane-"]')].map((x) => x.getAttribute("data-testid")), tabs: [...document.querySelectorAll('[data-testid^="mtf-tab-"]')].map((x) => x.getAttribute("aria-selected")),
+        stripIn: strip.top >= 0 && strip.bottom <= innerHeight, hScroll: document.documentElement.scrollWidth - innerWidth };
+    });
+    await pp.getByTestId("mtf-tab-entry").click();
+    await settled(pp, 1);
+    phone.afterTab = await pp.locator('[data-testid^="mtf-pane-"]').evaluateAll((xs) => xs.map((x) => x.getAttribute("data-testid")));
+    // The strip and the tabs stay pinned while the list scrolls.
+    await pp.evaluate(() => { const sc = document.querySelector('[data-testid="mtf-workspace"]').parentElement; sc.scrollTop = 400; });
+    await pp.waitForTimeout(150);
+    phone.pinned = await pp.evaluate(() => {
+      const sc = document.querySelector('[data-testid="mtf-workspace"]').parentElement;
+      const s = document.querySelector('[data-testid="mtf-strip"]').getBoundingClientRect(), box = sc.getBoundingClientRect();
+      return { scrolled: sc.scrollTop, top: Math.round(s.top - box.top), visible: s.top >= box.top - 1 && s.bottom <= innerHeight };
+    });
+    await pp.screenshot({ path: path.join(OUT, "mtf-phone.png") });
+    record("MTF-6", "Phone (390 px): one chart at a time with four tabs (Bias first) and the alignment strip always visible (pinned while the list scrolls); tapping Entry shows the 15m pane; no horizontal page scroll",
+      phone.panes.join() === "mtf-pane-1d" && phone.tabs.join() === "true,false,false,false" && phone.stripIn && phone.hScroll <= 0 && phone.afterTab.join() === "mtf-pane-15m"
+        && phone.pinned.visible && phone.pinned.top <= 1, phone);
+    record("MTF-R", "Render time (fresh series in the cache): the four 300-candle panes on desktop under 3,000 ms, one pane and the strip on a phone under 2,000 ms",
+      renderDesktop < 3000 && renderPhone < 2000, `desktop ${renderDesktop} ms (4 panes, 1280 × 900), phone ${renderPhone} ms (1 pane + strip, 390 × 844)`);
+    await ph.c.close();
+    }
+  /* MTF-7: a rate-tight venue (Coins.ph) asks before loading and offers "View on …"; declining sends nothing. */
+  {
+    const c = await newContext(browser, { timezoneId: "Asia/Manila" });
+    await mockExchanges(c, null);
+    const klx = [];
+    await c.route(/^https:\/\/api\.pro\.coins\.ph\//, (route) => route.abort());
+    await c.route(/\/x\/coinsph\/openapi\//, (route) => {
+      const u = new URL(route.request().url());
+      const json = (b) => route.fulfill({ status: 200, contentType: "text/plain;charset=UTF-8", body: JSON.stringify(b) });
+      const pairs = ["BTC", "ETH", "SOL", "DOGE", "USDT"];
+      if (u.pathname.endsWith("/exchangeInfo")) return json({ timezone: "UTC", serverTime: Date.now(), symbols: pairs.map((b) => ({ symbol: `${b}PHP`, status: "trading", baseAsset: b, quoteAsset: "PHP" })) });
+      if (u.pathname.endsWith("/ticker/24hr")) return json(pairs.map((b, i) => ({ symbol: `${b}PHP`, lastPrice: b === "USDT" ? "63" : "101", openPrice: "100", priceChangePercent: "1", quoteVolume: String(9e8 - i) })));
+      if (u.pathname.endsWith("/klines")) klx.push({ sym: u.searchParams.get("symbol"), iv: u.searchParams.get("interval") });
+      return json(klines(u.searchParams.get("symbol") || "X", Math.min(1000, Number(u.searchParams.get("limit") || 200)), stepOf(u)));
+    });
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, { operator: "R" });
+    await waitRows(p);
+    await p.locator('header [role="combobox"]').nth(1).click();
+    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await p.waitForFunction(() => /PHP/.test(document.querySelector("tbody tr")?.textContent ?? "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+    // After the scan's own follow-ups (the daily-bar feed) have stopped.
+    await quiet(p, klx, 2000);
+    const extra = () => klx.filter((x) => x.iv !== "4h");
+    const before = extra().length;
+    await p.getByTestId("ws-mtf").click();
+    const prompt = p.getByTestId("mtf-rate-prompt");
+    await prompt.waitFor({ timeout: 15000 }).catch(() => null);
+    const first = await p.getByTestId("mtf-asset").inputValue();
+    await p.waitForTimeout(3000);
+    const ask = {
+      asset: first, requests: await prompt.getAttribute("data-requests").catch(() => null), text: ((await prompt.textContent().catch(() => "")) ?? "").trim(),
+      buttons: await prompt.getByRole("button").allTextContents().catch(() => []), panes: await p.locator('[data-testid^="mtf-pane-"]').evaluateAll((xs) => xs.map((x) => `${x.getAttribute("data-testid").slice(9)}:${x.getAttribute("data-status")}`)),
+      sent: extra().slice(before).map((x) => `${x.sym} ${x.iv}`),
+    };
+    // "Load" on another asset loads only the series asked for (1d may come from the history stored by the daily-bar feed).
+    const second = (await p.getByTestId("mtf-asset").locator("option").nth(1).getAttribute("value")) ?? "";
+    await p.getByTestId("mtf-asset").selectOption(second);
+    await p.getByTestId("mtf-load").click();
+    await settled(p);
+    const loaded = { asset: second, reqs: extra().slice(before).filter((x) => x.sym === second).map((x) => x.iv).sort(), prompt: await prompt.count(),
+      panes: await p.locator('[data-testid^="mtf-pane-"]').evaluateAll((xs) => xs.map((x) => x.getAttribute("data-status"))) };
+    // Back on the first asset (not approved): the prompt again; "View on Binance Spot" switches the source.
+    await p.getByTestId("mtf-asset").selectOption(first);
+    await prompt.waitFor({ timeout: 10000 }).catch(() => null);
+    const again = { prompt: await prompt.count(), sentFirst: extra().slice(before).filter((x) => x.sym === first).length };
+    await p.getByTestId("mtf-view-binance").click();
+    await p.waitForFunction(() => /Binance Spot/.test(document.querySelectorAll('header [role="combobox"]')[1]?.textContent ?? ""), null, { timeout: 15000 }).catch(() => null);
+    again.source = ((await p.locator('header [role="combobox"]').nth(1).textContent()) ?? "").trim();
+    record("MTF-7", "Rate-tight venue (Coins.ph): the workspace asks before loading (\"loading 1D, 1H, 15m … about 3 requests\") with Load and \"View on\" Binance, OKX, Bybit and Gate.io; declining sends nothing (panes wait); Load fetches only those series (at most 3: 1h and 15m, and 1d unless it is in the stored history) and fills the panes; \"View on Binance Spot\" switches the source",
+      /Coins\.ph \(PH\) allows few requests here: loading 1D, 1H, 15m for this asset needs about 3 requests/.test(ask.text) && ask.requests === "3"
+        && ["Load", "View on Binance Spot", "View on OKX Spot", "View on Bybit Spot", "View on Gate.io Spot"].every((b) => ask.buttons.includes(b))
+        && ask.sent.length === 0 && ["1d:wait", "4h:ok", "1h:wait", "15m:wait"].every((x) => ask.panes.includes(x))
+        && loaded.reqs.length <= 3 && loaded.reqs.every((iv) => ["1d", "1h", "15m"].includes(iv)) && loaded.reqs.includes("1h") && loaded.reqs.includes("15m")
+        && loaded.panes.every((x) => x === "ok") && loaded.prompt === 0 && again.prompt === 1 && again.sentFirst === 0 && /Binance Spot/.test(again.source),
+      { ask, loaded, again });
+    await c.close();
+  }
+  /* MTF-8: a tokenised stock — session candles only, and the entry pane hidden while the stock market is closed. */
+  {
+    let now = Date.UTC(2026, 11, 12, 15, 7, 0); // Saturday
+    const c = await newContext(browser, { timezoneId: "UTC" });
+    await mockExchanges(c, null, { now: () => now });
+    // TSLAB rises like the BTC mock, so its signal timeframe has a direction and the strip reads the entry step.
+    await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, (route) => {
+      const u = new URL(route.request().url());
+      if (u.searchParams.get("symbol") !== "TSLABUSDT") return route.fallback();
+      return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(klines("BTCUSDT", Math.min(1000, Number(u.searchParams.get("limit") || 200)), stepOf(u), now)) });
+    });
+    const p = await c.newPage();
+    await p.clock.setFixedTime(now);
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    await p.getByRole("combobox", { name: "Asset class" }).click();
+    await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 30000 }).catch(() => null);
+    const read = async () => {
+      await p.getByTestId("ws-mtf").click();
+      await settled(p);
+      const s = await stripOf(p);
+      return { asset: await p.getByTestId("mtf-asset").inputValue(), hidden: await p.getByTestId("mtf-entry-hidden").count(), entrySvg: await p.getByTestId("mtf-15m-svg").count(),
+        session: await p.locator('[data-testid$="-session"]').evaluateAll((xs) => xs.map((x) => x.getAttribute("data-testid"))), entry: `${s.entry.mark}:${s.entry.reason}`, glyph: s.entry.glyph, signal: s.signal.reason };
+    };
+    const closed = await read();
+    // Wednesday 15:07 UTC = 10:07 in New York: the market is open, the entry pane is drawn.
+    now = Date.UTC(2026, 11, 9, 15, 7, 0);
+    await p.clock.setFixedTime(now);
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 30000 }).catch(() => null);
+    const open = await read();
+    record("MTF-8", "Tokenised stock: every pane reads session candles only and says so; while the stock market is closed (Saturday) the entry pane is hidden with a note and the strip's entry step is \"–\" (market closed); on a weekday during New York hours the entry pane is drawn",
+      closed.asset === "TSLABUSDT" && /^mtf\.r\.signal(Long|Short)$/.test(closed.signal) && closed.hidden === 1 && closed.entrySvg === 0 && closed.entry === "na:mtf.r.offSession" && closed.glyph === "–"
+        && ["mtf-1d-session", "mtf-4h-session", "mtf-1h-session"].every((x) => closed.session.includes(x))
+        && open.asset === "TSLABUSDT" && open.hidden === 0 && open.entrySvg === 1 && open.entry !== "na:mtf.r.offSession" && open.session.includes("mtf-15m-session"),
+      { closed, open });
+    await c.close();
+  }
   }
 
   /* ===== v2.9 (owner decision, 5 Dec 2026): languages not yet certified by a native speaker are hidden by default ===== */
