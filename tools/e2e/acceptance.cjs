@@ -3835,18 +3835,22 @@ async function hdPinnedBoxes(w, h, lang) {
     //     open time, so every request returns the same price at the same time) — swings, flips and levels on every timeframe;
     //   FLIPA / FLIPB: 4h and 1d rising (Master Signal BUY side), 1h falling steadily (no swing level to reclaim), 15m falling
     //     then one +8 % candle — the 4th newest closed 15m candle (FLIPA) or the 5th (FLIPB) — then flat: one SuperTrend flip up;
-    //   YOUNG: 4h rising, only 40 daily candles (a young listing), 1h ending 3 hours early (stale).
+    //   YOUNG: 4h rising, only 40 daily candles (a young listing), 1h ending 3 hours early (stale);
+    //   WARM (rank 10, in the prefetch): 4h rising (a direction), 150 flat daily candles — scored (≥ 80) and Neutral, but
+    //     the regime cannot be judged before the EMA 200 is warm (I1: the bias step is "–", never ✗).
     const T = Date.UTC(2026, 11, 9, 10, 7, 0);
     const H1 = 36e5, H4 = 144e5, D1 = 864e5;
-    const SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "FLIPAUSDT", "FLIPBUSDT", "YOUNGUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "NEARUSDT"];
+    const SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "FLIPAUSDT", "FLIPBUSDT", "YOUNGUSDT", "ADAUSDT", "DOGEUSDT", "WARMUSDT", "NEARUSDT"];
     const series = (sym, step, n, now = T) => {
       let end = now;
       if (sym === "YOUNGUSDT" && step === D1) n = Math.min(n, 40);
       if (sym === "YOUNGUSDT" && step === H1) end = now - 3 * H1;
+      if (sym === "WARMUSDT" && step === D1) n = Math.min(n, 150);
       const start = barStart(end, step) - n * step;
       let sd = [...sym].reduce((a, ch) => a + ch.charCodeAt(0), 3);
       const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 - 0.5; };
-      const kind = sym === "YOUNGUSDT" ? (step === H15 ? "sine" : "up") : sym.startsWith("FLIP") ? (step === H15 ? "spike" : step === H1 ? "fall" : "up") : "sine";
+      const kind = sym === "YOUNGUSDT" ? (step === H15 ? "sine" : "up") : sym.startsWith("FLIP") ? (step === H15 ? "spike" : step === H1 ? "fall" : "up")
+        : sym === "WARMUSDT" ? (step === H4 ? "up" : step === D1 ? "flat" : "sine") : "sine";
       const spikeBack = sym === "FLIPAUSDT" ? 4 : 5; // rows back from the forming one (row n): 4 = the 4th newest closed candle
       const rows = [];
       const noise = (a) => { const v = Math.sin(a * 12.9898 + sd * 78.233) * 43758.5453; return v - Math.floor(v) - 0.5; };
@@ -3858,6 +3862,7 @@ async function hdPinnedBoxes(w, h, lang) {
         if (kind === "sine") { const a = Math.round((start + i * step) / step); o = sineAt(a - 1); px = sineAt(a); pad = 0.003; }
         else if (kind === "up") { px *= Math.exp(0.004 + r() * 0.01); pad = 0.002; }
         else if (kind === "fall") px *= 0.998;
+        else if (kind === "flat") { px = 100 * (1 + (i % 2 ? 0.002 : -0.002)); pad = 0.001; }
         else if (n - i > spikeBack) px *= 0.998;
         else if (n - i === spikeBack) px *= 1.08;
         rows.push([start + i * step, String(o), String(Math.max(o, px) * (1 + pad)), String(Math.min(o, px) * (1 - pad)), String(px), String(1000 + i), start + (i + 1) * step - 1]);
@@ -3878,8 +3883,8 @@ async function hdPinnedBoxes(w, h, lang) {
       await c.route(/^https:\/\/data-api\.binance\.vision\/api\/v3\/klines/, (route) => {
         const u = new URL(route.request().url());
         const sym = u.searchParams.get("symbol") || "X";
-        kl.push({ sym, iv: u.searchParams.get("interval") });
         const n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+        kl.push({ sym, iv: u.searchParams.get("interval"), n });
         return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(series(sym, stepOf(u), n)) });
       });
       const p = await c.newPage();
@@ -3973,7 +3978,8 @@ async function hdPinnedBoxes(w, h, lang) {
     record("MTF-1", "Multi-timeframe: four panes bias · signal · structure · entry — ladder A 1d · 4h · 1h · 15m, ladder B 1w · 1d · 4h · 1h (remembered on the device); switching keeps the shared panes (shown at once, no request for them); on desktop the strip and the 2 × 2 grid fit 1280 × 900 without scrolling",
       roles(panesA) === "1d:bias,4h:signal,1h:structure,15m:entry" && panesA.every((x) => x.status === "ok")
         && roles(panesB) === "1w:bias,1d:signal,4h:structure,1h:entry" && panesB.every((x) => x.status === "ok")
-        && ["1d", "4h", "1h"].every((tf) => sharedAtSwitch.find((x) => x.id === tf)?.status === "ok") && switchReqs.every((iv) => iv === "1w")
+        // M9: the switch must have sent a request (the new 1w series) and no more than that one (the shared panes cost none).
+        && ["1d", "4h", "1h"].every((tf) => sharedAtSwitch.find((x) => x.id === tf)?.status === "ok") && switchReqs.length > 0 && switchReqs.length <= 1 && switchReqs.every((iv) => iv === "1w")
         && ladderStored === "B" && bPressed === "true" && fit.scroll <= 1 && fit.doc <= 1 && fit.bottom <= fit.vh && fit.svgs.every((h) => h >= 80),
       { panesA: roles(panesA), panesB: roles(panesB), sharedAtSwitch: roles(sharedAtSwitch) + " " + sharedAtSwitch.map((x) => x.status).join(","), switchReqs, ladderStored, fit });
     record("MTF-5", "Requests (Binance, rank-11 asset outside the prefetch): opening with an empty cache sends at most 4 candle requests (1d, 1h, 15m; 4h is the scan row's), a switch to ladder B exactly 1 (1w), back to A none (15m still fresh), and opening again with fresh series none",
@@ -4001,33 +4007,88 @@ async function hdPinnedBoxes(w, h, lang) {
         const g = svg?.querySelector(`[data-testid="mtf-${tf}-guide"]`);
         const f = svg?.querySelector(`[data-testid="mtf-${tf}-forming"] rect`);
         const step = svg && bars ? (svg.viewBox.baseVal.width - 72) / Number(bars[1]) : NaN;
-        return { tf, guide: g ? Number(g.getAttribute("x1")) : null, forming: f ? Number(f.getAttribute("x")) : null, step };
+        return { tf, guide: g ? Number(g.getAttribute("x1")) : null, forming: f ? Number(f.getAttribute("x")) : null, step, bars: bars ? Number(bars[1]) : null };
       }));
+    };
+    // M9: where the guide must be on every pane (forming or not): the centre of the candle containing (close − 1 ms) —
+    // the pane shows its newest `bars` closed candles, so that candle's slot is bars − 1 − (newest open − its open) / step.
+    const STEP = { "1d": D1, "4h": H4, "1h": H1, "15m": H15 };
+    const guideAt = (x, close) => {
+      const ms = STEP[x.tf], open = barStart(close - 1, ms), newest = barStart(T, ms) - ms;
+      return 8 + (x.bars - 1 - (newest - open) / ms + 0.5) * x.step;
     };
     // 45 back: the 15m candle closing 22:45 on 8 Dec — inside a forming 1h (22:00), 4h (20:00) and 1d (8 Dec) candle.
     const h1 = await hoverAt(45);
     // 56 back: closing 20:00 — the 1h and 4h candles closing at 20:00 are closed; the 8 Dec candle is still forming.
     const h2 = await hoverAt(56);
     const stripHover = await stripOf(p);
-    const shadeOk = (h, formingTfs) => h.every((x) => x.guide !== null && (formingTfs.includes(x.tf)
+    const shadeOk = (h, formingTfs, close) => h.every((x) => x.guide !== null && Math.abs(x.guide - guideAt(x, close)) < 0.5 && (formingTfs.includes(x.tf)
       ? x.forming !== null && Math.abs(x.guide - (x.forming + x.step / 2)) < 0.5 : x.forming === null));
+    const c1 = barStart(T, H15) - 45 * H15, c2 = barStart(T, H15) - 56 * H15; // 22:45 and 20:00
     record("MTF-2", "Linked crosshair: hovering a 15m candle draws a guide on all four panes at the candle that contains it; higher candles still forming at that time are shaded from that candle (22:45 → 1h, 4h and 1d forming; 20:00 → only 1d, as the 1h and 4h candles closing at 20:00 are closed); the strip does not change on hover",
-      shadeOk(h1, ["1h", "4h", "1d"]) && shadeOk(h2, ["1d"]) && JSON.stringify(stripHover) === JSON.stringify(stripBefore), { h1, h2 });
+      shadeOk(h1, ["1h", "4h", "1d"], c1) && shadeOk(h2, ["1d"], c2) && JSON.stringify(stripHover) === JSON.stringify(stripBefore),
+      { h1: h1.map((x) => ({ ...x, want: guideAt(x, c1) })), h2: h2.map((x) => ({ ...x, want: guideAt(x, c2) })) });
 
-    // MTF-3: the entry pane's dashed levels are the structure (1h) pane's confirmed swings, each drawn from the close of the candle that confirmed it.
-    const st = series("BTCUSDT", H1, 1000);
+    // MTF-3: the structure (1h) pane draws its confirmed swings itself, and the entry pane's dashed levels are the same
+    // levels (same prices and start times, one array from the same series); each starts at the close of the candle that
+    // confirmed it — checked against confirmedSwings(…, "medium") run on the 1h candles the page loaded (I2, M9).
+    const nH1 = [...kl].reverse().find((x) => x.sym === "BTCUSDT" && x.iv === "1h")?.n ?? 1000;
+    const st = series("BTCUSDT", H1, nH1);
     const lastClose = barStart(T, H1);
-    const levels = await p.locator('[data-testid="mtf-15m-level"]').evaluateAll((xs) => xs.map((x) => ({ kind: x.getAttribute("data-kind"), from: Number(x.getAttribute("data-from")), price: x.getAttribute("data-price") })));
+    const closed = st.filter((row) => row[0] + H1 <= T).map((row) => ({ time: row[0], open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
+    const swingFile = path.join(require("node:os").tmpdir(), `mtf3-${process.pid}.json`);
+    fs.writeFileSync(swingFile, JSON.stringify(closed));
+    const cli = require("node:child_process").spawnSync(process.execPath, ["scripts/run-engine-tests.mjs", "swings.cli.mjs", swingFile, String(H1)],
+      { cwd: path.join(__dirname, "..", "..", "apps", "confluence", "web"), encoding: "utf8", timeout: 120000 });
+    fs.rmSync(swingFile, { force: true });
+    let engineLevels = [];
+    try { engineLevels = JSON.parse(cli.stdout); } catch { /* reported below */ }
+    const engineSet = engineLevels.map((l) => `${l.kind}:${l.price}:${l.fromTime}`).join(" ");
+    const paneLevels = (tf) => p.evaluate((tf) => {
+      const svg = document.querySelector(`[data-testid="mtf-${tf}-svg"]`);
+      const bars = /(\d+) \//.exec(document.querySelector(`[data-testid="mtf-pane-${tf}"] [data-testid="chart-bars"]`)?.textContent ?? "");
+      return {
+        set: svg?.querySelector(`[data-testid="mtf-${tf}-levels"]`)?.getAttribute("data-levels") ?? "",
+        step: svg && bars ? (svg.viewBox.baseVal.width - 72) / Number(bars[1]) : NaN, bars: bars ? Number(bars[1]) : null,
+        drawn: [...(svg?.querySelectorAll(`[data-testid="mtf-${tf}-level"]`) ?? [])].map((x) => ({ kind: x.getAttribute("data-kind"), from: Number(x.getAttribute("data-from")),
+          price: x.getAttribute("data-price"), nearest: x.getAttribute("data-nearest"), x1: Number(x.querySelector("line")?.getAttribute("x1")) })),
+      };
+    }, tf);
+    const stPane = await paneLevels("1h"), enPane = await paneLevels("15m");
+    const info = { support: await p.getByTestId("mtf-structure-info").getAttribute("data-support"), resistance: await p.getByTestId("mtf-structure-info").getAttribute("data-resistance") };
+    // A drawn level starts at its start time's candle edge (the confirming candle's close), or at the left edge when that is before the view.
+    const startX = (pane, ms, from) => {
+      const newest = barStart(T, ms) - ms, first = newest - (pane.bars - 1) * ms;
+      return from <= first ? 8 : 8 + (pane.bars - 1 - (newest - from) / ms) * pane.step;
+    };
+    const inSet = (pane, set) => { const all = new Set(set.split(" ")); return pane.drawn.every((d) => all.has(`${d.kind}:${d.price}:${d.from}`)); };
+    const startOk = (pane, ms) => pane.drawn.every((d) => Math.abs(d.x1 - startX(pane, ms, d.from)) < 0.5);
+    const levels = enPane.drawn;
     const checked = levels.map((lv) => {
       const at = st.findIndex((row) => (lv.kind === "H" ? row[2] : row[3]) === lv.price); // the extreme candle (its wick)
       const conf = st.findIndex((row) => row[0] === lv.from - H1); // the candle that confirmed it
-      const ok = at >= 0 && conf > at && lv.from % H1 === 0 && lv.from <= lastClose
+      const eng = engineLevels.find((l) => `${l.kind}:${l.price}:${l.fromTime}` === `${lv.kind}:${lv.price}:${lv.from}`);
+      const ok = at >= 0 && conf > at && lv.from % H1 === 0 && lv.from <= lastClose && !!eng && eng.confirmedAt === conf
         && (lv.kind === "H" ? Number(st[conf][4]) < Number(lv.price) : Number(st[conf][4]) > Number(lv.price));
       return { ...lv, at, conf, ok };
     });
     const kinds = [...checked].sort((a, b) => a.from - b.from).map((x) => x.kind).join("");
-    record("MTF-3", "Structure levels on the entry pane: every dashed level is a 1h swing extreme (a 1h candle's high for H, low for L), drawn from the close of a later 1h candle that confirmed it (closing beyond the extreme, on the 1h grid, already closed) — never from the extreme's own time; highs and lows alternate",
-      checked.length > 0 && checked.every((x) => x.ok) && !/HH|LL/.test(kinds), { levels: checked.length, kinds, bad: checked.filter((x) => !x.ok).slice(0, 3) });
+    const nearOk = (["support", "resistance"]).every((role) => {
+      const want = info[role], got = stPane.drawn.filter((d) => d.nearest === role);
+      return want ? got.length === 1 && got[0].price === want : got.length === 0;
+    });
+    const m3 = {
+      engineLevels: engineLevels.length, cliStatus: cli.status, nH1, structureSet: stPane.set.split(" ").filter(Boolean).length, sameSet: stPane.set === enPane.set, engineSame: stPane.set === engineSet,
+      structureDrawn: stPane.drawn.length, entryDrawn: enPane.drawn.length, inSet: inSet(stPane, stPane.set) && inSet(enPane, enPane.set),
+      startOk: { structure: startOk(stPane, H1), entry: startOk(enPane, H15) }, nearest: { info, drawn: stPane.drawn.filter((d) => d.nearest) }, kinds,
+      bad: checked.filter((x) => !x.ok).slice(0, 3),
+      badStart: stPane.drawn.filter((d) => Math.abs(d.x1 - startX(stPane, H1, d.from)) >= 0.5).slice(0, 2).map((d) => ({ ...d, want: startX(stPane, H1, d.from) })),
+      cliErr: cli.status === 0 ? undefined : String(cli.stderr).slice(0, 300),
+    };
+    record("MTF-3", "Structure levels: the 1h structure pane draws its confirmed swing highs and lows (confirmedSwings, size medium, on the candles the page loaded) and the nearest support and resistance (the prices named above it); the entry pane's dashed levels are the same levels (same prices and start times, from the same series); every level starts at the close of the candle that confirmed it (its confirmedAt candle, closing beyond the extreme, on the 1h grid, already closed — never the extreme's own time), drawn from that candle edge on both panes; highs and lows alternate",
+      engineLevels.length > 0 && stPane.set !== "" && stPane.set === enPane.set && stPane.set === engineSet && stPane.drawn.length > 0 && m3.inSet
+        && m3.startOk.structure && m3.startOk.entry && nearOk && (info.support || info.resistance)
+        && checked.length > 0 && checked.every((x) => x.ok) && !/HH|LL/.test(kinds), m3);
 
     // MTF-4 (a): the strip agrees with what the panes show — BTC here, FLIPA (a signal with a direction) below.
     const panesRead = async () => {
@@ -4063,11 +4124,18 @@ async function hdPinnedBoxes(w, h, lang) {
     await settled(p);
     const young = { strip: await stripOf(p), short: await p.getByTestId("mtf-1d-short").count(), stale: await p.getByTestId("mtf-1h-stale").count(),
       sig1d: ((await p.getByTestId("mtf-1d-signal").textContent()) ?? "").trim(), sig1h: ((await p.getByTestId("mtf-1h-signal").textContent()) ?? "").trim() };
-    record("MTF-4", "Alignment strip matches the panes: the signal pane's Master Signal sets the direction, bias / structure break / entry triggers in the last 4 closed candles give ✓ or ✗ and the overall verdict (a neutral signal: no direction, the other steps \"–\"); a pane with fewer than 80 candles (young listing, 40 daily) or a missing newest closed candle (stale 1h) shows \"–\" in the strip and in the pane, never ✓ or ✗",
+    // MTF-4 (c) (I1, M9): a Neutral bias whose regime cannot be judged yet (150 daily candles, EMA 200 not warm) is "–", never ✗.
+    await asset.selectOption("WARMUSDT");
+    await settled(p);
+    const warm = { strip: await stripOf(p), sig1d: ((await p.getByTestId("mtf-1d-signal").textContent()) ?? "").trim(), regime1d: await p.getByTestId("mtf-1d-regime").getAttribute("data-regime"),
+      short: await p.getByTestId("mtf-1d-short").count() };
+    record("MTF-4", "Alignment strip matches the panes: the signal pane's Master Signal sets the direction, bias / structure break / entry triggers in the last 4 closed candles give ✓ or ✗ and the overall verdict (a neutral signal: no direction, the other steps \"–\"); a pane with fewer than 80 candles (young listing, 40 daily) or a missing newest closed candle (stale 1h) shows \"–\" in the strip and in the pane, never ✓ or ✗; a Neutral bias whose regime cannot be judged yet (150 daily candles) shows \"–\" (\"regime cannot be judged yet\"), never ✗",
       btcOk && flipOk4 && young.strip.signal.mark === "yes" && young.strip.bias.mark === "na" && young.strip.bias.reason === "mtf.r.short" && young.strip.bias.glyph === "–"
         && young.strip.structure.mark === "na" && young.strip.structure.reason === "mtf.r.stale" && young.strip.structure.glyph === "–" && young.strip.overall === "none"
-        && young.short === 1 && young.stale === 1 && /Master signal – · score –/.test(young.sig1d) && /Master signal – · score –/.test(young.sig1h),
-      { btc: brief(btcRead), flipa: brief(flipRead), young });
+        && young.short === 1 && young.stale === 1 && /Master signal – · score –/.test(young.sig1d) && /Master signal – · score –/.test(young.sig1h)
+        && warm.strip.signal.mark === "yes" && /NEUTRAL/.test(warm.sig1d) && warm.regime1d === "none" && warm.short === 0
+        && warm.strip.bias.mark === "na" && warm.strip.bias.reason === "mtf.r.noRegime" && warm.strip.bias.glyph === "–" && warm.strip.overall === "none",
+      { btc: brief(btcRead), flipa: brief(flipRead), young, warm });
 
     // MTF-10: SuperTrend flip and swing-level markers are drawn and named separately; entry ✓ only within the last 4 closed candles.
     const btcTrig = { flip: await p.locator('[data-testid="mtf-15m-marker-flip"]').count(), level: await p.locator('[data-testid="mtf-15m-marker-level"]').count() };
