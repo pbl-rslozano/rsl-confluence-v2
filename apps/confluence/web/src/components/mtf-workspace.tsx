@@ -134,8 +134,8 @@ export function MtfWorkspace(p: {
     return (
       <section key={pane.tf} data-testid={`mtf-pane-${pane.tf}`} data-role={pane.role} data-status={pane.status}
         aria-label={`${tfShort(pane.tf)} ${t(`mtf.role.${pane.role}`)}`}
-        className="flex min-w-0 flex-col gap-1 rounded-lg border border-zinc-800 bg-zinc-950/30 p-1.5">
-        <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        className={`flex min-w-0 flex-col gap-1 rounded-lg border border-zinc-800 bg-zinc-950/30 p-1.5${p.isPhone ? "" : " min-h-0 overflow-hidden"}`}>
+        <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           <span className="font-semibold text-zinc-100">{tfShort(pane.tf)} · {t(`mtf.role.${pane.role}`)}</span>
           <span data-testid={`mtf-${pane.tf}-signal`} className="text-zinc-300">{t("mtf.paneSignal", { signal: sigShown, score: scoreShown })}</span>
           <span data-testid={`mtf-${pane.tf}-regime`} data-regime={pane.regime ?? "none"} className="text-zinc-400">
@@ -177,12 +177,14 @@ export function MtfWorkspace(p: {
         {hidden ? (
           <p data-testid="mtf-entry-hidden" className="rounded border border-zinc-800 p-3 text-xs text-zinc-400">{t("mtf.offSession")}</p>
         ) : pane.k.length > 1 ? (
+          <div className={p.isPhone ? undefined : "min-h-0 flex-1"}>
           <PriceChart
             klines={pane.k}
             visible={MTF_SHOWN_BARS}
             formatPrice={p.formatPrice}
             convertPrice={p.convertPrice}
             compact
+            fill={!p.isPhone}
             testIdPrefix={`mtf-${pane.tf}`}
             hoverTime={hover?.close ?? null}
             onHoverTime={(close) => setHover(close === null ? null : { close, ms: pane.ms })}
@@ -192,6 +194,7 @@ export function MtfWorkspace(p: {
             band={lower && view.band ? { ...view.band, label: t("mtf.signalKnown", { time: utcStamp(view.band.to) }) } : null}
             markers={isEntry ? view.entry.markers : undefined}
           />
+          </div>
         ) : pane.status === "ok" ? (
           <p className="rounded border border-zinc-800 p-3 text-xs text-zinc-500">{t("mtf.noCandles")}</p>
         ) : null}
@@ -200,7 +203,9 @@ export function MtfWorkspace(p: {
   };
 
   return (
-    <section aria-label={t("mtf.region")} data-testid="mtf-workspace" data-ladder={ladder} className="flex min-h-0 flex-col">
+    // Desktop: the workspace takes the list's height and the 2 × 2 grid shares what the toolbar, strip and note leave
+    // (rows never below 12rem; a shorter window scrolls). Phone: unchanged (one pane at its own height).
+    <section aria-label={t("mtf.region")} data-testid="mtf-workspace" data-ladder={ladder} className={p.isPhone ? "flex min-h-0 flex-col" : "flex h-full min-h-0 flex-col"}>
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-2 py-1.5 text-xs text-zinc-300">
         <label className="flex items-center gap-1">
           <span className="text-zinc-500">{t("mtf.asset")}</span>
@@ -259,10 +264,10 @@ export function MtfWorkspace(p: {
         </div>
       )}
       </div>
-      <div className={p.isPhone ? "p-1.5" : "grid grid-cols-2 gap-1.5 p-1.5"}>
+      <div className={p.isPhone ? "p-1.5" : "grid min-h-0 flex-1 grid-cols-2 gap-1.5 p-1.5"} style={p.isPhone ? undefined : { gridTemplateRows: "repeat(2, minmax(12rem, 1fr))" }}>
         {view.panes.map((pane, i) => (!p.isPhone || pane.role === tab ? paneOf(pane, i) : null))}
       </div>
-      <p data-testid="mtf-note" className="px-2 pb-2 text-[11px] text-zinc-500">{t("mtf.displayOnly")}</p>
+      <p data-testid="mtf-note" className="shrink-0 px-2 pb-2 text-[11px] text-zinc-500">{t("mtf.displayOnly")}</p>
     </section>
   );
 }

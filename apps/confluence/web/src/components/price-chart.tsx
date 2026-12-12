@@ -95,6 +95,12 @@ interface Props {
   markers?: { time: number; kind: "flip" | "level"; dir: "up" | "down" }[];
   /** No MACD / volume / fund sub-panels and no secondary toolbar controls; same price pane. */
   compact?: boolean;
+  /**
+   * Fill the parent's height (the parent must give the chart a definite height): the price pane takes what the
+   * toolbar and the readout leave, sized to the measured box as in full screen; tighter chrome, no indicator legend.
+   * For linked panes laid out in a grid (the Multi-timeframe workspace on desktop). Off = unchanged.
+   */
+  fill?: boolean;
   /** data-testid prefix for the link overlays and the root svg ("<prefix>-guide", "-forming", "-level", "-band", "-marker-flip", "-marker-level", "-svg"). */
   testIdPrefix?: string;
 }
@@ -175,7 +181,7 @@ function canUseNativeFullscreen(el: HTMLElement | null): boolean {
   return Boolean(document.fullscreenEnabled && typeof el.requestFullscreen === "function");
 }
 
-export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, band, markers, compact, testIdPrefix }: Props) {
+export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, band, markers, compact, fill, testIdPrefix }: Props) {
   // M7: the hatch pattern id is unique per chart (two charts mounted at once, e.g. fullscreen plus sheet, must not share it).
   const hatchId = `ft-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { t } = useRsl();
@@ -313,19 +319,20 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   // Measured plot size in full screen, so candles use the whole screen.
   useEffect(() => {
     const el = plotRef.current;
-    if (full === "off" || !el || typeof ResizeObserver === "undefined") { setSize(null); return; }
+    if ((full === "off" && !fill) || !el || typeof ResizeObserver === "undefined") { setSize(null); return; }
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width > 0 && height > 0) setSize({ w: Math.round(width), h: Math.round(height) });
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [full]);
+  }, [full, fill]);
 
   /* ---------------- geometry ---------------- */
   const viewW = size ? Math.max(320, size.w) : BASE_W;
   const panelsH = (showMacd ? HIST_H : 0) + (showVolume ? VOL_H : 0) + (showPanel ? PANEL_H : 0) + PAD_T + PAD_B;
-  const priceH = size ? Math.max(160, size.h - panelsH) : BASE_PRICE_H;
+  // A filled pane (WP41) may be shorter than full screen: its price pane keeps at least 60 units.
+  const priceH = size ? Math.max(fill && full === "off" ? 60 : 160, size.h - panelsH) : BASE_PRICE_H;
   const chartW = viewW - PAD_L - PAD_R;
 
   const v = clampView(view, total);
@@ -746,7 +753,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       const x0 = lv.fromTime < rawTimes[0] ? PAD_L : x(b0);
       const col = lv.kind === "H" ? LINK_COLOURS.H : LINK_COLOURS.L;
       return (
-        <g key={`lv${i}`} data-testid={tid("level")} data-kind={testIdPrefix ? lv.kind : undefined} data-from={testIdPrefix ? lv.fromTime : undefined} pointerEvents="none">
+        <g key={`lv${i}`} data-testid={tid("level")} data-kind={testIdPrefix ? lv.kind : undefined} data-from={testIdPrefix ? lv.fromTime : undefined} data-price={testIdPrefix ? lv.price : undefined} pointerEvents="none">
           <line x1={x0} y1={ly} x2={right} y2={ly} stroke={col} strokeWidth={1} strokeDasharray="5 3" opacity={0.85} />
           <text x={right - 3} y={ly - 3} textAnchor="end" fill={col} fontSize={9} fontFamily="ui-monospace, monospace">{lv.kind}</text>
         </g>
@@ -954,6 +961,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   const activeIdx = clampHover(hoverIdx, slice.length) ?? slice.length - 1;
   const hover = slice[activeIdx];
   const isFull = full !== "off";
+  const filled = !!fill && !isFull;
   const zoomedOut = v.count >= total;
   const btn = "inline-flex min-h-8 min-w-8 items-center justify-center rounded border border-zinc-600 px-2 py-1 text-sm text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 max-sm:min-h-11 max-sm:min-w-11";
 
@@ -968,12 +976,14 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       className={
         isFull
           ? "fixed inset-0 z-[200] flex flex-col bg-zinc-950 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] ps-[max(0.5rem,env(safe-area-inset-left))] pe-[max(0.5rem,env(safe-area-inset-right))]"
+          : filled ? "flex h-full min-h-0 flex-col rounded-lg border border-zinc-800 bg-zinc-950/60 p-1"
           : "rounded-lg border border-zinc-800 bg-zinc-950/60 p-2"
       }
       style={isFull ? { height: "100dvh", width: "100vw" } : undefined}
     >
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Chart controls">
-        <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className={btn}>
+      <div className={filled ? "mb-1 flex shrink-0 flex-wrap items-center gap-1.5" : "mb-2 flex flex-wrap items-center gap-1.5"} role="toolbar" aria-label="Chart controls">
+        <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
+          className={filled ? "inline-flex min-h-6 items-center justify-center rounded border border-zinc-600 px-1.5 text-xs text-zinc-200 hover:bg-zinc-800" : btn}>
           Indicators
         </button>
         {!compact && <>
@@ -1059,7 +1069,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
             onClick={() => { updateSettings(DEFAULT_SETTINGS); clearChartOptIn(); }}>Reset to defaults</button>
         </fieldset>
       )}
-      <div ref={plotRef} className={isFull ? "min-h-0 flex-1" : undefined}>
+      <div ref={plotRef} className={isFull ? "min-h-0 flex-1" : filled ? "min-h-0 flex-1 overflow-hidden" : undefined}>
       <svg
         ref={svgRef}
         data-testid={tid("svg")}
@@ -1122,8 +1132,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         </p>
       )}
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className={filled ? "mt-0.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]" : "mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-[11px]"}>
+        {!filled && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {series.map((s, i) => (
             <span key={i} className="flex items-center gap-1.5 text-zinc-400">
               <span className="inline-block h-2 w-3 rounded-sm" style={{ background: s.color }} />
@@ -1138,7 +1148,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
             <span className="inline-block h-2 w-3 rounded-sm bg-emerald-400/70" />
             MACD hist
           </span>}
-        </div>
+        </div>}
         {hover && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-zinc-300" aria-live="polite" data-testid="chart-readout">
             <span className="text-zinc-500">{fmtTime(hover.time)}{perBar > 1 ? ` · ${perBar} bars per candle` : ""}</span>
