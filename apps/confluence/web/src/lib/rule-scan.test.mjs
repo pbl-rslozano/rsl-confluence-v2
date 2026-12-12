@@ -72,6 +72,9 @@ ok("straight uptrend → bull", regimeOf(line(300, 100, 0.5), "1h") === "bull");
 ok("straight downtrend → bear", regimeOf(line(300, 300, -0.5), "1h") === "bear");
 ok("flat zigzag → squeeze (checked before range)", regimeOf(flat(300), "1h") === "squeeze");
 ok("too few bars → null", regimeOf(line(30, 100, 0.5), "1h") === null);
+// v2.10 (F1, K-Dense MTF audit): while the bull/bear presets are still warming up (EMA 200), a squeeze or range tag
+// would be a guess about a young pair's bias — no tag instead.
+ok("warm-up (150 bars, flat) → null, not squeeze", regimeOf(flat(150), "1w") === null, String(regimeOf(flat(150), "1w")));
 
 console.log("\n# rebase on a timeframe change");
 {
