@@ -1,0 +1,200 @@
+/**
+ * mtf-view.ts — v2.10 (WP41): the pure logic of the Multi-timeframe workspace (one asset on four linked charts).
+ *
+ * Display only: nothing here is a vote, changes a score, the Master Signal or the ledger, or touches an order path.
+ * Closed candles only; a higher-timeframe value for a lower candle comes only from higher candles closed by that
+ * candle's close, and a value that is missing or stale is "na", never an older candle's value.
+ * Reason strings are i18n keys under `mtf.r.` (the strings are added with the UI).
+ */
+import type { Kline } from "./indicators";
+import { matchAt, prepare, signalLevel, type RuleSet } from "./conditions";
+import { tfMs } from "./conditions-tf";
+import { ENGINE_BARS } from "./engine-window";
+import { costsForPair, type AssetClass } from "./ledger-metrics";
+import type { Regime } from "./rule-scan";
+import { scoreSeries } from "./scan-pipeline";
+import type { ScoringProfile } from "./scoring-profile";
+import type { Swing } from "./swings";
+
+export type LadderId = "A" | "B";
+export type Role = "bias" | "signal" | "structure" | "entry";
+export const ROLES: readonly Role[] = ["bias", "signal", "structure", "entry"];
+/** Timeframes from bias to entry. */
+export const LADDERS: Record<LadderId, readonly [string, string, string, string]> = {
+  A: ["1d", "4h", "1h", "15m"],
+  B: ["1w", "1d", "4h", "1h"],
+};
+/** Candles each pane shows (series hold up to ENGINE_BARS). */
+export const MTF_SHOWN_BARS = 300;
+/** An entry trigger counts when it fired within this many of the newest closed entry candles. */
+export const ENTRY_WINDOW = 4;
+/** A series with fewer closed candles than this is not scored ("short"). */
+export const MIN_SCORE_BARS = 80;
+
+/** The ladder's timeframes for a rule set: entry first, ascending (the condition engine's order). */
+export function ladderRuleTfs(id: LadderId): string[] {
+  return [...LADDERS[id]].reverse();
+}
+
+/** Timeframes that must be loaded when the ladder changes (the rest are reused). */
+export function newTfOnSwitch(from: LadderId, to: LadderId): string[] {
+  const have = new Set(LADDERS[from]);
+  return LADDERS[to].filter((t) => !have.has(t));
+}
+
+/**
+ * The higher-timeframe candle that contains a hovered candle closing at `hoverCloseMs`: the one with
+ * `time <= hoverCloseMs - 1 < time + htfMs`. `forming` is true while that candle ends after the hovered close
+ * (its values are not final and must not be used). A candle closing exactly at `hoverCloseMs` is closed.
+ */
+export function containingIndex(htf: readonly Pick<Kline, "time">[], htfMs: number, hoverCloseMs: number): { index: number; forming: boolean } {
+  const at = hoverCloseMs - 1;
+  let lo = 0, hi = htf.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (htf[mid].time <= at) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  if (ans < 0 || !(at < htf[ans].time + htfMs)) return { index: -1, forming: false };
+  return { index: ans, forming: htf[ans].time + htfMs > hoverCloseMs };
+}
+
+export interface ProjectedLevel { kind: "H" | "L"; price: number; fromTime: number }
+
+/** Swing levels as drawn on a lower timeframe: a level exists from the open of the candle after the one that confirmed it. */
+export function projectSwings(swings: readonly Swing[], k: readonly Kline[], ms: number): ProjectedLevel[] {
+  return swings.map((s) => ({ kind: s.kind, price: s.price, fromTime: k[s.confirmedAt].time + ms }));
+}
+
+export type Dir = "up" | "down";
+export interface EntryTriggers { flip: number[]; level: number[] }
+
+/**
+ * Entry triggers over the whole entry series, in the direction asked: SuperTrend flip and a swing-level reclaim
+ * or rejection against the structure timeframe's swings. Built on the condition engine, so identical to a rule set
+ * with tfs [entryTf, structureTf].
+ */
+export function entryTriggers(entry: readonly Kline[], entryTf: string, structure: readonly Kline[], structureTf: string, dir: Dir): EntryTriggers {
+  const series = [{ k: entry }, { k: structure }];
+  const rule = (item: RuleSet["root"]["items"][number]): RuleSet => ({ v: 1, tfs: [entryTf, structureTf], root: { op: "all", items: [item] } });
+  const scan = (rs: RuleSet): number[] => {
+    const p = prepare(rs, series);
+    const out: number[] = [];
+    for (let i = 0; i < entry.length; i++) if (matchAt(p, i) === true) out.push(i);
+    return out;
+  };
+  return {
+    flip: scan(rule({ kind: "supertrend", params: { dir, event: "flip" } })),
+    level: scan(rule({ kind: "swingLevel", params: { dir, levels: 1 } })),
+  };
+}
+
+export type BreakDir = Dir | null;
+
+/**
+ * The newest candle whose close is beyond the newest swing (high: up, low: down) confirmed before that candle
+ * (`confirmedAt < index`, so a swing never breaks on the candle that confirms it).
+ */
+export function lastBreak(k: readonly Kline[], swings: readonly Swing[]): { dir: BreakDir; index: number | null } {
+  const sw = [...swings].sort((a, b) => a.confirmedAt - b.confirmedAt);
+  let p = 0, hi: Swing | null = null, lo: Swing | null = null;
+  let dir: BreakDir = null, index: number | null = null;
+  for (let i = 0; i < k.length; i++) {
+    while (p < sw.length && sw[p].confirmedAt < i) { if (sw[p].kind === "H") hi = sw[p]; else lo = sw[p]; p++; }
+    const c = k[i].close;
+    if (hi && c > hi.price) { dir = "up"; index = i; } else if (lo && c < lo.price) { dir = "down"; index = i; }
+  }
+  return { dir, index };
+}
+
+/** The closest known level below (support) and above (resistance) `close`, among levels that exist at `atTime`. */
+export function nearestLevels(levels: readonly ProjectedLevel[], close: number, atTime: number): { support: number | null; resistance: number | null } {
+  let support: number | null = null, resistance: number | null = null;
+  for (const l of levels) {
+    if (l.fromTime > atTime) continue;
+    if (l.price < close && (support === null || l.price > support)) support = l.price;
+    else if (l.price > close && (resistance === null || l.price < resistance)) resistance = l.price;
+  }
+  return { support, resistance };
+}
+
+export type Mark = "yes" | "no" | "na";
+export interface PaneState { level: number | null; regime: Regime | null; stale: boolean; short: boolean; cold: boolean }
+export interface StepResult { role: Role; mark: Mark; reason: string /* i18n key */; params?: Record<string, string | number> }
+export interface Alignment { dir: Dir | null; steps: StepResult[]; overall: "long" | "short" | "none" }
+
+const unavailable = (p: PaneState) => p.stale || p.short;
+const whyUnavailable = (p: PaneState) => (p.short ? "mtf.r.short" : "mtf.r.stale");
+
+/** The four-step alignment strip, from the signal pane's direction. Display only. */
+export function alignment(input: {
+  bias: PaneState;
+  signal: PaneState;
+  structure: { state: PaneState; brk: BreakDir };
+  entry: { state: PaneState; up: EntryTriggers; down: EntryTriggers; n: number };
+}): Alignment {
+  const { bias, signal, structure, entry } = input;
+  const sigOk = !unavailable(signal) && signal.level !== null;
+  const lvl = sigOk ? (signal.level as number) : 0;
+  const dir: Dir | null = !sigOk || lvl === 0 ? null : lvl > 0 ? "up" : "down";
+
+  const signalStep: StepResult = dir
+    ? { role: "signal", mark: "yes", reason: dir === "up" ? "mtf.r.signalLong" : "mtf.r.signalShort", params: { level: lvl } }
+    : !sigOk
+      ? { role: "signal", mark: "na", reason: unavailable(signal) ? whyUnavailable(signal) : "mtf.r.noScore" }
+      : { role: "signal", mark: "no", reason: "mtf.r.signalNeutral" };
+  if (!dir) {
+    const wait = (role: Role): StepResult => ({ role, mark: "na", reason: "mtf.r.waitSignal" });
+    return { dir: null, steps: [wait("bias"), signalStep, wait("structure"), wait("entry")], overall: "none" };
+  }
+
+  const sign = dir === "up" ? 1 : -1;
+  let biasStep: StepResult;
+  if (unavailable(bias)) biasStep = { role: "bias", mark: "na", reason: whyUnavailable(bias) };
+  else if (bias.level === null && bias.regime === null) biasStep = { role: "bias", mark: "na", reason: "mtf.r.noScore" };
+  else if (bias.level !== null && bias.level * sign > 0) biasStep = { role: "bias", mark: "yes", reason: "mtf.r.biasAgrees", params: { level: bias.level } };
+  else if (bias.level === 0 && bias.regime !== null && (dir === "up" ? ["bull", "squeeze", "range"] : ["bear", "squeeze", "range"]).includes(bias.regime)) {
+    biasStep = { role: "bias", mark: "yes", reason: "mtf.r.biasRegime", params: { regime: bias.regime } };
+  } else if (bias.level !== null && bias.level * sign < 0) biasStep = { role: "bias", mark: "no", reason: "mtf.r.biasAgainst", params: { level: bias.level } };
+  else biasStep = { role: "bias", mark: "no", reason: "mtf.r.biasNoSupport", ...(bias.regime ? { params: { regime: bias.regime } } : {}) };
+
+  let structureStep: StepResult;
+  if (unavailable(structure.state)) structureStep = { role: "structure", mark: "na", reason: whyUnavailable(structure.state) };
+  else if (structure.brk === dir) structureStep = { role: "structure", mark: "yes", reason: "mtf.r.structureBreak" };
+  else if (structure.brk === null) structureStep = { role: "structure", mark: "no", reason: "mtf.r.structureNone" };
+  else structureStep = { role: "structure", mark: "no", reason: "mtf.r.structureOpposite" };
+
+  let entryStep: StepResult;
+  if (unavailable(entry.state)) entryStep = { role: "entry", mark: "na", reason: whyUnavailable(entry.state) };
+  else {
+    const t = dir === "up" ? entry.up : entry.down;
+    const recent = (xs: readonly number[]) => xs.some((i) => i >= entry.n - ENTRY_WINDOW);
+    const f = recent(t.flip), l = recent(t.level);
+    entryStep = f || l
+      ? { role: "entry", mark: "yes", reason: f && l ? "mtf.r.entryBoth" : f ? "mtf.r.entryFlip" : "mtf.r.entryLevel", params: { n: ENTRY_WINDOW } }
+      : { role: "entry", mark: "no", reason: "mtf.r.entryNone", params: { n: ENTRY_WINDOW } };
+  }
+
+  const steps = [biasStep, signalStep, structureStep, entryStep];
+  return { dir, steps, overall: steps.every((s) => s.mark === "yes") ? (dir === "up" ? "long" : "short") : "none" };
+}
+
+/** What a round trip costs on this venue and how far a typical candle moves, both in basis points (context for the entry pane). */
+export function costNote(source: string, assetClass: AssetClass, pair: string, k: readonly Kline[]): { roundTripBps: number; medianRangeBps: number | null } {
+  const c = costsForPair(source, assetClass, pair);
+  const recent = k.slice(-100);
+  let medianRangeBps: number | null = null;
+  if (recent.length >= 20) {
+    const r = recent.map((b) => ((b.high - b.low) / b.close) * 1e4).filter(Number.isFinite).sort((a, b) => a - b);
+    if (r.length >= 20) medianRangeBps = r.length % 2 ? r[(r.length - 1) / 2] : (r[r.length / 2 - 1] + r[r.length / 2]) / 2;
+  }
+  return { roundTripBps: 2 * (c.feeBps + c.slipBps), medianRangeBps };
+}
+
+/** One pane's Master Signal level and score on its newest closed candle, scored exactly as the scan does. */
+export function paneVerdict(k: readonly Kline[], tf: string, assetClass: AssetClass, profile: ScoringProfile | null): { level: number | null; score: number | null; cold: boolean; short: boolean } {
+  const ms = tfMs(tf);
+  if (k.length < MIN_SCORE_BARS || ms === null) return { level: null, score: null, cold: false, short: true };
+  const s = scoreSeries(k as Kline[], { intervalMs: ms, volumeAvailable: true, assetClass, profile });
+  if (!s.usable) return { level: null, score: null, cold: s.warmBars < ENGINE_BARS, short: false };
+  return { level: signalLevel(s.confluence), score: s.confluence.score, cold: s.warmBars < ENGINE_BARS, short: false };
+}
