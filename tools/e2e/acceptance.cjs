@@ -3691,6 +3691,177 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.10 (WP39): exportable reports — forward-test and paper-journal reports (JSON + HTML), anonymised by default;
+   * Verify a report (checksum: integrity check, not proof); Import strategy into the Lab (strict, no run, no trial) ===== */
+  /* acceptance-ids: RPT-1, RPT-2, RPT-3, RPT-4, RPT-5 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    const p = await c.newPage();
+    const ident = { name: "Zed Quill Report Desk", short: "ZedQuill", code: "ZQXW", operator: "Quillon" };
+    const SECRETS = ["Zed Quill", "ZedQuill", "ZQXW", "Quillon", "RP secret"];
+    const leaks = (s) => SECRETS.filter((x) => s.includes(x));
+    const idb = (db, store, op, key, value) => p.evaluate(([dbName, storeName, kind, k, v]) => new Promise((resolve) => {
+      const open = indexedDB.open(dbName);
+      open.onerror = () => resolve(undefined);
+      open.onsuccess = () => {
+        const d = open.result;
+        try {
+          const tx = d.transaction(storeName, kind === "put" ? "readwrite" : "readonly");
+          const s = tx.objectStore(storeName);
+          const rq = kind === "put" ? s.put(v, k) : kind === "keys" ? s.getAllKeys() : s.get(k);
+          rq.onsuccess = () => { if (kind !== "put") { d.close(); resolve(rq.result); } };
+          tx.oncomplete = () => { d.close(); resolve(kind === "put" ? true : rq.result); };
+          tx.onerror = () => { d.close(); resolve(undefined); };
+        } catch { d.close(); resolve(undefined); }
+      };
+    }), [db, store, op, key, value ?? null]);
+    const trialCount = async () => ((await idb("rsl-conf-ledger", "ledger_meta", "keys")) ?? []).filter((k) => String(k).startsWith("trial|")).length;
+    const download = async (locator, file) => {
+      const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), locator.click()]);
+      const to = path.join(OUT, file);
+      await dl.saveAs(to);
+      return { name: dl.suggestedFilename(), text: fs.readFileSync(to, "utf8"), path: to };
+    };
+    const choose = async (locator, file) => {
+      const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 10000 }), locator.click()]);
+      await fc.setFiles(file);
+    };
+    const externalUrls = (html) => [...html.matchAll(/(?:https?:)?\/\/[^\s"'<>)]+/g)].map((m) => m[0]);
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, ident);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+
+    // A forward test past its decision date with 2 closed trades (the rule needs 30): FAILED. Seeded on another exchange,
+    // so the scan's heartbeat leaves its log as stored.
+    const now = await p.evaluate(() => Date.now());
+    const DAY = 86400000, started = now - 100 * DAY;
+    const strategy = { v: 1, name: "RP secret strategy", side: "long", entry: { v: 1, tfs: ["4h"], root: { op: "all", items: [{ kind: "supertrend", params: { dir: "up", event: "flip" } }] } },
+      exit: null, stopAtr: 2, takeProfitR: null, maxBars: 12, riskPct: 0.5, maxOpen: 3 };
+    const ft = { v: 1, id: "00000000000000c1", name: "RP secret strategy", strategy, source: "okx", tf: "4h", universe: ["BTCUSDT", "ETHUSDT"], startedAt: started,
+      decisionDate: started + 90 * DAY, minDays: 90, rule: { minAvgNet: 0, minTrades: 30 }, stoppedAt: null, paper: false, alertOverrideAt: null };
+    const tr = (pair, d, net) => ({ pair, side: "long", entryIdx: 1, exitIdx: 3, entryTime: started + d * DAY, exitTime: started + d * DAY + 8 * 3600000, entry: 100, exit: 100 * (1 + net),
+      stop: 97, target: null, reason: "time", gross: net + 0.002, net, r: net / 0.03, riskFrac: 0.03, open: false });
+    await idb("rsl-conf", "preferences", "put", "forward-tests-v1", { version: 1, items: [ft] });
+    await idb("rsl-conf", "preferences", "put", `forward-log-v1|${ft.id}|${ft.source}|${ft.tf}|${ft.startedAt}`, { version: 1, trades: [tr("BTCUSDT", 3, -0.012), tr("ETHUSDT", 9, 0.004)] });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    const lab = p.getByTestId("strategy-lab");
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    await lab.getByTestId("lab-forward-tab").click();
+    const item = p.getByTestId("ft-item").first();
+    await item.waitFor({ timeout: 10000 }).catch(() => null);
+
+    // RPT-1: export the forward-test report as JSON and HTML (anonymised by default).
+    const j = await download(item.getByTestId("ft-report-json"), "rp-forward.json");
+    const h = await download(item.getByTestId("ft-report-html"), "rp-forward.html");
+    let rep = null; try { rep = JSON.parse(j.text); } catch { /* reported below */ }
+    const verdictTag = /<section class="(verdict [^"]+)" data-verdict="([a-z]+)"/.exec(h.text);
+    const rpt1 = {
+      files: [j.name, h.name], schema: rep?.schema, version: rep?.version, kind: rep?.kind, engine: rep?.engine, app: rep?.app?.version, status: rep?.verdict?.status,
+      checks: rep?.verdict?.checks, pairs: rep?.pairs, trades: rep?.results?.trades?.length, strategyKind: rep?.strategy?.rules?.entry?.root?.items?.[0]?.kind,
+      notes: rep?.notesIncluded, sha: /^[0-9a-f]{64}$/.test(rep?.sha256 ?? ""), leaksJson: leaks(j.text), leaksHtml: leaks(h.text), urls: externalUrls(h.text),
+      banner: h.text.includes('<p class="banner">paper trading · not financial advice</p>'), verdict: verdictTag ? [verdictTag[1], verdictTag[2]] : null, a4: /@page\s*\{[^}]*size:\s*A4/.test(h.text),
+      shaInHtml: !!rep && h.text.includes(rep.sha256), msg: ((await p.getByTestId("ft-report-bar").getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim(),
+    };
+    record("RPT-1", "Forward-test report: JSON (rsl-report v1, app version, engine 5c30b5c39f5ba3f2, pairs, rules, trades, pass rule, FAILED verdict with its failed checks, SHA-256) and A4 HTML of the same report (disclaimer banner, FAIL block, the JSON's checksum, no external URL); anonymised by default — no display name, customer code or strategy name in either file or in the neutral file names",
+      /^ConfluenceTerminal_forward-test-report_00000000000000c1_\d{8}\.json$/.test(j.name) && /^ConfluenceTerminal_forward-test-report_00000000000000c1_\d{8}\.html$/.test(h.name)
+        && rpt1.schema === "rsl-report" && rpt1.version === 1 && rpt1.kind === "forward-test" && rpt1.engine === "5c30b5c39f5ba3f2" && typeof rpt1.app === "string" && rpt1.status === "failed"
+        && rpt1.checks?.minClosedTrades?.ok === false && rpt1.checks?.minClosedTrades?.have === 2 && JSON.stringify(rpt1.pairs) === '["BTCUSDT","ETHUSDT"]' && rpt1.trades === 2 && rpt1.strategyKind === "supertrend"
+        && rpt1.notes === false && rpt1.sha && rpt1.leaksJson.length === 0 && rpt1.leaksHtml.length === 0 && rpt1.urls.length === 0 && rpt1.banner && rpt1.a4
+        && rpt1.verdict?.[0] === "verdict verdict-fail" && rpt1.verdict?.[1] === "failed" && rpt1.shaInHtml && /^Report saved: /.test(rpt1.msg), rpt1);
+
+    // RPT-2: Verify a report — the file as saved matches; one changed byte does not.
+    const bar = p.getByTestId("ft-report-bar");
+    await choose(bar.getByTestId("rp-verify"), j.path);
+    await p.waitForFunction(() => /Checksum/.test(document.querySelector('[data-testid="ft-report-bar"] [data-testid="rp-msg"]')?.textContent ?? ""), null, { timeout: 10000 }).catch(() => null);
+    const okMsg = ((await bar.getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim();
+    const okTone = await bar.getByTestId("rp-msg").getAttribute("data-tone").catch(() => null);
+    const editedPath = path.join(OUT, "rp-forward-edited.json");
+    fs.writeFileSync(editedPath, j.text.replace('"status": "failed"', '"status": "failec"'));
+    await choose(bar.getByTestId("rp-verify"), editedPath);
+    await p.waitForFunction(() => /does not match/.test(document.querySelector('[data-testid="ft-report-bar"] [data-testid="rp-msg"]')?.textContent ?? ""), null, { timeout: 10000 }).catch(() => null);
+    const badMsg = ((await bar.getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim();
+    const hint = ((await bar.textContent().catch(() => "")) ?? "");
+    const rpt2 = { okMsg, okTone, badMsg, edited: fs.readFileSync(editedPath, "utf8").length === j.text.length,
+      wording: /integrity check, not proof/.test(hint) && /Share the checksum separately/.test(hint) && !/tamper|signed|signature/i.test(hint + okMsg + badMsg) };
+    record("RPT-2", "Verify a report: the saved JSON reads \"Checksum matches (SHA-256 …)… integrity check, not proof\"; after a one-byte edit it reads \"Checksum does not match: the report has changed since it was made\"; the hint says anyone can recompute it and to share the checksum separately; never \"tamper-proof\" or \"signed\"",
+      rpt2.edited && okTone === "ok" && okMsg.startsWith(`Checksum matches (SHA-256 ${rep?.sha256})`) && /integrity check, not proof/.test(okMsg)
+        && badMsg === "Checksum does not match: the report has changed since it was made." && rpt2.wording, rpt2);
+
+    // RPT-3: Import strategy (from the report) into the Lab: neutral name, same rules; nothing runs, no trial registered.
+    await lab.getByRole("tab", { name: "1 Build" }).click();
+    const trials0 = await trialCount();
+    await choose(lab.getByTestId("lab-import"), j.path);
+    await p.getByTestId("lab-note").waitFor({ timeout: 10000 }).catch(() => null);
+    const rpt3 = {
+      note: ((await p.getByTestId("lab-note").textContent().catch(() => "")) ?? "").trim(), name: await lab.getByLabel("Strategy name").inputValue().catch(() => ""),
+      entry: await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents(), maxBars: await p.getByTestId("lab-risk").getByLabel("Time limit (candles; empty = none)").inputValue().catch(() => ""),
+      results: await p.getByTestId("lab-stats").count(), busy: await p.getByTestId("lab-busy").count(),
+    };
+    await p.waitForTimeout(500);
+    rpt3.trials = [trials0, await trialCount()];
+    record("RPT-3", "Import strategy (Strategy Lab): the forward-test report's strategy fills the editor (SuperTrend turned up, time limit 12) under a neutral name \"Imported strategy <id>\" (notes were left out); nothing runs and no trial is registered (ledger trials unchanged)",
+      /^Strategy imported into the editor\. Nothing has run/.test(rpt3.note) && /^Imported strategy [0-9a-f]{8}$/.test(rpt3.name) && /SuperTrend turned up/.test(rpt3.entry.join()) && rpt3.maxBars === "12"
+        && rpt3.results === 0 && rpt3.busy === 0 && rpt3.trials[0] === rpt3.trials[1], rpt3);
+
+    // RPT-4: a bad file is refused with a clear message and changes nothing (5 timeframes; oversized; not a report).
+    const tf5 = JSON.parse(j.text); tf5.strategy.rules.entry.tfs = ["15m", "1h", "4h", "1d", "1w"];
+    const tf5Path = path.join(OUT, "rp-tf5.json"); fs.writeFileSync(tf5Path, JSON.stringify(tf5));
+    const bigPath = path.join(OUT, "rp-big.json"); fs.writeFileSync(bigPath, " ".repeat(5 * 1024 * 1024 + 16));
+    const otherPath = path.join(OUT, "rp-other.json"); fs.writeFileSync(otherPath, JSON.stringify({ format: "rsl-signal-ledger", version: 1 }));
+    const errorAfter = async (file, expect) => {
+      await choose(lab.getByTestId("lab-import"), file);
+      await p.waitForFunction((re) => new RegExp(re).test(document.querySelector('[data-testid="lab-error"]')?.textContent ?? ""), expect, { timeout: 10000 }).catch(() => null);
+      return ((await p.getByTestId("lab-error").textContent().catch(() => "")) ?? "").trim();
+    };
+    await lab.getByLabel("Strategy name").fill("RP kept");
+    const rpt4 = { tf5: await errorAfter(tf5Path, "not valid"), big: await errorAfter(bigPath, "too large"), other: await errorAfter(otherPath, "Not a report") };
+    rpt4.name = await lab.getByLabel("Strategy name").inputValue().catch(() => "");
+    rpt4.entry = await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents();
+    rpt4.trials = await trialCount();
+    record("RPT-4", "Import strategy refuses a strategy on 5 timeframes (\"not valid: … 1 to 4 timeframes\"), a file over 5 MB and a file that is not a report, each with its message; the editor and the trials are unchanged",
+      /^The strategy in the file is not valid: .*1 to 4 timeframes/.test(rpt4.tf5) && rpt4.big === "The file is too large (over 5 MB)." && rpt4.other === "Not a report of this app."
+        && rpt4.name === "RP kept" && /SuperTrend turned up/.test(rpt4.entry.join()) && rpt4.trials === rpt3.trials[1], rpt4);
+
+    // RPT-5: paper journal report — % of starting equity, notes only when "Include my notes" is ticked.
+    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 });
+    await p.keyboard.press("Escape");
+    const t0 = now - 2 * DAY;
+    await idb("rsl-conf-paper", "paper_journal", "put", "rp-fixture", {
+      id: "rp-fixture", openedAt: t0, closedAt: t0 + 4 * 3600000, pair: "BTCUSDT", src: "binance", tf: "4h", side: "long", size: 1, entry: 100, exit: 102, stop: 99, target: 102,
+      fees: 0.2, funding: 0, pnl: 1.8, r: 1.8, reason: "target", configId: "5c30b5c39f5ba3f2", proposalId: "rp-fixture-proposal", approvedAt: t0, approvedBy: "owner",
+      preReason: "RP secret reason", tag: "breakout", notes: "RP secret note",
+    });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    const dialog = p.locator('[role="dialog"]');
+    await dialog.getByTestId("paper-report-json").waitFor({ timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector('[data-testid="paper-report-json"]')?.hasAttribute("disabled"), null, { timeout: 10000 }).catch(() => null);
+    const pj = await download(dialog.getByTestId("paper-report-json"), "rp-journal.json");
+    const ph = await download(dialog.getByTestId("paper-report-html"), "rp-journal.html");
+    await dialog.getByTestId("paper-report-bar").getByTestId("rp-notes").check();
+    const pn = await download(dialog.getByTestId("paper-report-json"), "rp-journal-notes.json");
+    let jr = null, jn = null; try { jr = JSON.parse(pj.text); jn = JSON.parse(pn.text); } catch { /* reported below */ }
+    const keys = new Set(); const walk = (x) => { if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { keys.add(k); walk(v); } }; walk(jr);
+    const row = jr?.trades?.find((x) => x.pair === "BTCUSDT" && x.reason === "target") ?? null;
+    const rowN = jn?.trades?.find((x) => x.pair === "BTCUSDT" && x.reason === "target") ?? null;
+    const rpt5 = {
+      files: [pj.name, ph.name, pn.name], kind: jr?.kind, row, money: ["pnl", "size", "fees", "startingEquity", "balance", "proposalId", "approvedBy"].filter((k) => keys.has(k)),
+      leaks: [...leaks(pj.text), ...leaks(ph.text)], urls: externalUrls(ph.text), banner: ph.text.includes("paper trading · not financial advice"), shaInHtml: !!jr && ph.text.includes(jr.sha256), notesRow: rowN && { preReason: rowN.preReason, tag: rowN.tag, notes: rowN.notes },
+    };
+    record("RPT-5", "Paper journal report: JSON and HTML (the same report: the HTML shows the JSON's checksum) with amounts in % of starting equity (no P&L, size or equity amounts, no proposal ids), no reason, tag, note, display name or customer code by default and neutral file names; with \"Include my notes\" ticked the pre-trade reason, setup tag and notes are in the report",
+      rpt5.files.every((f) => /^ConfluenceTerminal_paper-journal-report_\d{8}\.(json|html)$/.test(f)) && rpt5.kind === "paper-journal" && !!row && typeof row.pnlPct === "number" && row.pnlPct > 0 && typeof row.notionalPct === "number"
+        && rpt5.money.length === 0 && rpt5.leaks.length === 0 && rpt5.urls.length === 0 && rpt5.banner && rpt5.shaInHtml && jn?.notesIncluded === true
+        && rpt5.notesRow?.preReason === "RP secret reason" && rpt5.notesRow?.tag === "breakout" && rpt5.notesRow?.notes === "RP secret note", rpt5);
+    await p.keyboard.press("Escape");
+    await c.close();
+  }
+
   /* ===== v2.9 (WP36, ADR-0025): Paper & Alerts — Alert me, in-app inbox, recorder file; information only, no order ===== */
   /* acceptance-ids: AL-1, AL-2, AL-3, AL-4, AL-5 */
   {
@@ -3835,7 +4006,7 @@ async function hdPinnedBoxes(w, h, lang) {
   }
 
   /* ===== v2.10 (WP41, ADR-0028): Multi-timeframe workspace — four linked charts and the alignment strip; display only ===== */
-  /* acceptance-ids: MTF-1, MTF-2, MTF-3, MTF-4, MTF-5, MTF-6, MTF-7, MTF-8, MTF-9, MTF-10, MTF-11, MTF-R */
+  /* acceptance-ids: MTF-1, MTF-2, MTF-3, MTF-4, MTF-5, MTF-6, MTF-7, MTF-8, MTF-9, MTF-10, MTF-11, MTF-12, MTF-13, MTF-14, MTF-15, MTF-R */
   {
     // Fixed clock (Wednesday 9 Dec 2026, 10:07 UTC) for the page and the mocked candles, so bar edges are known: the newest
     // closed 15m candle opens 09:45, the 1h one 09:00, the 4h one 04:00, the 1d one 8 Dec. Binance universe of 11 assets,
@@ -3850,6 +4021,8 @@ async function hdPinnedBoxes(w, h, lang) {
     const T = Date.UTC(2026, 11, 9, 10, 7, 0);
     const H1 = 36e5, H4 = 144e5, D1 = 864e5;
     const SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "FLIPAUSDT", "FLIPBUSDT", "YOUNGUSDT", "ADAUSDT", "DOGEUSDT", "WARMUSDT", "NEARUSDT"];
+    // WP42 fix wave (MTF-14): the mocked exchange's clock; it stays at T until MTF-14 delivers one new 15m candle.
+    const mtfClock = { now: T };
     const series = (sym, step, n, now = T) => {
       let end = now;
       if (sym === "YOUNGUSDT" && step === D1) n = Math.min(n, 40);
@@ -3894,7 +4067,7 @@ async function hdPinnedBoxes(w, h, lang) {
         const sym = u.searchParams.get("symbol") || "X";
         const n = Math.min(1000, Number(u.searchParams.get("limit") || 200));
         kl.push({ sym, iv: u.searchParams.get("interval"), n });
-        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(series(sym, stepOf(u), n)) });
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify(series(sym, stepOf(u), n, mtfClock.now)) });
       });
       const p = await c.newPage();
       await p.clock.setFixedTime(T);
@@ -4194,6 +4367,87 @@ async function hdPinnedBoxes(w, h, lang) {
         && flipOk(fa, 4) && fa.entry === "yes" && fa.reason === "mtf.r.entryFlip" && flipOk(fb, 5) && fb.entry === "no" && fb.reason === "mtf.r.entryNone",
       { legend, btcTrig, fa, fb });
 
+    // MTF-12 (WP42, D8): synced zoom. Zoom in (=) and pan back (Shift+←, three times) on the 15m pane: every pane's newest
+    // visible candle is the one containing the 15m pane's right-edge time, and each shows its own starting count divided
+    // by the 15m pane's zoom factor; Reset (0) on the 1h pane resets all four; with "Sync zoom" off (remembered on the
+    // device) a zoom on the 15m pane moves that pane only.
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    const viewOf = () => p.evaluate(() => Object.fromEntries(["1d", "4h", "1h", "15m"].map((tf) => {
+      const svg = document.querySelector(`[data-testid="mtf-${tf}-svg"]`);
+      const bars = /(\d+) \/ (\d+)/.exec(document.querySelector(`[data-testid="mtf-pane-${tf}"] [data-testid="chart-bars"]`)?.textContent ?? "");
+      return [tf, { end: Number(svg?.getAttribute("data-view-end")), count: Number(svg?.getAttribute("data-view-count")), total: bars ? Number(bars[2]) : null }];
+    })));
+    const syncSwitch = p.getByTestId("mtf-sync");
+    const sync12 = { on: await syncSwitch.getAttribute("aria-checked"), label: ((await syncSwitch.textContent()) ?? "").trim() };
+    const v0 = await viewOf();
+    const changed = (tf, from) => p.waitForFunction(([t, e, c]) => {
+      const svg = document.querySelector(`[data-testid="mtf-${t}-svg"]`);
+      return svg && (Number(svg.getAttribute("data-view-end")) !== e || Number(svg.getAttribute("data-view-count")) !== c);
+    }, [tf, from.end, from.count], { timeout: 10000 }).catch(() => null);
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("=");
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Shift+ArrowLeft");
+    await changed("1d", v0["1d"]);
+    await p.waitForTimeout(300);
+    const v1 = await viewOf();
+    const STEP12 = { "1d": D1, "4h": H4, "1h": H1, "15m": H15 };
+    const factor = v0["15m"].count / v1["15m"].count;
+    const endTime = v1["15m"].end + H15; // close of the 15m pane's newest visible candle
+    const want = Object.fromEntries(Object.entries(v0).map(([tf, x]) => {
+      const ms = STEP12[tf], newest = barStart(T, ms) - ms;
+      return [tf, { end: Math.min(newest, barStart(endTime - 1, ms)), count: Math.max(Math.min(20, x.total), Math.min(x.total, Math.round(x.count / factor))) }];
+    }));
+    const synced = Object.entries(want).every(([tf, w]) => v1[tf].end === w.end && v1[tf].count === w.count);
+    // Reset on the 1h pane: all four back to their starting window.
+    await p.getByTestId("mtf-1h-svg").focus();
+    await p.keyboard.press("0");
+    await changed("1d", v1["1d"]);
+    await p.waitForTimeout(300);
+    const v2 = await viewOf();
+    const reset = JSON.stringify(v2) === JSON.stringify(v0);
+    // Switch off: a 15m zoom moves only the 15m pane.
+    await syncSwitch.click();
+    const off = { on: await syncSwitch.getAttribute("aria-checked"), stored: await p.evaluate(() => { try { return localStorage.getItem("rsl-mtf-sync"); } catch { return null; } }) };
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("=");
+    await changed("15m", v0["15m"]);
+    await p.waitForTimeout(500);
+    const v3 = await viewOf();
+    const independent = v3["15m"].count < v0["15m"].count && ["1d", "4h", "1h"].every((tf) => JSON.stringify(v3[tf]) === JSON.stringify(v0[tf]));
+    await p.keyboard.press("0");
+    await syncSwitch.click();
+    off.restored = { on: await syncSwitch.getAttribute("aria-checked"), stored: await p.evaluate(() => { try { return localStorage.getItem("rsl-mtf-sync"); } catch { return null; } }) };
+    record("MTF-12", "Synced zoom (\"Sync zoom\" switch, on by default): zooming and panning the 15m pane puts every pane's newest visible candle on the candle containing the 15m pane's right-edge time and divides each pane's own starting count by the same zoom factor (min 20); Reset view on the 1h pane resets all four; switched off (remembered on the device) a 15m zoom moves only the 15m pane",
+      sync12.on === "true" && sync12.label === "Sync zoom" && factor > 1.2 && v1["15m"].end < v0["15m"].end && synced && reset
+        && off.on === "false" && off.stored === "0" && independent && off.restored.on === "true" && off.restored.stored === "1",
+      { sync12, factor: Math.round(factor * 1000) / 1000, endTime: new Date(endTime).toISOString(), v0, v1, want, reset, off, v3 });
+
+    // MTF-15 (WP42 fix wave, review I-2 and m-3): a zoom that changes nothing (the 1d pane already at 20 candles) is not
+    // the owner's move: when the 15m pane is zoomed out next, the 1d pane follows it and does not send its own view back
+    // (which would move the 15m pane to the 1d candle's close). Another asset starts every pane at its starting window.
+    const w0 = await viewOf();
+    await p.getByTestId("mtf-1d-svg").focus();
+    for (let i = 0; i < 16; i++) await p.keyboard.press("="); // 300 → 20 candles after 13 presses; 3 more change nothing
+    await p.waitForTimeout(300);
+    const w1 = await viewOf();
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("-");
+    await changed("1d", w1["1d"]);
+    await p.waitForTimeout(1000);
+    const w2 = await viewOf();
+    const followed = w1["1d"].count === 20 && w1["15m"].count === 20 && w2["15m"].end === newest15 && w2["15m"].count === 25
+      && w2["1d"].count === 25 && w2["1d"].end === w0["1d"].end;
+    await asset.selectOption("ETHUSDT");
+    await settled(p);
+    await p.waitForTimeout(300);
+    const w3 = await viewOf();
+    const fresh = Object.entries(w3).every(([tf, x]) => x.end === barStart(T, STEP12[tf]) - STEP12[tf] && x.count === Math.min(300, x.total));
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    record("MTF-15", "Synced zoom: zooming the 1d pane past its 20-candle minimum (extra presses change nothing) does not make it the leader: a 15m zoom-out then moves the 1d pane to 25 candles and the 15m pane stays on its newest candle; picking another asset starts all four panes at their newest candles and starting window",
+      followed && fresh, { w0, w1, w2, w3 });
+
     // MTF-11: the filter bar takes a 4th timeframe and not a 5th; the Lab hand-over only on the entry timeframe's scan.
     await p.getByTestId("ws-scanner").click();
     await p.getByTestId("rules-toggle").click();
@@ -4231,6 +4485,33 @@ async function hdPinnedBoxes(w, h, lang) {
         && on15.tfs.join(",") === "15m,1h,4h,1d" && on15.wsLab === "true" && /^15m SuperTrend turned up or 15m Reclaimed a swing low/.test(on15.chips[0] ?? "")
         && /^4h\s*Master Signal BUY or better/.test(on15.chips[1] ?? "") && /^1d\s*Master Signal NEUTRAL or better/.test(on15.chips[2] ?? "") && / · 15m$/.test(on15.universe),
       { tfBar, on4h, on15 });
+
+    // MTF-14 (WP42 fix wave, review I-1): with Sync zoom on, a zoom at the newest candle keeps every pane following: when
+    // a new 15m candle closes and the scan refreshes, the 15m pane shows it at its right edge (zoom kept) and the other
+    // panes stay on their own newest candles — nothing is pinned to the time of the zoom.
+    await p.getByTestId("ws-mtf").click();
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    const y0 = await viewOf();
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("=");
+    await changed("1d", y0["1d"]);
+    await p.waitForTimeout(300);
+    const y1 = await viewOf();
+    mtfClock.now = T + H15;
+    await p.clock.setFixedTime(mtfClock.now);
+    await p.getByRole("button", { name: "Refresh", exact: true }).click();
+    const want14 = barStart(mtfClock.now, H15) - H15;
+    await p.waitForFunction((w) => Number(document.querySelector('[data-testid="mtf-15m-svg"]')?.getAttribute("data-view-end")) === w
+      && !document.querySelector('[data-testid="scan-progress"]'), want14, { timeout: 60000 }).catch(() => null);
+    await p.waitForTimeout(1000);
+    const y2 = await viewOf();
+    const STEP14 = { "1d": D1, "4h": H4, "1h": H1, "15m": H15 };
+    const atNewest = (v, at) => Object.entries(v).every(([tf, x]) => x.end === barStart(at, STEP14[tf]) - STEP14[tf]);
+    record("MTF-14", "Synced zoom keeps following new candles: after a zoom at the newest candle (Sync zoom on), a new 15m candle closes and the scan refreshes — the 15m pane shows it at its right edge with the zoom kept, and every other pane stays on its own newest candle",
+      y1["15m"].count === 240 && atNewest(y1, T) && y2["15m"].end === want14 && y2["15m"].end > y1["15m"].end && atNewest(y2, mtfClock.now)
+        && Object.values(y2).every((x) => x.count === 240),
+      { y0, y1, y2, want14 });
     await c.close();
 
     /* ---- phone 390 × 844 ---- */
@@ -4343,6 +4624,33 @@ async function hdPinnedBoxes(w, h, lang) {
         && loaded.reqs.length <= 3 && loaded.reqs.every((iv) => ["1d", "1h", "15m"].includes(iv)) && loaded.reqs.includes("1h") && loaded.reqs.includes("15m")
         && loaded.panes.every((x) => x === "ok") && loaded.prompt === 0 && again.prompt === 1 && again.sentFirst === 0 && /Binance Spot/.test(again.source),
       { ask, loaded, again, feed });
+    // MTF-13 (WP42 M8): "View on …" keeps the asset: the same base asset under the target venue's main quote (Coins.ph
+    // BTCPHP → Binance BTCUSDT), not the top row; an asset the target venue's scan does not list is named, not replaced.
+    const LISTED = ["BTC", "ETH", "SOL", "XRP"]; // the Binance mock's crypto tickers
+    const baseOf13 = (pair) => pair.replace(/PHP$/, "");
+    const mapped = `${baseOf13(first)}USDT`;
+    const land = async (pair) => {
+      await p.waitForFunction((want) => {
+        const sel = document.querySelector('[data-testid="mtf-asset"]');
+        const note = document.querySelector('[data-testid="mtf-not-listed"]');
+        return (note && note.getAttribute("data-pair") === want) || (sel && sel.value === want);
+      }, pair, { timeout: 60000 }).catch(() => null);
+      return { asset: await p.getByTestId("mtf-asset").inputValue().catch(() => null), note: await p.getByTestId("mtf-not-listed").getAttribute("data-pair").catch(() => null),
+        noteText: ((await p.getByTestId("mtf-not-listed").textContent().catch(() => "")) ?? "").trim(), top: await p.getByTestId("mtf-asset").locator("option").nth(0).getAttribute("value").catch(() => null) };
+    };
+    const m8a = await land(mapped);
+    const m8aOk = LISTED.includes(baseOf13(first)) ? m8a.asset === mapped && m8a.note === null : m8a.note === mapped;
+    // Back on Coins.ph, DOGEPHP (no DOGE on the Binance mock) → "View on Binance Spot" names it instead of the top row.
+    await p.locator('header [role="combobox"]').nth(1).click();
+    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await p.waitForFunction(() => /PHP/.test(document.querySelector('[data-testid="mtf-asset"]')?.textContent ?? "") && [...document.querySelectorAll('[data-testid="mtf-asset"] option')].some((o) => o.value === "DOGEPHP"), null, { timeout: 90000 }).catch(() => null);
+    await p.getByTestId("mtf-asset").selectOption("DOGEPHP").catch(() => null);
+    await prompt.waitFor({ timeout: 15000 }).catch(() => null);
+    await p.getByTestId("mtf-view-binance").click().catch(() => null);
+    const m8b = await land("DOGEUSDT");
+    record("MTF-13", "\"View on …\" keeps the asset: Coins.ph → Binance Spot shows the same base asset under USDT (BTCPHP → BTCUSDT), never the top row instead; a pair the Binance scan does not list (DOGEPHP → DOGEUSDT) is named (\"DOGEUSDT is not listed in the Binance Spot scan\") with an asset picker",
+      m8aOk && m8b.note === "DOGEUSDT" && /DOGEUSDT is not listed in the Binance Spot scan/.test(m8b.noteText) && m8b.asset === "",
+      { first, mapped, m8a, m8b });
     await c.close();
   }
   /* MTF-8: a tokenised stock — session candles only, and the entry pane hidden while the stock market is closed. */

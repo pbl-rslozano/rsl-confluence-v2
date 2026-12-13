@@ -73,15 +73,21 @@ export interface PrefetchOptions {
 /**
  * One series into `cache`: kept when its newest bar is still current, else from on-device history, else fetched (with
  * the delta rule) and saved. v2.9 (WP32): shared by the prefetch and by multi-timeframe scanner rules.
+ * v2.10 (WP42 M6): `now` = the clock the caller decided with (freshness is judged on it, not on a later Date.now(), so a
+ * candle boundary between the decision and the load cannot turn "fresh" into a request); `noFetch` = never request:
+ * only a fresh cached or stored series is returned, else undefined (the Multi-timeframe workspace before "Load").
  */
-export async function loadSeries(source: DataSource, tf: string, symbol: string, cache: SeriesCache, signal: AbortSignal): Promise<Kline[] | undefined> {
+export async function loadSeries(source: DataSource, tf: string, symbol: string, cache: SeriesCache, signal: AbortSignal,
+  opts: { noFetch?: boolean; now?: number } = {}): Promise<Kline[] | undefined> {
   const intervalMs = INTERVAL_MS[tf];
   const key = seriesKey(source, tf, symbol);
+  const clock = () => opts.now ?? Date.now();
   const cached = cache.get(key);
-  if (cached?.length && !newBarDue(cached.at(-1)?.time, intervalMs, Date.now())) return cached;
+  if (cached?.length && !newBarDue(cached.at(-1)?.time, intervalMs, clock())) return cached;
   let base: Kline[] = [];
   try { base = await loadHistoricalSeries(source, tf, symbol); } catch { base = cached ?? []; }
-  if (base.length && !newBarDue(base.at(-1)?.time, intervalMs, Date.now())) { cachePut(cache, key, contiguousTail(base, intervalMs)); return cache.get(key); }
+  if (base.length && !newBarDue(base.at(-1)?.time, intervalMs, clock())) { cachePut(cache, key, contiguousTail(base, intervalMs)); return cache.get(key); }
+  if (opts.noFetch) return undefined;
   let discard = false;
   const plan = deltaSupported(source, tf) ? deltaPlan(base, intervalMs, Date.now()) : null;
   const fresh = await fetchSeries(source, tf, symbol, 1000, signal, plan, (f, ov) => {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { Kline } from "@/lib/indicators";
 import { ema, macdHistogram, sma, rollingStdDev } from "@/lib/indicators";
 import {
-  type ChartView, clampHover, clampView, initialView, panView, pinchZoomFactor, wheelZoomFactor, zoomView,
+  type ChartView, type ViewLink, clampHover, clampView, initialView, linkedView, panView, pinchZoomFactor, viewLinkOf, viewMoved, wheelZoomFactor, zoomView,
 } from "@/lib/chart-view";
 import { shellFullscreen } from "@/lib/shell-fullscreen";
 import { formatAxisTicks } from "@/lib/money";
@@ -106,6 +106,17 @@ interface Props {
    * For linked panes laid out in a grid (the Multi-timeframe workspace on desktop). Off = unchanged.
    */
   fill?: boolean;
+  /**
+   * v2.10 (WP42, D8): synced zoom with other panes. `link` (a ViewLink from another pane, see chart-view.ts; null = none
+   * yet) puts this pane's right edge on the candle containing its time — or on the newest candle while the link is
+   * "following" (endTime null) — and divides its own starting count by the factor; a new `resetKey` resets it to the
+   * starting window. Without it the chart behaves exactly as before.
+   */
+  viewSync?: { link: ViewLink | null; resetKey: number } | null;
+  /** v2.10 (WP42): the owner panned or zoomed this pane (not called for synced or data-driven changes). */
+  onViewChange?: (link: ViewLink) => void;
+  /** v2.10 (WP42): the owner reset this pane's view (Reset, 0, double click / double tap). */
+  onViewReset?: () => void;
   /** data-testid prefix for the link overlays and the root svg ("<prefix>-guide", "-forming", "-level", "-band", "-marker-flip", "-marker-level", "-svg"). */
   testIdPrefix?: string;
 }
@@ -199,7 +210,7 @@ function canUseNativeFullscreen(el: HTMLElement | null): boolean {
   return Boolean(document.fullscreenEnabled && typeof el.requestFullscreen === "function");
 }
 
-export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix }: Props) {
+export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix, viewSync, onViewChange, onViewReset }: Props) {
   // M7: the hatch pattern id is unique per chart (two charts mounted at once, e.g. fullscreen plus sheet, must not share it).
   const hatchId = `ft-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { t } = useRsl();
@@ -254,6 +265,22 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       });
     }
     setSeen({ visible, total, firstTime });
+  }
+
+  // v2.10 (WP42): synced zoom from linked panes, applied while rendering like the data update above (also on mount, so a
+  // pane that appears later joins the shared view). A new resetKey resets to the starting window. New candles re-apply
+  // the link: a following link (endTime null, review I-1) keeps every pane on its newest candle; a fixed time stays put.
+  const times = useMemo(() => klines.map((c) => c.time), [klines]);
+  const linkInterval = useMemo(() => detectInterval(times), [times]);
+  const syncLink = viewSync?.link ?? null;
+  const syncSig = viewSync ? `${viewSync.resetKey}|${syncLink ? `${syncLink.endTime}|${syncLink.factor}` : "-"}|${total}|${firstTime}|${visible}` : "";
+  const [seenSync, setSeenSync] = useState(() => ({ sig: "", resetKey: viewSync?.resetKey ?? 0 }));
+  if (seenSync.sig !== syncSig) {
+    if (viewSync) {
+      if (viewSync.resetKey !== seenSync.resetKey) { setView(initialView(total, visible)); setHoverIdx(null); }
+      else if (syncLink) setView(linkedView(times, syncLink, visible));
+    }
+    setSeenSync({ sig: syncSig, resetKey: viewSync?.resetKey ?? seenSync.resetKey });
   }
 
   function updateSettings(next: ChartSettings) {
@@ -886,8 +913,21 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     const scale = rect.width / viewW;
     return plotFrac((clientX - rect.left) / scale - PAD_L, span);
   }, [viewW, span]);
-  const zoomBy = useCallback((factor: number, frac = 1) => setView((cur) => zoomView(cur, total, factor, frac)), [total]);
-  const resetView = useCallback(() => { setView(initialView(total, visible)); setHoverIdx(null); }, [total, visible]);
+  // v2.10 (WP42): view changes made by the owner (pan, zoom) are reported to linked panes from the gesture itself, and
+  // only when the clamped view changed (review I-2: a no-op gesture must not mark the next synced change as the owner's).
+  // Synced and data-driven changes are never reported.
+  const setUserView = useCallback((next: ChartView | ((cur: ChartView) => ChartView)) => {
+    const cur = viewRef.current;
+    const target = clampView(typeof next === "function" ? next(cur) : next, total);
+    viewRef.current = target; // the next event of the same gesture chains from here, before the re-render
+    setView(target);
+    if (onViewChange && viewMoved(cur, target, total)) {
+      const link = viewLinkOf(times, linkInterval, target, visible);
+      if (link) onViewChange(link);
+    }
+  }, [total, onViewChange, times, linkInterval, visible]);
+  const zoomBy = useCallback((factor: number, frac = 1) => setUserView((cur) => zoomView(cur, total, factor, frac)), [total, setUserView]);
+  const resetView = useCallback(() => { setView(initialView(total, visible)); setHoverIdx(null); onViewReset?.(); }, [total, visible, onViewReset]);
 
   // Wheel needs a non-passive listener so Ctrl+wheel / pinch does not zoom the page.
   useEffect(() => {
@@ -899,7 +939,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         e.preventDefault();
         const d = horizontal ? e.deltaX : e.deltaY;
         const cur = viewRef.current;
-        setView(panView(cur, total, (d / 100) * Math.max(1, cur.count / 10)));
+        setUserView(panView(cur, total, (d / 100) * Math.max(1, cur.count / 10)));
         return;
       }
       if (e.ctrlKey || e.metaKey || fullRef.current !== "off") {
@@ -909,7 +949,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [total, zoomBy, fracAt, layers]);
+  }, [total, zoomBy, fracAt, layers, setUserView]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ kind: "none" | "drag" | "pinch"; startX: number; startY?: number; startView: ChartView; startDist: number; frac: number; moved: boolean }>(
@@ -942,7 +982,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     if (g.kind === "pinch" && pointers.current.size >= 2) {
       const [a, b] = [...pointers.current.values()];
       const factor = pinchZoomFactor(g.startDist, Math.hypot(a.x - b.x, a.y - b.y));
-      setView(zoomView(g.startView, total, factor, g.frac));
+      setUserView(zoomView(g.startView, total, factor, g.frac));
       return;
     }
     if (g.kind === "drag" && pointers.current.has(e.pointerId)) {
@@ -951,7 +991,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       g.moved = true;
       const svg = svgRef.current;
       const widthPx = svg ? (svg.getBoundingClientRect().width * spanRef.current) / viewW : spanRef.current;
-      setView(panView(g.startView, total, -(dx / Math.max(1, widthPx)) * g.startView.count));
+      setUserView(panView(g.startView, total, -(dx / Math.max(1, widthPx)) * g.startView.count));
       return;
     }
     if (e.pointerType === "mouse") hoverAt(e.clientX);
@@ -1101,6 +1141,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       <svg
         ref={svgRef}
         data-testid={tid("svg")}
+        data-view-end={slice[slice.length - 1]?.time}
+        data-view-count={v.count}
         viewBox={`0 0 ${viewW} ${viewH}`}
         className="w-full select-none"
         data-reflect={reflect ? "1" : undefined}
@@ -1114,8 +1156,8 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         aria-label={`Interactive candlestick chart with ${slice.length} of ${total} candles. Arrow keys inspect candles, Shift+arrows pan, plus and minus zoom, 0 resets, F toggles full screen, I reflects the price axis.`}
         onKeyDown={(event) => {
           const k = event.key;
-          if (k === "ArrowLeft" && event.shiftKey) { event.preventDefault(); setView(panView(v, total, -Math.max(1, Math.round(v.count / 10)))); }
-          else if (k === "ArrowRight" && event.shiftKey) { event.preventDefault(); setView(panView(v, total, Math.max(1, Math.round(v.count / 10)))); }
+          if (k === "ArrowLeft" && event.shiftKey) { event.preventDefault(); setUserView(panView(v, total, -Math.max(1, Math.round(v.count / 10)))); }
+          else if (k === "ArrowRight" && event.shiftKey) { event.preventDefault(); setUserView(panView(v, total, Math.max(1, Math.round(v.count / 10)))); }
           else if (k === "ArrowLeft") { event.preventDefault(); setHoverIdx(Math.max(0, activeIdx - 1)); }
           else if (k === "ArrowRight") { event.preventDefault(); setHoverIdx(Math.min(slice.length - 1, activeIdx + 1)); }
           else if (k === "Home") { event.preventDefault(); setHoverIdx(0); }

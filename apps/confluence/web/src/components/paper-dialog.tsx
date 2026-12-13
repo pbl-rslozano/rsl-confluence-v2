@@ -74,6 +74,7 @@ import {
 } from "@/lib/paper-broker";
 import type { StrategyEntry } from "@/lib/forward-run";
 import { annotationNote, journalRowValues, PAPER_JOURNAL_COLUMNS, paperNoteId, type PaperStore } from "@/lib/paper-store";
+import { ReportBar, useReports, type ReportFormat } from "@/components/report-tools";
 
 /** The subset of a scan row the simulator needs (the page's AssetRow satisfies it structurally). */
 export interface PaperScanRow {
@@ -528,6 +529,20 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
     }
   };
 
+  // v2.10 (WP39): the journal as a report (JSON or printable HTML), anonymised unless "Include my notes" is ticked;
+  // its file name never carries the customer code (unlike the CSV above). Notes are read only when they are included.
+  const reports = useReports();
+  const exportReport = async (format: ReportFormat) => {
+    const cur = bookRef.current;
+    if (!cur?.journal.length) return;
+    const notesById: Record<string, string> = {};
+    if (reports.notes) {
+      const saved = await Promise.all(cur.journal.map((j) => port.get("preferences", paperNoteId(j)).then((x) => annotationNote(x), () => "")));
+      cur.journal.forEach((j, i) => { if (saved[i]) notesById[j.id] = saved[i]; });
+    }
+    await reports.exportJournal(cur.journal, cur.account, notesById, format);
+  };
+
   /* --------------------------- render --------------------------- */
   const s = book?.account.settings ?? DEFAULT_RISK_SETTINGS;
   const lockBadge = (on: boolean, label: string) => (
@@ -765,6 +780,17 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
                   <Download className="h-3.5 w-3.5" />{t("paper.exportCsv")}
                 </Button>
               </div>
+              {/* v2.10 (WP39): shown once the journal has trades, so the dialog at rest keeps its layout (DS-2). */}
+              {book.journal.length > 0 && (
+                <ReportBar reports={reports} testid="paper-report-bar">
+                  <Button size="sm" variant="outline" className="h-7" data-testid="paper-report-json" onClick={() => void exportReport("json")}>
+                    <Download className="h-3.5 w-3.5" />{t("rp.json")}
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7" data-testid="paper-report-html" onClick={() => void exportReport("html")}>
+                    <Download className="h-3.5 w-3.5" />{t("rp.html")}
+                  </Button>
+                </ReportBar>
+              )}
               <dl className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 text-xs sm:grid-cols-6">
                 <div><dt className="text-zinc-400">{t("paper.trades")}</dt><dd className="font-mono tabular-nums">{view.stats.trades}</dd></div>
                 <div><dt className="text-zinc-400">{t("paper.winRate")}</dt><dd className="font-mono tabular-nums">{fmtPct(view.stats.winRate)}</dd></div>

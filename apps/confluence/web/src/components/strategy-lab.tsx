@@ -5,13 +5,15 @@
  * current scan's assets after fees, slippage and funding. Every run is registered as a trial, so the deflated Sharpe
  * discounts the variants tried. WP35: step 3 starts and follows forward tests (decision date and pass rule fixed at the
  * start, a shadow log, "Paper it"). Past results, not a forecast; paper only — nothing here places or relays an order.
+ * v2.10 (WP39): "Import strategy" reads a forward-test report (strict, lib/strategy-import.ts) into the editor only;
+ * nothing runs and no trial is registered until the owner runs a backtest.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RuleChips } from "@/components/filter-bar";
 import type { RuleSet } from "@/lib/conditions";
 import { tfMs } from "@/lib/conditions-tf";
 import type { Kline } from "@/lib/indicators";
-import { costsForPair, type AssetClass } from "@/lib/ledger-metrics";
+import { costsAcross, costsForPair, type AssetClass } from "@/lib/ledger-metrics";
 import { defaultStrategy, strategyId, validateStrategy, type BacktestResult, type Strategy } from "@/lib/strategy";
 import { runBacktestAsync } from "@/lib/report-runner";
 import type { BacktestRequest } from "@/lib/strategy-run";
@@ -23,6 +25,8 @@ import type { ScoringProfile } from "@/lib/scoring-profile";
 import { ForwardTestList } from "@/components/forward-tests";
 import type { ForwardTests } from "@/lib/use-forward-tests";
 import { PREREG_MIN_DAYS } from "@/lib/signal-ledger";
+import { parseStrategyImport, STRATEGY_IMPORT_MAX_BYTES } from "@/lib/strategy-import";
+import { useRsl } from "@/rsl/RslContext";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 type Port = { get(c: string, id: string): Promise<unknown>; put(c: string, id: string, doc: unknown): Promise<void> };
@@ -88,6 +92,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
   const [warn, setWarn] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [lastInitial, setLastInitial] = useState<Strategy | null>(initial);
+  const { platform } = useRsl();
 
   // A new hand-over (Test in Strategy Lab) replaces the draft; adjusting state during render is React's pattern for this.
   if (initial !== lastInitial) {
@@ -111,8 +116,14 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
   const v = validateStrategy(strategy);
   const noEntry = strategy.entry.root.items.length === 0;
   const universe = useMemo(() => [...rows].sort((a, b) => a.rank - b.rank).slice(0, LAB_MAX_ASSETS), [rows]);
-  // v2.10 (F2): the shown costs follow the list's quote (Upbit KRW markets are cheaper).
-  const costs = costsForPair(source, "crypto", universe[0]?.pair ?? "");
+  // v2.10 (F2, WP42 M11): the shown costs follow each asset's quote and class, as the run charges them (costsForPair per
+  // asset): one line when they all pay the same, else one entry per group (Upbit KRW markets are cheaper than USDT ones).
+  const costGroups = useMemo(() => costsAcross(source, universe), [source, universe]);
+  const costs = costGroups.groups[0]?.costs ?? costsForPair(source, "crypto", "");
+  const funding = costGroups.groups.some((g) => g.costs.fundingBpsPer8h) ? t("lab.funding") : "";
+  const costLine = costGroups.groups.length > 1
+    ? t("lab.costsByQuote", { list: costGroups.groups.map((g) => `${g.quotes.join("/")} ${g.costs.feeBps} + ${g.costs.slipBps} bp (${g.n})`).join(" · "), funding })
+    : t("lab.costs", { fee: costs.feeBps, slip: costs.slipBps, funding });
 
   const persist = async (next: Saved[]) => { await port.put("preferences", "lab-strategies-v1", { version: 1, items: next }); setSaved(next); };
   const save = async () => {
@@ -121,6 +132,25 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
     const id = strategyId(strategy);
     await persist([...saved.filter((x) => x.name.toLowerCase() !== title.toLowerCase()), { id, name: title, strategy: { ...strategy, name: title } }]);
     setNote(t("lab.savedMsg"));
+  };
+
+  // v2.10 (WP39): the strategy of a forward-test report goes into the editor; nothing else changes (no run, no trial).
+  const importStrategy = async () => {
+    setError(""); setNote("");
+    const size = `${STRATEGY_IMPORT_MAX_BYTES / (1024 * 1024)} MB`;
+    try {
+      const f = await platform.openFile({ accept: [".json"], maxBytes: STRATEGY_IMPORT_MAX_BYTES });
+      if (!f) return;
+      const r = parseStrategyImport(f.bytes);
+      if (!r.ok) { setError(t(`rp.err.${r.error}`, { size, reason: r.detail ?? "" })); return; }
+      setS(r.strategy);
+      setName(r.name ?? t("rp.importedName", { id: strategyId(r.strategy).slice(0, 8) }));
+      setResult(null); setWarn([]); setStep("build");
+      // A changed or missing checksum is said, not refused: the strategy itself passed the strict checks (review M-5).
+      setNote(r.checksum === "changed" ? `${t("rp.imported")} ${t("rp.importedChanged")}` : r.checksum === "missing" ? `${t("rp.imported")} ${t("rp.verify.noChecksum")}` : t("rp.imported"));
+    } catch (e) {
+      setError(e instanceof Error && /too large/i.test(e.message) ? t("rp.err.tooLarge", { size }) : t("lab.error", { error: e instanceof Error ? e.message : String(e) }));
+    }
   };
 
   const run = useCallback(async () => {
@@ -214,6 +244,8 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
             </label>
             <button type="button" disabled={!scannerRules} onClick={() => scannerRules && setS({ ...s, entry: { ...scannerRules, name: undefined } })}
               className="h-7 rounded border border-zinc-700 px-2 text-xs disabled:opacity-50">{t("lab.useScanner")}</button>
+            <button type="button" data-testid="lab-import" title={t("rp.importHint")} onClick={() => void importStrategy()}
+              className="h-7 rounded border border-zinc-700 px-2 text-xs">{t("rp.import")}</button>
             {saved.length > 0 && (
               <select aria-label={t("lab.saved")} value="" onChange={(e) => { const x = saved.find((y) => y.id === e.target.value); if (x) { setS(x.strategy); setName(x.name); setResult(null); } }}
                 className="h-7 rounded border border-zinc-700 bg-zinc-950 px-1 text-xs">
@@ -248,7 +280,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
           {noEntry ? <p className="text-xs text-amber-300">{t("lab.noEntry")}</p> : !v.ok && <p className="text-xs text-amber-300" data-testid="lab-invalid">{t("lab.invalid")}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={!v.ok || !(name || strategy.name)} onClick={() => void save()} className="h-8 rounded border border-zinc-700 px-3 text-xs disabled:opacity-50">{t("lab.save")}</button>
-            {note && <span role="status" className="text-xs text-zinc-400">{note}</span>}
+            {note && <span role="status" data-testid="lab-note" className="text-xs text-zinc-400">{note}</span>}
             <span className="ms-auto text-xs text-zinc-400" data-testid="lab-universe">{universe.length ? t("lab.universe", { n: universe.length, source: sourceLabel, tf: baseTf }) : t("lab.noRows")}</span>
             {usesDirectFetch() && venuePaceMs(source) === null && (
               <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={longHistory} onChange={(e) => setLongHistory(e.target.checked)} /> {t("lab.more")}</label>
@@ -257,7 +289,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
               className="h-8 rounded bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50">{t("lab.run")}</button>
           </div>
           {busy && <p role="status" className="text-xs text-zinc-400" data-testid="lab-busy">{busy}</p>}
-          {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
+          {error && <p role="alert" data-testid="lab-error" className="text-xs text-rose-300">{error}</p>}
         </div>
       )}
 
@@ -266,7 +298,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
           {!result ? <p className="text-xs text-zinc-400">{busy ?? t("lab.noResult")}</p> : (
             <>
               <h3 className="text-sm font-semibold">{t("lab.result", { from: fmtDay(result.from), to: fmtDay(result.to), n: universe.length, tf: baseTf })}</h3>
-              <p className="text-xs text-zinc-400">{t("lab.costs", { fee: costs.feeBps, slip: costs.slipBps, funding: costs.fundingBpsPer8h ? t("lab.funding") : "" })}</p>
+              <p className="text-xs text-zinc-400" data-testid="lab-costs" data-groups={costGroups.groups.length}>{costLine}</p>
               <div className="rounded-lg border border-zinc-800 p-2"><EquityCurve points={result.equity} label={t("lab.equity")} /></div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="lab-stats">
                 {([

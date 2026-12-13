@@ -15,6 +15,8 @@ import type { Regime } from "./rule-scan";
 import { scoreSeries } from "./scan-pipeline";
 import type { ScoringProfile } from "./scoring-profile";
 import type { Swing } from "./swings";
+import { newBarDue } from "./progressive-scan";
+import { baseOf, normalizeQuoteMode } from "./quotes";
 
 export type LadderId = "A" | "B";
 export type Role = "bias" | "signal" | "structure" | "entry";
@@ -276,4 +278,54 @@ export function labHandover(id: LadderId, scanTf: string, headerTf: string, dir:
 export function signalBand(k: readonly Pick<Kline, "time">[], ms: number): { from: number; to: number } | null {
   const last = k.at(-1);
   return last ? { from: last.time, to: last.time + ms } : null;
+}
+
+/* ---------------- v2.10 (WP42) M5: the scan row is used for its own timeframe only while it is current ---------------- */
+
+export type PaneLoadStatus = "wait" | "loading" | "ok" | "failed";
+interface ScanRowLike { tf: string; klines: readonly Kline[] }
+
+/** The scan row stands for its own timeframe while its newest closed candle is not missing (same test as the panes). */
+export function scanRowCurrent(scanRow: ScanRowLike | null, tf: string, now: number): boolean {
+  if (!scanRow || scanRow.tf !== tf || !scanRow.klines.length) return false;
+  return !newBarDue(scanRow.klines[scanRow.klines.length - 1].time, tfMs(tf) ?? 0, now);
+}
+
+/**
+ * The candles a pane shows. A current scan row stands for its own timeframe (scored by the scan); when it is stale the
+ * pane loads and scores its own series like the other panes, and draws the stale scan row (shown as "–") until that
+ * newer series is there. WP41 used the scan row always, so the pane stayed "–" until the next rescan.
+ */
+export function paneSource<K extends readonly Kline[]>(scanRow: (ScanRowLike & { klines: K }) | null, stored: { k: K | null; status: PaneLoadStatus } | undefined, tf: string, now: number):
+  { k: K | null; status: PaneLoadStatus; fromScan: boolean } {
+  if (scanRow && scanRowCurrent(scanRow, tf, now)) return { k: scanRow.klines, status: "ok", fromScan: true };
+  const scanK = scanRow && scanRow.tf === tf && scanRow.klines.length ? scanRow.klines : null;
+  const own = stored?.status === "ok" && stored.k?.length ? stored.k : null;
+  if (own && (!scanK || own[own.length - 1].time >= scanK[scanK.length - 1].time)) return { k: own, status: "ok", fromScan: false };
+  if (scanK) return { k: scanK, status: "ok", fromScan: true };
+  return { k: stored?.k ?? null, status: stored?.status ?? "wait", fromScan: false };
+}
+
+/* ---------------- v2.10 (WP42) M8: "View on …" keeps the asset ---------------- */
+
+/** The same base asset on another venue, under that venue's main quote (Coins.ph BTCPHP → Binance BTCUSDT). */
+export function viewOnPair(pair: string, from: string, to: string): string {
+  return `${baseOf(pair, from)}${normalizeQuoteMode(to, undefined)}`;
+}
+
+/**
+ * The row the workspace shows for `selected`: that pair on that venue; else the same base asset there under another
+ * quote; once the venue's scan is on screen and holds neither, none (`missing`: the workspace says the pair is not
+ * listed there instead of showing the top row). While another venue's rows are still on screen (a switch in progress),
+ * the same pair or asset from them; with nothing selected, the top row.
+ */
+export function pickMtfRow<R extends { pair: string; src: string; symbol: string }>(rows: readonly R[], selected: { pair: string; src: string } | null):
+  { row: R | null; missing: boolean } {
+  if (!rows.length) return { row: null, missing: false };
+  if (!selected) return { row: rows[0], missing: false };
+  const base = baseOf(selected.pair, selected.src);
+  const exact = rows.find((r) => r.pair === selected.pair && r.src === selected.src) ?? rows.find((r) => r.src === selected.src && r.symbol === base);
+  if (exact) return { row: exact, missing: false };
+  if (rows.some((r) => r.src === selected.src)) return { row: null, missing: true };
+  return { row: rows.find((r) => r.pair === selected.pair) ?? rows.find((r) => r.symbol === base) ?? rows[0], missing: false };
 }

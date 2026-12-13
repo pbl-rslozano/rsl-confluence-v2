@@ -404,6 +404,15 @@ console.log("\n# swingLevel: reclaim / rejection of a confirmed swing (v2.10, D2
   ok("too few bars for any swing → unavailable", last(rs(c("swingLevel", { dir: "up" })), [{ k: line(10, 100, 1) }]) === null);
 }
 
+console.log("\n# WP39 review I-1: parameter keys named after built-in object properties are unknown");
+for (const key of ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"]) {
+  // JSON.parse makes each one an OWN key (as in an imported file); `key in spec` used to find it on the prototype.
+  const params = JSON.parse(`{"lo": 30, "hi": 70, ${JSON.stringify(key)}: 5}`);
+  const r = validateRuleSet({ v: 1, tfs: ["1h"], root: { op: "all", items: [{ kind: "rsi", params }] } });
+  ok(`params key "${key}" → rejected as unknown`, !r.ok && r.errors.some((e) => e.includes(`unknown param ${key}`)), JSON.stringify(r.errors));
+}
+ok("ordinary rsi params still pass", validateRuleSet({ v: 1, tfs: ["1h"], root: { op: "all", items: [{ kind: "rsi", params: { lo: 30, hi: 70 } }] } }).ok);
+
 console.log("\n# engine untouched");
 ok("engine config id is still 5c30b5c39f5ba3f2", engineConfigId() === "5c30b5c39f5ba3f2", engineConfigId());
 

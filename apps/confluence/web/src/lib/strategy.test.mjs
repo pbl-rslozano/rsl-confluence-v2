@@ -8,7 +8,7 @@ import {
   STOP_ATR_PERIOD, WF_PERIODS, defaultStrategy,
 } from "./strategy.ts";
 import { runBacktestRequest } from "./strategy-run.ts";
-import { costsForPair as labCosts } from "./ledger-metrics.ts";
+import { costsForPair as labCosts, costsAcross } from "./ledger-metrics.ts";
 import { handleWorkerRequest } from "./report-handlers.ts";
 
 let passed = 0, failed = 0;
@@ -169,6 +169,18 @@ console.log("\n# costs per pair (F2, K-Dense MTF audit)");
 ok("Upbit KRW pair uses the KRW fee (5 bp), not the 25 bp default", labCosts("upbit", "crypto", "BTCKRW").feeBps === 5, String(labCosts("upbit", "crypto", "BTCKRW").feeBps));
 ok("Upbit BTC-quoted pair keeps the default fee", labCosts("upbit", "crypto", "SOLBTC").feeBps === 25);
 ok("other venues unchanged", labCosts("binance", "crypto", "BTCUSDT").feeBps === 10 && labCosts("binance", "crypto", "BTCUSDT").slipBps === 5);
+
+console.log("\n# WP42 M11 — the Lab's shown costs follow each asset's quote");
+{
+  const one = costsAcross("binance", [{ pair: "BTCUSDT", assetClass: "crypto" }, { pair: "ETHUSDT", assetClass: "crypto" }]);
+  ok("one quote: one cost line, as for each asset", one.groups.length === 1 && JSON.stringify(one.groups[0].costs) === JSON.stringify(labCosts("binance", "crypto", "BTCUSDT")) && one.groups[0].n === 2);
+  const up = costsAcross("upbit", [{ pair: "BTCUSDT", assetClass: "crypto" }, { pair: "BTCKRW", assetClass: "crypto" }, { pair: "ETHKRW", assetClass: "crypto" }]);
+  const krw = up.groups.find((g) => g.quotes.includes("KRW")), usdt = up.groups.find((g) => g.quotes.includes("USDT"));
+  ok("Upbit KRW and USDT rows: two lines, each with its own fee (not the first row's)", up.groups.length === 2 && krw.costs.feeBps === labCosts("upbit", "crypto", "BTCKRW").feeBps
+    && usdt.costs.feeBps === labCosts("upbit", "crypto", "BTCUSDT").feeBps && krw.costs.feeBps !== usdt.costs.feeBps && krw.n === 2 && usdt.n === 1, JSON.stringify(up));
+  ok("…the range spans both fees", up.feeRange[0] === Math.min(krw.costs.feeBps, usdt.costs.feeBps) && up.feeRange[1] === Math.max(krw.costs.feeBps, usdt.costs.feeBps));
+  ok("no assets: no line", costsAcross("binance", []).groups.length === 0);
+}
 
 console.log("\n# engine untouched");
 ok("engine config id is still 5c30b5c39f5ba3f2", engineConfigId() === "5c30b5c39f5ba3f2");
