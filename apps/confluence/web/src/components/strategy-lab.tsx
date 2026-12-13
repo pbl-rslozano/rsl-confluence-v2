@@ -13,7 +13,7 @@ import { RuleChips } from "@/components/filter-bar";
 import type { RuleSet } from "@/lib/conditions";
 import { tfMs } from "@/lib/conditions-tf";
 import type { Kline } from "@/lib/indicators";
-import { costsForPair, type AssetClass } from "@/lib/ledger-metrics";
+import { costsAcross, costsForPair, type AssetClass } from "@/lib/ledger-metrics";
 import { defaultStrategy, strategyId, validateStrategy, type BacktestResult, type Strategy } from "@/lib/strategy";
 import { runBacktestAsync } from "@/lib/report-runner";
 import type { BacktestRequest } from "@/lib/strategy-run";
@@ -116,8 +116,14 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
   const v = validateStrategy(strategy);
   const noEntry = strategy.entry.root.items.length === 0;
   const universe = useMemo(() => [...rows].sort((a, b) => a.rank - b.rank).slice(0, LAB_MAX_ASSETS), [rows]);
-  // v2.10 (F2): the shown costs follow the list's quote (Upbit KRW markets are cheaper).
-  const costs = costsForPair(source, "crypto", universe[0]?.pair ?? "");
+  // v2.10 (F2, WP42 M11): the shown costs follow each asset's quote and class, as the run charges them (costsForPair per
+  // asset): one line when they all pay the same, else one entry per group (Upbit KRW markets are cheaper than USDT ones).
+  const costGroups = useMemo(() => costsAcross(source, universe), [source, universe]);
+  const costs = costGroups.groups[0]?.costs ?? costsForPair(source, "crypto", "");
+  const funding = costGroups.groups.some((g) => g.costs.fundingBpsPer8h) ? t("lab.funding") : "";
+  const costLine = costGroups.groups.length > 1
+    ? t("lab.costsByQuote", { list: costGroups.groups.map((g) => `${g.quotes.join("/")} ${g.costs.feeBps} + ${g.costs.slipBps} bp (${g.n})`).join(" · "), funding })
+    : t("lab.costs", { fee: costs.feeBps, slip: costs.slipBps, funding });
 
   const persist = async (next: Saved[]) => { await port.put("preferences", "lab-strategies-v1", { version: 1, items: next }); setSaved(next); };
   const save = async () => {
@@ -292,7 +298,7 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
           {!result ? <p className="text-xs text-zinc-400">{busy ?? t("lab.noResult")}</p> : (
             <>
               <h3 className="text-sm font-semibold">{t("lab.result", { from: fmtDay(result.from), to: fmtDay(result.to), n: universe.length, tf: baseTf })}</h3>
-              <p className="text-xs text-zinc-400">{t("lab.costs", { fee: costs.feeBps, slip: costs.slipBps, funding: costs.fundingBpsPer8h ? t("lab.funding") : "" })}</p>
+              <p className="text-xs text-zinc-400" data-testid="lab-costs" data-groups={costGroups.groups.length}>{costLine}</p>
               <div className="rounded-lg border border-zinc-800 p-2"><EquityCurve points={result.equity} label={t("lab.equity")} /></div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="lab-stats">
                 {([

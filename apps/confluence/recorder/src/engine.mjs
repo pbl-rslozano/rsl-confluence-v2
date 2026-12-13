@@ -50,4 +50,8 @@ export { LIQ_BASELINE_HOURS, LIQ_HOUR_MS } from "../../web/src/lib/radar/liquida
 // v2.9 (WP36): workspace alert rules (workspace-rules.json v2) — the app's own definition and evaluation (closed bars only).
 export { makeAlertRule, alertEdge, alertSeries, alertDeployment, webhookPayload, ALERT_CHANNELS } from "../../web/src/lib/alert-rules.ts";
 // v2.10 (WP41 I3): which higher timeframes a rule's base candles can build (the same test alertSeries uses).
-export { canResample, HTF_MIN_BARS } from "../../web/src/lib/rule-scan.ts";
+export { canResample, htfFromBase, HTF_MIN_BARS, HTF_FETCH_BARS } from "../../web/src/lib/rule-scan.ts";
+// v2.10 (WP42): the higher timeframes a rule cannot build from its base candles, fetched through the scan's own exchange path.
+export { createHtfFeed, HTF_PAIR_CAP } from "../../web/src/lib/htf-feed.ts";
+export { tfMs } from "../../web/src/lib/conditions-tf.ts";
+export { fetchSeries } from "../../web/src/lib/market-client.ts";
