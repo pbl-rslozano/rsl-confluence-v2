@@ -3682,6 +3682,177 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
 
+  /* ===== v2.10 (WP39): exportable reports — forward-test and paper-journal reports (JSON + HTML), anonymised by default;
+   * Verify a report (checksum: integrity check, not proof); Import strategy into the Lab (strict, no run, no trial) ===== */
+  /* acceptance-ids: RPT-1, RPT-2, RPT-3, RPT-4, RPT-5 */
+  {
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    const p = await c.newPage();
+    const ident = { name: "Zed Quill Report Desk", short: "ZedQuill", code: "ZQXW", operator: "Quillon" };
+    const SECRETS = ["Zed Quill", "ZedQuill", "ZQXW", "Quillon", "RP secret"];
+    const leaks = (s) => SECRETS.filter((x) => s.includes(x));
+    const idb = (db, store, op, key, value) => p.evaluate(([dbName, storeName, kind, k, v]) => new Promise((resolve) => {
+      const open = indexedDB.open(dbName);
+      open.onerror = () => resolve(undefined);
+      open.onsuccess = () => {
+        const d = open.result;
+        try {
+          const tx = d.transaction(storeName, kind === "put" ? "readwrite" : "readonly");
+          const s = tx.objectStore(storeName);
+          const rq = kind === "put" ? s.put(v, k) : kind === "keys" ? s.getAllKeys() : s.get(k);
+          rq.onsuccess = () => { if (kind !== "put") { d.close(); resolve(rq.result); } };
+          tx.oncomplete = () => { d.close(); resolve(kind === "put" ? true : rq.result); };
+          tx.onerror = () => { d.close(); resolve(undefined); };
+        } catch { d.close(); resolve(undefined); }
+      };
+    }), [db, store, op, key, value ?? null]);
+    const trialCount = async () => ((await idb("rsl-conf-ledger", "ledger_meta", "keys")) ?? []).filter((k) => String(k).startsWith("trial|")).length;
+    const download = async (locator, file) => {
+      const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), locator.click()]);
+      const to = path.join(OUT, file);
+      await dl.saveAs(to);
+      return { name: dl.suggestedFilename(), text: fs.readFileSync(to, "utf8"), path: to };
+    };
+    const choose = async (locator, file) => {
+      const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 10000 }), locator.click()]);
+      await fc.setFiles(file);
+    };
+    const externalUrls = (html) => [...html.matchAll(/(?:https?:)?\/\/[^\s"'<>)]+/g)].map((m) => m[0]);
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, ident);
+    await waitRows(p);
+    await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+
+    // A forward test past its decision date with 2 closed trades (the rule needs 30): FAILED. Seeded on another exchange,
+    // so the scan's heartbeat leaves its log as stored.
+    const now = await p.evaluate(() => Date.now());
+    const DAY = 86400000, started = now - 100 * DAY;
+    const strategy = { v: 1, name: "RP secret strategy", side: "long", entry: { v: 1, tfs: ["4h"], root: { op: "all", items: [{ kind: "supertrend", params: { dir: "up", event: "flip" } }] } },
+      exit: null, stopAtr: 2, takeProfitR: null, maxBars: 12, riskPct: 0.5, maxOpen: 3 };
+    const ft = { v: 1, id: "00000000000000c1", name: "RP secret strategy", strategy, source: "okx", tf: "4h", universe: ["BTCUSDT", "ETHUSDT"], startedAt: started,
+      decisionDate: started + 90 * DAY, minDays: 90, rule: { minAvgNet: 0, minTrades: 30 }, stoppedAt: null, paper: false, alertOverrideAt: null };
+    const tr = (pair, d, net) => ({ pair, side: "long", entryIdx: 1, exitIdx: 3, entryTime: started + d * DAY, exitTime: started + d * DAY + 8 * 3600000, entry: 100, exit: 100 * (1 + net),
+      stop: 97, target: null, reason: "time", gross: net + 0.002, net, r: net / 0.03, riskFrac: 0.03, open: false });
+    await idb("rsl-conf", "preferences", "put", "forward-tests-v1", { version: 1, items: [ft] });
+    await idb("rsl-conf", "preferences", "put", `forward-log-v1|${ft.id}|${ft.source}|${ft.tf}|${ft.startedAt}`, { version: 1, trades: [tr("BTCUSDT", 3, -0.012), tr("ETHUSDT", 9, 0.004)] });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    const lab = p.getByTestId("strategy-lab");
+    await p.getByTestId("ws-lab").click();
+    await lab.waitFor({ timeout: 10000 });
+    await lab.getByTestId("lab-forward-tab").click();
+    const item = p.getByTestId("ft-item").first();
+    await item.waitFor({ timeout: 10000 }).catch(() => null);
+
+    // RPT-1: export the forward-test report as JSON and HTML (anonymised by default).
+    const j = await download(item.getByTestId("ft-report-json"), "rp-forward.json");
+    const h = await download(item.getByTestId("ft-report-html"), "rp-forward.html");
+    let rep = null; try { rep = JSON.parse(j.text); } catch { /* reported below */ }
+    const verdictTag = /<section class="(verdict [^"]+)" data-verdict="([a-z]+)"/.exec(h.text);
+    const rpt1 = {
+      files: [j.name, h.name], schema: rep?.schema, version: rep?.version, kind: rep?.kind, engine: rep?.engine, app: rep?.app?.version, status: rep?.verdict?.status,
+      checks: rep?.verdict?.checks, pairs: rep?.pairs, trades: rep?.results?.trades?.length, strategyKind: rep?.strategy?.rules?.entry?.root?.items?.[0]?.kind,
+      notes: rep?.notesIncluded, sha: /^[0-9a-f]{64}$/.test(rep?.sha256 ?? ""), leaksJson: leaks(j.text), leaksHtml: leaks(h.text), urls: externalUrls(h.text),
+      banner: h.text.includes('<p class="banner">paper trading · not financial advice</p>'), verdict: verdictTag ? [verdictTag[1], verdictTag[2]] : null, a4: /@page\s*\{[^}]*size:\s*A4/.test(h.text),
+      shaInHtml: !!rep && h.text.includes(rep.sha256), msg: ((await p.getByTestId("ft-report-bar").getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim(),
+    };
+    record("RPT-1", "Forward-test report: JSON (rsl-report v1, app version, engine 5c30b5c39f5ba3f2, pairs, rules, trades, pass rule, FAILED verdict with its failed checks, SHA-256) and A4 HTML of the same report (disclaimer banner, FAIL block, the JSON's checksum, no external URL); anonymised by default — no display name, customer code or strategy name in either file or in the neutral file names",
+      /^ConfluenceTerminal_forward-test-report_00000000000000c1_\d{8}\.json$/.test(j.name) && /^ConfluenceTerminal_forward-test-report_00000000000000c1_\d{8}\.html$/.test(h.name)
+        && rpt1.schema === "rsl-report" && rpt1.version === 1 && rpt1.kind === "forward-test" && rpt1.engine === "5c30b5c39f5ba3f2" && typeof rpt1.app === "string" && rpt1.status === "failed"
+        && rpt1.checks?.minClosedTrades?.ok === false && rpt1.checks?.minClosedTrades?.have === 2 && JSON.stringify(rpt1.pairs) === '["BTCUSDT","ETHUSDT"]' && rpt1.trades === 2 && rpt1.strategyKind === "supertrend"
+        && rpt1.notes === false && rpt1.sha && rpt1.leaksJson.length === 0 && rpt1.leaksHtml.length === 0 && rpt1.urls.length === 0 && rpt1.banner && rpt1.a4
+        && rpt1.verdict?.[0] === "verdict verdict-fail" && rpt1.verdict?.[1] === "failed" && rpt1.shaInHtml && /^Report saved: /.test(rpt1.msg), rpt1);
+
+    // RPT-2: Verify a report — the file as saved matches; one changed byte does not.
+    const bar = p.getByTestId("ft-report-bar");
+    await choose(bar.getByTestId("rp-verify"), j.path);
+    await p.waitForFunction(() => /Checksum/.test(document.querySelector('[data-testid="ft-report-bar"] [data-testid="rp-msg"]')?.textContent ?? ""), null, { timeout: 10000 }).catch(() => null);
+    const okMsg = ((await bar.getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim();
+    const okTone = await bar.getByTestId("rp-msg").getAttribute("data-tone").catch(() => null);
+    const editedPath = path.join(OUT, "rp-forward-edited.json");
+    fs.writeFileSync(editedPath, j.text.replace('"status": "failed"', '"status": "failec"'));
+    await choose(bar.getByTestId("rp-verify"), editedPath);
+    await p.waitForFunction(() => /does not match/.test(document.querySelector('[data-testid="ft-report-bar"] [data-testid="rp-msg"]')?.textContent ?? ""), null, { timeout: 10000 }).catch(() => null);
+    const badMsg = ((await bar.getByTestId("rp-msg").textContent().catch(() => "")) ?? "").trim();
+    const hint = ((await bar.textContent().catch(() => "")) ?? "");
+    const rpt2 = { okMsg, okTone, badMsg, edited: fs.readFileSync(editedPath, "utf8").length === j.text.length,
+      wording: /integrity check, not proof/.test(hint) && /Share the checksum separately/.test(hint) && !/tamper|signed|signature/i.test(hint + okMsg + badMsg) };
+    record("RPT-2", "Verify a report: the saved JSON reads \"Checksum matches (SHA-256 …)… integrity check, not proof\"; after a one-byte edit it reads \"Checksum does not match: the report has changed since it was made\"; the hint says anyone can recompute it and to share the checksum separately; never \"tamper-proof\" or \"signed\"",
+      rpt2.edited && okTone === "ok" && okMsg.startsWith(`Checksum matches (SHA-256 ${rep?.sha256})`) && /integrity check, not proof/.test(okMsg)
+        && badMsg === "Checksum does not match: the report has changed since it was made." && rpt2.wording, rpt2);
+
+    // RPT-3: Import strategy (from the report) into the Lab: neutral name, same rules; nothing runs, no trial registered.
+    await lab.getByRole("tab", { name: "1 Build" }).click();
+    const trials0 = await trialCount();
+    await choose(lab.getByTestId("lab-import"), j.path);
+    await p.getByTestId("lab-note").waitFor({ timeout: 10000 }).catch(() => null);
+    const rpt3 = {
+      note: ((await p.getByTestId("lab-note").textContent().catch(() => "")) ?? "").trim(), name: await lab.getByLabel("Strategy name").inputValue().catch(() => ""),
+      entry: await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents(), maxBars: await p.getByTestId("lab-risk").getByLabel("Time limit (candles; empty = none)").inputValue().catch(() => ""),
+      results: await p.getByTestId("lab-stats").count(), busy: await p.getByTestId("lab-busy").count(),
+    };
+    await p.waitForTimeout(500);
+    rpt3.trials = [trials0, await trialCount()];
+    record("RPT-3", "Import strategy (Strategy Lab): the forward-test report's strategy fills the editor (SuperTrend turned up, time limit 12) under a neutral name \"Imported strategy <id>\" (notes were left out); nothing runs and no trial is registered (ledger trials unchanged)",
+      /^Strategy imported into the editor\. Nothing has run/.test(rpt3.note) && /^Imported strategy [0-9a-f]{8}$/.test(rpt3.name) && /SuperTrend turned up/.test(rpt3.entry.join()) && rpt3.maxBars === "12"
+        && rpt3.results === 0 && rpt3.busy === 0 && rpt3.trials[0] === rpt3.trials[1], rpt3);
+
+    // RPT-4: a bad file is refused with a clear message and changes nothing (5 timeframes; oversized; not a report).
+    const tf5 = JSON.parse(j.text); tf5.strategy.rules.entry.tfs = ["15m", "1h", "4h", "1d", "1w"];
+    const tf5Path = path.join(OUT, "rp-tf5.json"); fs.writeFileSync(tf5Path, JSON.stringify(tf5));
+    const bigPath = path.join(OUT, "rp-big.json"); fs.writeFileSync(bigPath, " ".repeat(5 * 1024 * 1024 + 16));
+    const otherPath = path.join(OUT, "rp-other.json"); fs.writeFileSync(otherPath, JSON.stringify({ format: "rsl-signal-ledger", version: 1 }));
+    const errorAfter = async (file, expect) => {
+      await choose(lab.getByTestId("lab-import"), file);
+      await p.waitForFunction((re) => new RegExp(re).test(document.querySelector('[data-testid="lab-error"]')?.textContent ?? ""), expect, { timeout: 10000 }).catch(() => null);
+      return ((await p.getByTestId("lab-error").textContent().catch(() => "")) ?? "").trim();
+    };
+    await lab.getByLabel("Strategy name").fill("RP kept");
+    const rpt4 = { tf5: await errorAfter(tf5Path, "not valid"), big: await errorAfter(bigPath, "too large"), other: await errorAfter(otherPath, "Not a report") };
+    rpt4.name = await lab.getByLabel("Strategy name").inputValue().catch(() => "");
+    rpt4.entry = await p.getByTestId("lab-entry").getByTestId("rule-chip").allTextContents();
+    rpt4.trials = await trialCount();
+    record("RPT-4", "Import strategy refuses a strategy on 5 timeframes (\"not valid: … 1 to 4 timeframes\"), a file over 5 MB and a file that is not a report, each with its message; the editor and the trials are unchanged",
+      /^The strategy in the file is not valid: .*1 to 4 timeframes/.test(rpt4.tf5) && rpt4.big === "The file is too large (over 5 MB)." && rpt4.other === "Not a report of this app."
+        && rpt4.name === "RP kept" && /SuperTrend turned up/.test(rpt4.entry.join()) && rpt4.trials === rpt3.trials[1], rpt4);
+
+    // RPT-5: paper journal report — % of starting equity, notes only when "Include my notes" is ticked.
+    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 });
+    await p.keyboard.press("Escape");
+    const t0 = now - 2 * DAY;
+    await idb("rsl-conf-paper", "paper_journal", "put", "rp-fixture", {
+      id: "rp-fixture", openedAt: t0, closedAt: t0 + 4 * 3600000, pair: "BTCUSDT", src: "binance", tf: "4h", side: "long", size: 1, entry: 100, exit: 102, stop: 99, target: 102,
+      fees: 0.2, funding: 0, pnl: 1.8, r: 1.8, reason: "target", configId: "5c30b5c39f5ba3f2", proposalId: "rp-fixture-proposal", approvedAt: t0, approvedBy: "owner",
+      preReason: "RP secret reason", tag: "breakout", notes: "RP secret note",
+    });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    const dialog = p.locator('[role="dialog"]');
+    await dialog.getByTestId("paper-report-json").waitFor({ timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector('[data-testid="paper-report-json"]')?.hasAttribute("disabled"), null, { timeout: 10000 }).catch(() => null);
+    const pj = await download(dialog.getByTestId("paper-report-json"), "rp-journal.json");
+    const ph = await download(dialog.getByTestId("paper-report-html"), "rp-journal.html");
+    await dialog.getByTestId("paper-report-bar").getByTestId("rp-notes").check();
+    const pn = await download(dialog.getByTestId("paper-report-json"), "rp-journal-notes.json");
+    let jr = null, jn = null; try { jr = JSON.parse(pj.text); jn = JSON.parse(pn.text); } catch { /* reported below */ }
+    const keys = new Set(); const walk = (x) => { if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { keys.add(k); walk(v); } }; walk(jr);
+    const row = jr?.trades?.find((x) => x.pair === "BTCUSDT" && x.reason === "target") ?? null;
+    const rowN = jn?.trades?.find((x) => x.pair === "BTCUSDT" && x.reason === "target") ?? null;
+    const rpt5 = {
+      files: [pj.name, ph.name, pn.name], kind: jr?.kind, row, money: ["pnl", "size", "fees", "startingEquity", "balance", "proposalId", "approvedBy"].filter((k) => keys.has(k)),
+      leaks: [...leaks(pj.text), ...leaks(ph.text)], urls: externalUrls(ph.text), banner: ph.text.includes("paper trading · not financial advice"), shaInHtml: !!jr && ph.text.includes(jr.sha256), notesRow: rowN && { preReason: rowN.preReason, tag: rowN.tag, notes: rowN.notes },
+    };
+    record("RPT-5", "Paper journal report: JSON and HTML (the same report: the HTML shows the JSON's checksum) with amounts in % of starting equity (no P&L, size or equity amounts, no proposal ids), no reason, tag, note, display name or customer code by default and neutral file names; with \"Include my notes\" ticked the pre-trade reason, setup tag and notes are in the report",
+      rpt5.files.every((f) => /^ConfluenceTerminal_paper-journal-report_\d{8}\.(json|html)$/.test(f)) && rpt5.kind === "paper-journal" && !!row && typeof row.pnlPct === "number" && row.pnlPct > 0 && typeof row.notionalPct === "number"
+        && rpt5.money.length === 0 && rpt5.leaks.length === 0 && rpt5.urls.length === 0 && rpt5.banner && rpt5.shaInHtml && jn?.notesIncluded === true
+        && rpt5.notesRow?.preReason === "RP secret reason" && rpt5.notesRow?.tag === "breakout" && rpt5.notesRow?.notes === "RP secret note", rpt5);
+    await p.keyboard.press("Escape");
+    await c.close();
+  }
+
   /* ===== v2.9 (WP36, ADR-0025): Paper & Alerts — Alert me, in-app inbox, recorder file; information only, no order ===== */
   /* acceptance-ids: AL-1, AL-2, AL-3, AL-4, AL-5 */
   {
