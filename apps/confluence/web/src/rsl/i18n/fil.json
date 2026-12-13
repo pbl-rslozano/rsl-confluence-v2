@@ -1082,6 +1082,8 @@
   "mtf.region": "Workspace ng maramihang timeframe",
   "mtf.open": "Buksan sa maramihang timeframe",
   "mtf.noRows": "Magpatakbo muna ng scan: ipinapakita ng workspace na ito ang mga asset ng scan.",
+  "mtf.notListed": "Hindi nakalista ang {pair} sa scan ng {venue}. Pumili ng asset na ipapakita.",
+  "mtf.pickAsset": "Pumili ng asset",
   "mtf.strip": "Strip ng pagkakahanay",
   "mtf.role.bias": "Kiling",
   "mtf.role.signal": "Senyas",

@@ -1082,6 +1082,8 @@
   "mtf.region": "Area di lavoro multi-intervallo",
   "mtf.open": "Apri in multi-intervallo",
   "mtf.noRows": "Esegui prima una scansione: quest’area mostra gli asset della scansione.",
+  "mtf.notListed": "{pair} non è presente nella scansione {venue}. Scegli un asset da mostrare.",
+  "mtf.pickAsset": "Scegli un asset",
   "mtf.strip": "Barra di allineamento",
   "mtf.role.bias": "Orientamento",
   "mtf.role.signal": "Segnale",

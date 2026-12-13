@@ -1082,6 +1082,8 @@
   "mtf.region": "Multi-Timeframe-Arbeitsbereich",
   "mtf.open": "In Multi-Timeframe öffnen",
   "mtf.noRows": "Zuerst einen Scan ausführen: Dieser Arbeitsbereich zeigt die Werte des Scans.",
+  "mtf.notListed": "{pair} ist im {venue}-Scan nicht gelistet. Wählen Sie einen Wert zur Anzeige.",
+  "mtf.pickAsset": "Wert wählen",
   "mtf.strip": "Ausrichtungsleiste",
   "mtf.role.bias": "Grundrichtung",
   "mtf.role.signal": "Signal",

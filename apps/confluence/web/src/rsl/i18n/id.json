@@ -1082,6 +1082,8 @@
   "mtf.region": "Ruang kerja multi-kerangka waktu",
   "mtf.open": "Buka di multi-kerangka waktu",
   "mtf.noRows": "Jalankan pemindaian dulu: ruang kerja ini menampilkan aset hasil pemindaian.",
+  "mtf.notListed": "{pair} tidak terdaftar di pindaian {venue}. Pilih aset untuk ditampilkan.",
+  "mtf.pickAsset": "Pilih aset",
   "mtf.strip": "Strip keselarasan",
   "mtf.role.bias": "Arah dasar",
   "mtf.role.signal": "Sinyal",

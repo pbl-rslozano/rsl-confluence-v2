@@ -1082,6 +1082,8 @@
   "mtf.region": "マルチタイムフレームのワークスペース",
   "mtf.open": "マルチタイムフレームで開く",
   "mtf.noRows": "先にスキャンを実行してください。このワークスペースはスキャンの銘柄を表示します。",
+  "mtf.notListed": "{pair} は {venue} のスキャンにありません。表示する銘柄を選んでください。",
+  "mtf.pickAsset": "銘柄を選択",
   "mtf.strip": "整合ストリップ",
   "mtf.role.bias": "バイアス",
   "mtf.role.signal": "シグナル",

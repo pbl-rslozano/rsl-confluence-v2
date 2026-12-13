@@ -1082,6 +1082,8 @@
   "mtf.region": "Multi-timeframe workspace",
   "mtf.open": "Open in Multi-timeframe",
   "mtf.noRows": "Run a scan first: this workspace shows the scan's assets.",
+  "mtf.notListed": "{pair} is not listed in the {venue} scan. Pick an asset to show.",
+  "mtf.pickAsset": "Pick an asset",
   "mtf.strip": "Alignment strip",
   "mtf.role.bias": "Bias",
   "mtf.role.signal": "Signal",

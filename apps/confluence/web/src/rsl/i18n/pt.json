@@ -1082,6 +1082,8 @@
   "mtf.region": "Área de trabalho de múltiplos tempos gráficos",
   "mtf.open": "Abrir em múltiplos tempos gráficos",
   "mtf.noRows": "Execute primeiro uma varredura: esta área mostra os ativos da varredura.",
+  "mtf.notListed": "{pair} não está listado na varredura de {venue}. Escolha um ativo para mostrar.",
+  "mtf.pickAsset": "Escolha um ativo",
   "mtf.strip": "Faixa de alinhamento",
   "mtf.role.bias": "Viés",
   "mtf.role.signal": "Sinal",

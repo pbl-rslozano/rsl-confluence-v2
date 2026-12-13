@@ -1082,6 +1082,8 @@
   "mtf.region": "多周期工作区",
   "mtf.open": "在多周期中打开",
   "mtf.noRows": "请先运行扫描：此工作区显示扫描中的资产。",
+  "mtf.notListed": "{pair} 不在 {venue} 的扫描列表中。请选择要显示的资产。",
+  "mtf.pickAsset": "选择资产",
   "mtf.strip": "一致性条",
   "mtf.role.bias": "方向",
   "mtf.role.signal": "信号",

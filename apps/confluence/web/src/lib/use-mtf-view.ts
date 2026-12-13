@@ -4,8 +4,10 @@
  *
  * Loading: every series goes through `loadSeries` with the scan's SeriesCache (a fresh cached series costs no
  * request; stored history is used before any fetch). The pane whose timeframe is the scan's uses the scan row's own
- * candles and result. Nothing loads while the workspace is closed (the hook lives in the workspace component). On a
- * rate-tight venue (`venuePaceMs`) series that are not fresh in the cache wait for the owner's "Load". A ladder switch
+ * candles and result while that row is current; v2.10 (WP42 M5): when it is stale, that pane loads and scores its own
+ * series like the others. Nothing loads while the workspace is closed (the hook lives in the workspace component). On a
+ * rate-tight venue (`venuePaceMs`) series that are not fresh in the cache wait for the owner's "Load"; v2.10 (WP42 M6):
+ * until then the loader runs with `noFetch` on the clock the decision used, so it can never send a request. A ladder switch
  * loads only the timeframe that is new; the shared panes are kept. Loads are aborted on unmount or asset change.
  * Scoring: each pane's newest closed candle is scored by the scan engine (`runScanJobs`: scan worker, main-thread
  * fallback), exactly as a scan row on that timeframe. Display only: nothing here is recorded, voted or ordered.
@@ -27,7 +29,7 @@ import type { ScoringProfile } from "./scoring-profile";
 import { confirmedSwings, type Swing } from "./swings";
 import { tfMs } from "./conditions-tf";
 import {
-  alignment, costNote, entryTriggers, lastBreak, LADDERS, MIN_SCORE_BARS, nearestLevels, projectSwings, ROLES, signalBand, withNearest,
+  alignment, costNote, entryTriggers, lastBreak, LADDERS, MIN_SCORE_BARS, nearestLevels, paneSource, projectSwings, ROLES, scanRowCurrent, signalBand, withNearest,
   type Alignment, type BreakDir, type EntryTriggers, type LadderId, type PaneLevel, type PaneState, type ProjectedLevel, type Role,
 } from "./mtf-view";
 import { underlyingOpenAt } from "./asset-classes";
@@ -102,27 +104,33 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
   /** Series that are current without any request: the scan row's own, a fresh loaded one, or a fresh cached one. */
   const freshWithoutRequest = (tf: string, at: number): boolean => {
     const ms = tfMs(tf) ?? 0;
-    if (scanRow && scanRow.tf === tf && scanRow.klines.length) return true;
+    if (scanRowCurrent(scanRow, tf, at)) return true;
     const e = store.get(id(tf));
     if (e?.status === "ok" && e.k?.length && !newBarDue(e.k.at(-1)!.time, ms, at)) return true;
     const c = src && pair ? cache.get(seriesKey(src, tf, pair)) : undefined;
     return !!c?.length && !newBarDue(c.at(-1)!.time, ms, at);
   };
   const needsRequest = (tf: string, at: number) => !freshWithoutRequest(tf, at);
+  // M5: re-run the loader when the scan row goes stale while the workspace is open (the minute clock below).
+  const scanCurrent = scanRow ? scanRowCurrent(scanRow, scanRow.tf, now) : false;
 
   // Loading. Re-runs on asset, ladder, approval and each new scan of the asset (which may refresh stale panes).
   useEffect(() => {
     if (!src || !pair) return;
     const ac = new AbortController();
     const at = Date.now();
-    // The scan row's own timeframe is read straight from the row (see `loaded`); the others are loaded unless fresh.
+    // The scan row's own timeframe is read straight from the row while it is current (see `loaded`); the others — and a
+    // stale scan row's timeframe (M5) — are loaded unless fresh.
     const todo = tfs.filter((tf) => {
-      if (scanRow && scanRow.tf === tf && scanRow.klines.length) return false;
+      if (scanRowCurrent(scanRow, tf, at)) return false;
       const e = store.get(id(tf));
       return !(e?.status === "ok" && e.k?.length && !newBarDue(e.k.at(-1)!.time, tfMs(tf) ?? 0, at));
     });
-    // A rate-tight venue loads only what costs no request until the owner says "Load" (the rest stays "wait").
-    const run = tight && !approved ? todo.filter((tf) => !needsRequest(tf, at)) : todo;
+    // A rate-tight venue loads only what costs no request until the owner says "Load" (the rest stays "wait"). M6: the
+    // loader is told so (noFetch) and judges freshness on the same clock (`at`), so a candle boundary in between cannot
+    // turn a "fresh" series into a request before "Load".
+    const offline = tight && !approved;
+    const run = offline ? todo.filter((tf) => !needsRequest(tf, at)) : todo;
     if (!run.length) return () => ac.abort();
     void (async () => {
       for (const tf of run) {
@@ -131,9 +139,9 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
         store.set(id(tf), { k: prev?.k ?? null, status: prev?.k ? "ok" : "loading" });
         bump();
         try {
-          const k = await loadSeries(src, tf, pair, cache, ac.signal);
+          const k = await loadSeries(src, tf, pair, cache, ac.signal, offline ? { noFetch: true, now: at } : {});
           if (ac.signal.aborted) return;
-          store.set(id(tf), k?.length ? { k, status: "ok" } : { k: prev?.k ?? null, status: prev?.k ? "ok" : "failed" });
+          store.set(id(tf), k?.length ? { k, status: "ok" } : { k: prev?.k ?? null, status: prev?.k ? "ok" : offline ? "wait" : "failed" });
         } catch {
           if (ac.signal.aborted) return;
           store.set(id(tf), { k: prev?.k ?? null, status: prev?.k ? "ok" : "failed" });
@@ -147,7 +155,7 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
       // An aborted load leaves no "loading" mark behind; the next run picks it up again.
       for (const tf of tfs) { const e = store.get(id(tf)); if (e?.status === "loading") store.set(id(tf), { k: null, status: "wait" }); }
     };
-  }, [src, pair, ladder, approved, scanStamp, cache, store]);
+  }, [src, pair, ladder, approved, scanStamp, scanCurrent, cache, store]);
 
   // Stale marks follow the clock while the workspace is open.
   useEffect(() => {
@@ -160,8 +168,8 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
     void tick;
     return tfs.map((tf, i) => {
       const ms = tfMs(tf) ?? 0;
-      const fromScan = scanRow && scanRow.tf === tf && scanRow.klines.length ? scanRow.klines : null;
-      const e: Entry = fromScan ? { k: fromScan, status: "ok" } : store.get(id(tf)) ?? { k: null, status: "wait" };
+      // M5: the scan row while it is current; when stale, the pane's own loaded series (the stale row only until then).
+      const e: Entry = paneSource(scanRow, store.get(id(tf)), tf, now);
       const raw = e.k ?? [];
       const sessionFiltered = cls === "stock" && ms <= DAY;
       let k = raw;
@@ -171,7 +179,7 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
       }
       return { role: ROLES[i], tf, ms, status: e.status, raw, k, sessionFiltered };
     });
-  }, [tick, src, pair, ladder, cls, store, sessionMemo, scanRow?.tf, scanRow?.klines]);
+  }, [tick, src, pair, ladder, cls, store, sessionMemo, scanRow, scanCurrent, now]);
   const [regimeMemo] = useState(() => new WeakMap<Kline[], Regime | null>());
   const regimes = useMemo(() => loaded.map((p) => {
     if (!p.k.length) return null;

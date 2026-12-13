@@ -1082,6 +1082,8 @@
   "mtf.region": "Çoklu zaman dilimi çalışma alanı",
   "mtf.open": "Çoklu zaman diliminde aç",
   "mtf.noRows": "Önce bir tarama çalıştırın: bu çalışma alanı taramadaki varlıkları gösterir.",
+  "mtf.notListed": "{pair}, {venue} taramasında listelenmiyor. Göstermek için bir varlık seçin.",
+  "mtf.pickAsset": "Bir varlık seçin",
   "mtf.strip": "Uyum şeridi",
   "mtf.role.bias": "Yön",
   "mtf.role.signal": "Sinyal",

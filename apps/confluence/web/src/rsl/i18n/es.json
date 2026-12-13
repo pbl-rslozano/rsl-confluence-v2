@@ -1082,6 +1082,8 @@
   "mtf.region": "Espacio de trabajo multi-marco temporal",
   "mtf.open": "Abrir en multi-marco temporal",
   "mtf.noRows": "Ejecuta primero un escaneo: este espacio muestra los activos del escaneo.",
+  "mtf.notListed": "{pair} no figura en el escaneo de {venue}. Elige un activo para mostrar.",
+  "mtf.pickAsset": "Elige un activo",
   "mtf.strip": "Barra de alineación",
   "mtf.role.bias": "Sesgo",
   "mtf.role.signal": "Señal",

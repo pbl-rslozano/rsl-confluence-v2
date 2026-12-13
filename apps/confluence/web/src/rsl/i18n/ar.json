@@ -746,7 +746,9 @@
     "mtf.lvSupport",
     "mtf.lvResistance",
     "mtf.syncZoom",
-    "mtf.syncZoomHint"
+    "mtf.syncZoomHint",
+    "mtf.notListed",
+    "mtf.pickAsset"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1829,6 +1831,8 @@
   "mtf.region": "مساحة عمل الأطر الزمنية المتعددة",
   "mtf.open": "افتح في الأطر الزمنية المتعددة",
   "mtf.noRows": "شغّل فحصًا أولًا: تعرض مساحة العمل هذه أصول الفحص.",
+  "mtf.notListed": "{pair} غير مدرج في فحص {venue}. اختر أصلًا لعرضه.",
+  "mtf.pickAsset": "اختر أصلًا",
   "mtf.strip": "شريط التوافق",
   "mtf.role.bias": "الاتجاه العام",
   "mtf.role.signal": "الإشارة",

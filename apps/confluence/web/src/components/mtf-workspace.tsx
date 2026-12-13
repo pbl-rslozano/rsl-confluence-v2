@@ -16,7 +16,7 @@ import type { DataSource } from "@/lib/market-client";
 import type { SeriesCache } from "@/lib/progressive-load";
 import type { ScoringProfile } from "@/lib/scoring-profile";
 import { ALT_VENUES } from "@/lib/rule-scan";
-import { formingFromFor, labHandover, LADDERS, MTF_SHOWN_BARS, ROLES, tfShort, type LadderId, type Role, type StepResult } from "@/lib/mtf-view";
+import { formingFromFor, labHandover, LADDERS, MTF_SHOWN_BARS, pickMtfRow, ROLES, tfShort, viewOnPair, type LadderId, type Role, type StepResult } from "@/lib/mtf-view";
 import { useMtfView, type MtfPane } from "@/lib/use-mtf-view";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
@@ -75,7 +75,8 @@ export function MtfWorkspace(p: {
   headerTf: string;
   onSwitchScan: (tf: string) => void;
   onTestLab: (rs: RuleSet) => void;
-  onViewOn: (venue: string) => void;
+  /** v2.10 (WP42 M8): switch the scan to `venue` and show `pair` there (the same asset under that venue's main quote). */
+  onViewOn: (venue: string, pair: string) => void;
   sourceLabel: (src: string) => string;
   formatPrice: (x: number) => string;
   /** Candle prices into the display currency (as the detail sheet's chart). */
@@ -102,11 +103,30 @@ export function MtfWorkspace(p: {
   const onResetAll = useCallback(() => setSync((cur) => ({ endTime: null, factor: 1, resetKey: cur.resetKey + 1 })), []);
   const [hover, setHover] = useState<{ close: number; ms: number } | null>(null);
 
-  const row = (p.selected && (rows.find((r) => r.pair === p.selected!.pair && r.src === p.selected!.src) ?? rows.find((r) => r.pair === p.selected!.pair))) || rows[0] || null;
+  // v2.10 (WP42 M8): the selected asset, or nothing when the venue's scan does not list it (said below), never the top row.
+  const picked = pickMtfRow(rows, p.selected);
+  const row = picked.row;
   const asset = useMemo(() => (row ? { pair: row.pair, src: row.src, assetClass: row.assetClass } : null), [row?.pair, row?.src, row?.assetClass]);
   const scanRow = useMemo(() => (row ? { tf: row.tf, klines: row.klines, confluence: row.confluence } : null), [row?.tf, row?.klines, row?.confluence]);
   const view = useMtfView({ asset, ladder, cache: p.cache, scanRow, profile: p.profile });
 
+  if (!row && picked.missing && p.selected) {
+    return (
+      <section aria-label={t("mtf.region")} data-testid="mtf-workspace" className="grid gap-2 p-3 text-sm text-zinc-300">
+        <p data-testid="mtf-not-listed" data-pair={p.selected.pair} className="text-amber-200">
+          {t("mtf.notListed", { pair: p.selected.pair, venue: p.sourceLabel(p.selected.src) })}
+        </p>
+        <label className="flex items-center gap-1 text-xs">
+          <span className="text-zinc-500">{t("mtf.asset")}</span>
+          <select data-testid="mtf-asset" value="" onChange={(e) => { const r = rows.find((x) => x.pair === e.target.value); if (r) p.onSelect({ pair: r.pair, src: r.src }); }}
+            className="h-7 max-w-[10rem] rounded border border-zinc-700 bg-zinc-900 px-1 text-zinc-100">
+            <option value="" disabled>{t("mtf.pickAsset")}</option>
+            {rows.map((r) => <option key={`${r.src}|${r.pair}`} value={r.pair}>{r.symbol} · {r.pair}</option>)}
+          </select>
+        </label>
+      </section>
+    );
+  }
   if (!row) {
     return (
       <section aria-label={t("mtf.region")} data-testid="mtf-workspace" className="p-3 text-sm text-zinc-400">
@@ -273,7 +293,7 @@ export function MtfWorkspace(p: {
           </span>
           <button type="button" data-testid="mtf-load" onClick={view.approve} className="h-7 rounded border border-amber-400/60 px-2">{t("mtf.load")}</button>
           {ALT_VENUES.filter((v) => v !== row.src).map((v) => (
-            <button key={v} type="button" data-testid={`mtf-view-${v}`} onClick={() => p.onViewOn(v)} className="h-7 rounded bg-zinc-800 px-2 text-zinc-100">
+            <button key={v} type="button" data-testid={`mtf-view-${v}`} onClick={() => p.onViewOn(v, viewOnPair(row.pair, row.src, v))} className="h-7 rounded bg-zinc-800 px-2 text-zinc-100">
               {t("rules.limitView", { venue: p.sourceLabel(v) })}
             </button>
           ))}

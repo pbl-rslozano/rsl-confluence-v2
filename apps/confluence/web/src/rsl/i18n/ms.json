@@ -1082,6 +1082,8 @@
   "mtf.region": "Ruang kerja pelbagai kerangka masa",
   "mtf.open": "Buka dalam pelbagai kerangka masa",
   "mtf.noRows": "Jalankan imbasan dahulu: ruang kerja ini memaparkan aset imbasan.",
+  "mtf.notListed": "{pair} tidak tersenarai dalam imbasan {venue}. Pilih aset untuk dipaparkan.",
+  "mtf.pickAsset": "Pilih aset",
   "mtf.strip": "Jalur penjajaran",
   "mtf.role.bias": "Kecenderungan",
   "mtf.role.signal": "Isyarat",

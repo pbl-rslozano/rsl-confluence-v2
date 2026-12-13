@@ -1082,6 +1082,8 @@
   "mtf.region": "Espace multi-unités de temps",
   "mtf.open": "Ouvrir en multi-unités de temps",
   "mtf.noRows": "Lancez d’abord un scan : cet espace affiche les actifs du scan.",
+  "mtf.notListed": "{pair} n'est pas listé dans le scan {venue}. Choisissez un actif à afficher.",
+  "mtf.pickAsset": "Choisir un actif",
   "mtf.strip": "Bandeau d’alignement",
   "mtf.role.bias": "Biais",
   "mtf.role.signal": "Signal",

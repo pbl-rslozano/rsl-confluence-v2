@@ -1082,6 +1082,8 @@
   "mtf.region": "멀티 타임프레임 작업 공간",
   "mtf.open": "멀티 타임프레임에서 열기",
   "mtf.noRows": "먼저 스캔을 실행하세요. 이 작업 공간은 스캔한 자산을 보여 줍니다.",
+  "mtf.notListed": "{pair}은(는) {venue} 스캔에 없습니다. 표시할 자산을 고르세요.",
+  "mtf.pickAsset": "자산 선택",
   "mtf.strip": "정렬 스트립",
   "mtf.role.bias": "방향성",
   "mtf.role.signal": "신호",
