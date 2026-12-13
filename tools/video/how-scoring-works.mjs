@@ -55,7 +55,7 @@ const STEPS = [
   { at: '[data-section="example"]', read: ['[data-section="example"] h3', '[data-testid="hsw-ex-candle"]'] },
   { at: '[data-testid="hsw-forming"]', read: ['[data-testid="hsw-forming"]'] },
   { at: '[data-testid="hsw-ex-score"]', read: ['[data-testid="hsw-ex-score"]', '[data-testid="hsw-ex-scan"]'] },
-  { at: '[data-section="replay"]', click: '[data-testid="hsw-replay-run"]', read: ['[data-section="replay"] h3', '[data-testid="tour-replay-label"]', '[data-section="replay"] [data-verdict] h3, [data-section="replay"] [data-testid="tour-verdict"]'] },
+  { at: '[data-section="replay"]', click: '[data-testid="hsw-replay-run"]', read: ['[data-section="replay"] h3', '[data-testid="tour-replay-label"]', '[data-section="replay"] [data-verdict] h4, [data-section="replay"] [data-testid="tour-verdict"]'] },
   { at: '[data-section="never"]', read: ['[data-section="never"] h3', '[data-section="never"] p'] },
 ];
 

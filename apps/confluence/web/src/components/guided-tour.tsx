@@ -349,8 +349,10 @@ export function useTourReplay({ enabled, rows, source, tf, profile }: { enabled:
 }
 
 /** Step 4's view: "replay, not a forward test", the pass rule and each strategy's real verdict (PASS / FAIL / NOT DECIDED). */
-export function ReplayResults({ replay, n, supported, hasRows, tf, sourceLabel, t, formatDate }: {
+export function ReplayResults({ replay, n, supported, hasRows, tf, sourceLabel, t, formatDate, heading: H = "h3" }: {
   replay: ReplayState | null; n: number; supported: boolean; hasRows: boolean; tf: string; sourceLabel: string; t: T;
+  /** Level of each strategy's heading: h3 in the tour, h4 where the replay sits under an h3 section (WP37 review m-9). */
+  heading?: "h3" | "h4";
   formatDate: (d: Date, o?: Intl.DateTimeFormatOptions) => string;
 }) {
   const fmtDay = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
@@ -369,7 +371,7 @@ export function ReplayResults({ replay, n, supported, hasRows, tf, sourceLabel, 
         : replay.runs.map(({ kind, v }) => (
           <div key={kind} className={box} data-testid={`tour-replay-${kind}`} data-verdict={v.status}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-semibold">{t(kindKey(kind))}</h3>
+              <H className="font-semibold">{t(kindKey(kind))}</H>
               <span data-testid="tour-verdict" className={`rounded px-2 py-0.5 text-xs font-bold ${v.status === "passed" ? "bg-emerald-600 text-white" : v.status === "failed" ? "bg-rose-600 text-white" : "bg-zinc-700 text-zinc-100"}`}>
                 {t(verdictKey(v))}
               </span>

@@ -12,15 +12,15 @@
  * candle that has not closed is dropped first (`dropUnclosed`) and shown, never counted. Never a vote, never an order.
  */
 import {
-  ER_GATE_HIGH, ER_GATE_LOW, ER_PERIOD, MIN_VALID_VOTING_SHARE, NEUTRAL_BAND, STRONG_BAND,
-  VOTING_BLOCS, VOTING_SLOT_IDS, runConfluence,
+  ER_GATE_HIGH, ER_GATE_LOW, ER_PERIOD, LOW_VOLATILITY_PERCENTILE, MIN_VALID_VOTING_SHARE, NEUTRAL_BAND, STRONG_BAND,
+  VOTING_BLOCS, VOTING_SLOT_IDS, indATR, runConfluence,
   type BlocName, type ConfluenceOptions, type ConfluenceResult, type Kline, type SignalState,
 } from "./indicators";
 import { VOTING_INDICATORS, type ScoringProfile } from "./scoring-profile";
 import { ENGINE_VERSION, engineConfigId, fingerprintSeries } from "./engine-config";
 import { ENGINE_BARS, MIN_ENGINE_BARS } from "./engine-window";
 import { V2_ENGINE_VERSION, v2ConfigId } from "./confluence-v2";
-import { scoreSeries } from "./scan-pipeline";
+import { scoreSeries, type ScoreOptions } from "./scan-pipeline";
 import { barCloseTime, dropUnclosed } from "./market-client";
 import type { AssetClass } from "./ledger-metrics";
 
@@ -43,9 +43,17 @@ export interface ScoringModel {
   informational: { name: string; bloc: BlocName }[];
   blocs: { bloc: BlocName; members: string[]; weight: BlocWeight }[];
   gate: { period: number; low: number; high: number };
-  bands: { neutral: number; strong: number };
-  /** Voting indicators that must be valid before a score is published. */
+  /**
+   * Label bands, and the volatility cap (review I-2): STRONG is capped at MODERATE while ATR sits below this percentile of
+   * its own range (`lowVolatility`), except for FX (`scoreSeries` turns the cap off there).
+   */
+  bands: { neutral: number; strong: number; lowVolPercentile: number; lowVolPct: number };
+  /** The informational calculator whose percentile sets the cap, named as the engine names it. */
+  atrName: string;
+  /** Voting indicators that must be valid before a score is published (all voters; see evidenceFloor for a profile). */
   minValid: number;
+  /** Review m-2: the slot list (VOTING_SLOT_IDS) agrees with the engine's own informational flags. */
+  consistent: boolean;
   v2: { version: string; configId: string };
 }
 
@@ -72,11 +80,14 @@ export function scoringModel(engine: EngineLists = LIVE_ENGINE): ScoringModel {
   const probes = PROBE_CUTS.map((n) => (n >= series.length ? full : engine.run(series.slice(0, n), opts))).filter((p) => !p.suppressed);
   const voting: ScoringModel["voting"] = [];
   const informational: ScoringModel["informational"] = [];
-  engine.slots.forEach((id, i) => {
-    const r = full.indicators[i];
-    if (!r) return;
-    if (id === null) informational.push({ name: r.name, bloc: r.bloc });
-    else voting.push({ id, name: engine.names.find((x) => x.id === id)?.name ?? id, bloc: r.bloc });
+  let consistent = engine.slots.length === full.indicators.length;
+  // Review m-2: what votes is what the engine itself counts (`!informational`, as runConfluence does); the slot list
+  // only names the voters, and a disagreement between the two is reported.
+  full.indicators.forEach((r, i) => {
+    const id = engine.slots[i] ?? null;
+    if ((id === null) !== !!r.informational) consistent = false;
+    if (r.informational) informational.push({ name: r.name, bloc: r.bloc });
+    else voting.push({ id: id ?? r.name, name: (id && engine.names.find((x) => x.id === id)?.name) || r.name, bloc: r.bloc });
   });
   const model: ScoringModel = {
     engineId: engineConfigId(),
@@ -87,13 +98,28 @@ export function scoringModel(engine: EngineLists = LIVE_ENGINE): ScoringModel {
     informational,
     blocs: engine.blocs.map((bloc) => ({ bloc, members: voting.filter((v) => v.bloc === bloc).map((v) => v.id), weight: weightRule(engine, bloc, probes) })),
     gate: { period: ER_PERIOD, low: ER_GATE_LOW, high: ER_GATE_HIGH },
-    bands: { neutral: NEUTRAL_BAND, strong: STRONG_BAND },
+    bands: { neutral: NEUTRAL_BAND, strong: STRONG_BAND, lowVolPercentile: LOW_VOLATILITY_PERCENTILE, lowVolPct: Math.round(LOW_VOLATILITY_PERCENTILE * 100) },
+    atrName: indATR(series).name,
     minValid: Math.ceil(voting.length * MIN_VALID_VOTING_SHARE),
+    consistent,
     v2: { version: V2_ENGINE_VERSION, configId: v2ConfigId() },
   };
   if (engine === LIVE_ENGINE) cached = model;
   return model;
 }
+
+/** Review m-1: the evidence floor for the voters in use (all 18, or a scoring profile's), as runConfluence computes it. */
+export function evidenceFloor(profile: ScoringProfile | null): { min: number; n: number } {
+  const n = profile ? profile.enabled.length : VOTING_SLOT_IDS.filter((id) => id !== null).length;
+  return { min: Math.ceil(n * MIN_VALID_VOTING_SHARE), n };
+}
+
+/** Why the engine publishes no score (review I-3), read from its output: too few candles, a split, too few valid voters, no weighted bloc. */
+export type NoScoreReason =
+  | { code: "history"; have: number; min: number }
+  | { code: "split" }
+  | { code: "floor"; valid: number; n: number; min: number }
+  | { code: "noWeight" };
 
 export type Vote = "bull" | "bear" | "neutral" | "invalid" | "off";
 export interface ExampleVote { id: string; name: string; bloc: BlocName; vote: Vote }
@@ -113,9 +139,15 @@ export interface ExampleBloc {
 export interface WorkedExample {
   usable: boolean;
   /** The engine's reason when it publishes no score. */
-  reason: string | null;
-  /** Closed candles the engine evaluated (≤ ENGINE_BARS). */
+  reason: NoScoreReason | null;
+  /** Candles the engine evaluated (≤ ENGINE_BARS; for stocks the regular-session ones). */
   windowBars: number;
+  /** Review I-2: volatility is compressed and the cap applies to this asset class (not FX): at most MODERATE. */
+  lowVolCap: boolean;
+  /** Review I-2: the cap changed this label (|score| ≥ STRONG, shown MODERATE). */
+  capped: boolean;
+  /** Review m-4: the candle after the scored one has closed too (the row is from an earlier scan). */
+  stale: boolean;
   /** The candle scored: the newest closed one. */
   last: Kline;
   /** Up to `strip` closed candles ending with `last`, for the picture. */
@@ -143,7 +175,8 @@ export function workedExample(klines: readonly Kline[], o: { intervalMs: number;
   const closed = dropUnclosed(all, o.intervalMs, o.now);
   if (!closed.length) return null;
   const last = closed[closed.length - 1];
-  const s = scoreSeries(closed, { intervalMs: o.intervalMs, volumeAvailable: true, assetClass: o.assetClass, profile: o.profile });
+  const opts: ScoreOptions = { intervalMs: o.intervalMs, volumeAvailable: true, assetClass: o.assetClass, profile: o.profile };
+  const s = scoreSeries(closed, opts);
   const c = s.confluence;
   const formingOpen = barCloseTime(last.time, o.intervalMs);
   const formingClose = barCloseTime(formingOpen, o.intervalMs);
@@ -170,10 +203,21 @@ export function workedExample(klines: readonly Kline[], o: { intervalMs: number;
     : [];
   const raw = totalWeight > 0 ? (100 * counted.reduce((a, b) => a + b.weight * b.score, 0)) / totalWeight : 0;
   const strip = o.strip ?? 12;
+  const floor = evidenceFloor(o.profile);
+  const reason: NoScoreReason | null = usable ? null
+    : !s.usable ? { code: "history", have: s.warmBars, min: MIN_ENGINE_BARS }
+    : s.split ? { code: "split" }
+    : c.validCount < floor.min ? { code: "floor", valid: c.validCount, n: floor.n, min: floor.min }
+    : { code: "noWeight" };
+  // The engine's own rule (runConfluence + scoreSeries): the cap is on except for FX, and acts on a STRONG score.
+  const lowVolCap = c.lowVolatility && o.assetClass !== "fx";
   return {
     usable,
-    reason: usable ? null : c.warnings[0] ?? null,
-    windowBars: Math.min(closed.length, ENGINE_BARS),
+    reason,
+    windowBars: s.engineBars ?? Math.min(closed.length, ENGINE_BARS),
+    lowVolCap: usable && lowVolCap,
+    capped: usable && lowVolCap && Math.abs(c.score) >= STRONG_BAND && c.strength === "MODERATE",
+    stale: o.now >= formingClose,
     last,
     recent: closed.slice(-strip),
     forming,
@@ -187,6 +231,15 @@ export function workedExample(klines: readonly Kline[], o: { intervalMs: number;
     master: c.master,
     strength: c.strength,
   };
+}
+
+/**
+ * Review I-3: does the example agree with what the scan shows for the row? Both scored alike ("same"), both without a
+ * score ("sameNoScore", the engine's reason explains why), or not ("mismatch": the scan ran with other settings).
+ */
+export function scanAgreement(ex: Pick<WorkedExample, "usable" | "score">, scan: { score: number; suppressed: boolean }): "same" | "sameNoScore" | "mismatch" {
+  if (!ex.usable) return scan.suppressed ? "sameNoScore" : "mismatch";
+  return !scan.suppressed && scan.score === ex.score ? "same" : "mismatch";
 }
 
 /** The example's row: the selected pair if it is in the scan, else the top-ranked row with a score, else the top row. */

@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ReplayResults, tourUniverse, useTourReplay, type TourRow } from "@/components/guided-tour";
-import { pickExampleRow, scoringModel, workedExample, type ExampleBloc, type Vote, type WorkedExample } from "@/lib/how-scoring";
+import { evidenceFloor, pickExampleRow, scanAgreement, scoringModel, workedExample, type ExampleBloc, type ScoringModel, type Vote, type WorkedExample } from "@/lib/how-scoring";
 import { onHowScoringRequest, requestScoringMaths } from "@/lib/how-scoring-request";
 import { tourSupport } from "@/lib/tour";
 import { engineConfigId } from "@/lib/engine-config";
@@ -31,7 +31,8 @@ const BLOC_KEY: Record<string, string> = { trend: "detail.blocTrend", meanRevers
 const VOTE_KEY: Record<Vote, string> = { bull: "hsw.v.bull", bear: "hsw.v.bear", neutral: "hsw.v.neutral", invalid: "hsw.v.invalid", off: "hsw.v.off" };
 const VOTE_TONE: Record<Vote, string> = { bull: "text-emerald-300", bear: "text-rose-300", neutral: "text-zinc-300", invalid: "text-zinc-500", off: "text-zinc-500" };
 // Signs as the list shows scores ("+76", "-76").
-const signed = (x: number, d: number) => `${x > 0 ? "+" : x < 0 ? "-" : ""}${Math.abs(x).toFixed(d)}`;
+// Review m-9: the sign of the value as shown (a tiny negative rounds to "0.0", not "-0.0").
+const signed = (x: number, d: number) => { const r = Number(x.toFixed(d)); return `${r > 0 ? "+" : r < 0 ? "-" : ""}${Math.abs(r).toFixed(d)}`; };
 const scoreText = (s: number) => `${s > 0 ? "+" : ""}${s}`;
 function fmtPx(p: number): string {
   if (!Number.isFinite(p)) return "—";
@@ -65,7 +66,17 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
   const [selected, setSelected] = useState<string | null>(null);
   const row = useMemo(() => pickExampleRow(rows, selected), [rows, selected]);
   const ms = INTERVAL_MS[tf] ?? 0;
-  const example = useMemo(() => (row && ms > 0 ? workedExample(row.klines, { intervalMs: ms, assetClass: row.assetClass, profile, now: Date.now() }) : null), [row, ms, profile]);
+  // Review m-5: "now" moves on when the forming candle closes, so it is never shown as forming after its close.
+  const [now, setNow] = useState(() => Date.now());
+  const example = useMemo(() => (row && ms > 0 ? workedExample(row.klines, { intervalMs: ms, assetClass: row.assetClass, profile, now }) : null), [row, ms, profile, now]);
+  const formingClose = example?.forming?.close ?? null;
+  useEffect(() => {
+    if (formingClose === null) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(Math.max(formingClose - Date.now() + 1000, 1000), 2 ** 31 - 1));
+    return () => window.clearTimeout(timer);
+  }, [formingClose]);
+  // Review m-1: the evidence floor for the voters in use (a scoring profile's, or all of them).
+  const floor = useMemo(() => evidenceFloor(profile), [profile]);
   const [replayOn, setReplayOn] = useState(false);
   const universe = useMemo(() => tourUniverse(rows), [rows]);
   const replay = useTourReplay({ enabled: replayOn, rows: universe, source, tf, profile });
@@ -112,7 +123,7 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
             ))}
           </ul>
           <p className="text-zinc-300" data-testid="hsw-gate">{t("hsw.gate", { period: model.gate.period, low: model.gate.low.toFixed(2), high: model.gate.high.toFixed(2) })}</p>
-          <p className="text-zinc-300">{t("hsw.score", { neutral: model.bands.neutral, strong: model.bands.strong, min: model.minValid, n: model.voting.length })}</p>
+          <p className="text-zinc-300" data-testid="hsw-score-rule">{t("hsw.score", { neutral: model.bands.neutral, strong: model.bands.strong, name: model.atrName, pct: model.bands.lowVolPct, min: floor.min, n: floor.n })}</p>
         </section>
 
         <section className={sec} data-testid="hsw-section" data-section="informational" aria-labelledby="hsw-h-info">
@@ -120,7 +131,7 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
           <ul className="flex flex-wrap gap-1 text-xs">
             {model.informational.map((x) => <li key={x.name} data-testid="hsw-info-ind" className="rounded border border-zinc-700 px-1.5 py-0.5 text-zinc-300"><bdi>{x.name}</bdi></li>)}
           </ul>
-          <p className="text-zinc-300">{t("hsw.info.body")}</p>
+          <p className="text-zinc-300">{t("hsw.info.body", { name: model.atrName })}</p>
         </section>
 
         <section className={sec} data-testid="hsw-section" data-section="engine" aria-labelledby="hsw-h-engine">
@@ -142,7 +153,7 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
                 className="h-11 rounded-md border border-zinc-700 px-4 text-sm disabled:opacity-60">{scanning ? t("hsw.ex.scanning") : t("hsw.ex.run")}</button></div>
             </div>
           ) : (
-            <Example row={row} example={example} ranked={ranked} onSelect={setSelected} tf={tf} t={t} formatDate={formatDate} />
+            <Example row={row} example={example} model={model} ranked={ranked} onSelect={setSelected} tf={tf} t={t} formatDate={formatDate} />
           )}
         </section>
 
@@ -154,7 +165,7 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
               className="h-11 rounded-md border border-zinc-700 px-4 text-sm">{t("hsw.replay.run")}</button></div>
           ) : (
             <div className="grid gap-2" data-testid="hsw-replay">
-              <ReplayResults replay={replay} n={universe.length} supported={replaySupported} hasRows={rows.length > 0} tf={tf} sourceLabel={sourceLabel} t={t} formatDate={formatDate} />
+              <ReplayResults heading="h4" replay={replay} n={universe.length} supported={replaySupported} hasRows={rows.length > 0} tf={tf} sourceLabel={sourceLabel} t={t} formatDate={formatDate} />
             </div>
           )}
         </section>
@@ -170,10 +181,13 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
   );
 }
 
-function Example({ row, example: ex, ranked, onSelect, tf, t, formatDate }: { row: HowScoringRow; example: WorkedExample; ranked: readonly HowScoringRow[]; onSelect: (pair: string) => void; tf: string; t: T; formatDate: Fmt }) {
+function Example({ row, example: ex, model, ranked, onSelect, tf, t, formatDate }: { row: HowScoringRow; example: WorkedExample; model: ScoringModel; ranked: readonly HowScoringRow[]; onSelect: (pair: string) => void; tf: string; t: T; formatDate: Fmt }) {
   const when = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium", timeStyle: "short" });
   const scan = row.confluence;
-  const same = ex.usable && !scan.suppressed && scan.score === ex.score;
+  // Review I-3: no score on both sides is agreement (with the engine's reason); only a real difference is a mismatch.
+  const agree = scanAgreement(ex, scan);
+  const same = agree !== "mismatch";
+  const reason = ex.reason;
   const label = ex.master === "BULLISH" ? `${t("sig.buy")} · ${t(ex.strength === "STRONG" ? "sig.strong" : "sig.moderate")}`
     : ex.master === "BEARISH" ? `${t("sig.sell")} · ${t(ex.strength === "STRONG" ? "sig.strong" : "sig.moderate")}` : t("sig.neutral");
   const sum = ex.blocs.reduce((s, b) => s + b.contribution, 0);
@@ -185,14 +199,22 @@ function Example({ row, example: ex, ranked, onSelect, tf, t, formatDate }: { ro
           {ranked.map((r) => <option key={r.pair} value={r.pair}>{r.pair}</option>)}
         </select>
       </label>
-      <Candles recent={ex.recent} forming={ex.forming} label={t("hsw.ex.chart", { pair: row.pair, tf })} />
+      <Candles recent={ex.recent} forming={ex.forming} label={t(ex.forming ? "hsw.ex.chart" : "hsw.ex.chartClosed", { pair: row.pair, tf })} />
       <p data-testid="hsw-ex-candle" className="text-zinc-300">{t("hsw.ex.candle", { pair: row.pair, tf, time: when(ex.last.time), o: fmtPx(ex.last.open), h: fmtPx(ex.last.high), l: fmtPx(ex.last.low), c: fmtPx(ex.last.close), n: ex.windowBars })}</p>
+      {ex.stale && <p data-testid="hsw-stale" className="text-amber-200">{t("hsw.ex.stale", { time: when(ex.last.time) })}</p>}
       {ex.forming && (
         <p data-testid="hsw-forming" data-counted="false" className="rounded border border-dashed border-zinc-600 bg-zinc-800/40 p-2 text-zinc-400">
           {t("hsw.ex.forming", { from: when(ex.forming.open), to: when(ex.forming.close) })}
         </p>
       )}
-      {!ex.usable ? <p data-testid="hsw-ex-noscore" className="text-amber-200">{t("hsw.ex.noScore", { pair: row.pair })}</p> : (
+      {!ex.usable ? (
+        <div className="grid gap-1" data-testid="hsw-ex-noscore" data-reason={reason?.code ?? ""}>
+          <p className="text-amber-200">{t("hsw.ex.noScore", { pair: row.pair })}</p>
+          {reason && <p data-testid="hsw-ex-reason" className="text-zinc-300">{reason.code === "history" ? t("hsw.ex.reason.history", { pair: row.pair, have: reason.have, min: reason.min })
+            : reason.code === "floor" ? t("hsw.ex.reason.floor", { valid: reason.valid, n: reason.n, min: reason.min })
+            : t(reason.code === "split" ? "hsw.ex.reason.split" : "hsw.ex.reason.noWeight")}</p>}
+        </div>
+      ) : (
         <>
           <h4 className="font-semibold">{t("hsw.ex.votes", { n: ex.votes.length })}</h4>
           <ul className="grid gap-2">
@@ -202,10 +224,13 @@ function Example({ row, example: ex, ranked, onSelect, tf, t, formatDate }: { ro
           <p data-testid="hsw-ex-score" data-score={ex.score} className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-2 font-medium">
             {t("hsw.ex.total", { sum: signed(sum, 1), score: scoreText(ex.score), label })}
           </p>
+          {/* Review I-2: compressed volatility caps the label (not for FX); the score is unchanged. */}
+          {ex.lowVolCap && <p data-testid="hsw-ex-lowvol" data-capped={ex.capped ? "1" : "0"} className="text-amber-200">{t("hsw.ex.lowVol", { name: model.atrName, pct: model.bands.lowVolPct })}</p>}
         </>
       )}
-      <p data-testid="hsw-ex-scan" data-match={same ? "1" : "0"} className={same ? "text-emerald-300" : "text-amber-200"}>
-        {same ? t("hsw.ex.same", { pair: row.pair, score: scoreText(scan.score) })
+      <p data-testid="hsw-ex-scan" data-match={same ? "1" : "0"} data-agree={agree} className={same ? "text-emerald-300" : "text-amber-200"}>
+        {agree === "same" ? t("hsw.ex.same", { pair: row.pair, score: scoreText(scan.score) })
+          : agree === "sameNoScore" ? t("hsw.ex.sameNoScore", { pair: row.pair })
           : t("hsw.ex.differs", { pair: row.pair, scan: scan.suppressed ? t("sig.noData") : scoreText(scan.score), score: ex.usable ? scoreText(ex.score) : t("sig.noData") })}
       </p>
     </div>

@@ -3,13 +3,13 @@
 // Run: node scripts/run-engine-tests.mjs how-scoring.test.mjs
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { INDICATORS, VOTING_BLOCS, VOTING_SLOT_IDS, runConfluence } from "./indicators.ts";
+import { INDICATORS, LOW_VOLATILITY_PERCENTILE, MIN_VALID_VOTING_SHARE, NEUTRAL_BAND, STRONG_BAND, VOTING_BLOCS, VOTING_SLOT_IDS, indATR, runConfluence } from "./indicators.ts";
 import { VOTING_INDICATORS } from "./scoring-profile.ts";
 import { ENGINE_VERSION, engineConfigId, fingerprintSeries } from "./engine-config.ts";
 import { ENGINE_BARS } from "./engine-window.ts";
 import { V2_ENGINE_VERSION, v2ConfigId } from "./confluence-v2.ts";
 import { scoreSeries } from "./scan-pipeline.ts";
-import { LIVE_ENGINE, scoringModel, workedExample, pickExampleRow } from "./how-scoring.ts";
+import { LIVE_ENGINE, evidenceFloor, scanAgreement, scoringModel, workedExample, pickExampleRow } from "./how-scoring.ts";
 
 let passed = 0, failed = 0;
 const ok = (n, c, info = "") => { if (c) { passed++; console.log("  ok  - " + n); } else { failed++; console.log("  FAIL- " + n + (info !== "" ? "  [" + info + "]" : "")); } };
@@ -39,8 +39,14 @@ console.log("\n# the page model is the live engine");
 
 console.log("\n# changing the engine changes the page (no copy)");
 {
-  const fewer = scoringModel({ ...LIVE_ENGINE, slots: LIVE_ENGINE.slots.map((id) => (id === "cmf" ? null : id)) });
-  ok("a voter made informational: 17 voting, 4 informational, flow has 2", fewer.voting.length === 17 && fewer.informational.length === 4 && fewer.blocs.find((b) => b.bloc === "flow").members.length === 2);
+  // Review m-2: voting is what the engine marks as not informational; the slot list must agree with it.
+  const cmfSlot = VOTING_SLOT_IDS.indexOf("cmf");
+  const infoCmf = (k, o) => { const r = LIVE_ENGINE.run(k, o); return { ...r, indicators: r.indicators.map((x, i) => (i === cmfSlot ? { ...x, informational: true } : x)) }; };
+  const fewer = scoringModel({ ...LIVE_ENGINE, run: infoCmf, slots: LIVE_ENGINE.slots.map((id) => (id === "cmf" ? null : id)) });
+  ok("a voter made informational: 17 voting, 4 informational, flow has 2", fewer.voting.length === 17 && fewer.informational.length === 4 && fewer.blocs.find((b) => b.bloc === "flow").members.length === 2 && fewer.consistent);
+  ok("the live engine's slots agree with its informational flags", scoringModel().consistent === true);
+  const slotsOnly = scoringModel({ ...LIVE_ENGINE, slots: LIVE_ENGINE.slots.map((id) => (id === "cmf" ? null : id)) });
+  ok("slots that disagree with the engine's flags are reported, and the engine's flags decide", slotsOnly.consistent === false && slotsOnly.voting.length === 18);
   const renamed = scoringModel({ ...LIVE_ENGINE, names: LIVE_ENGINE.names.map((x) => (x.id === "rsi" ? { ...x, name: "RSI 21" } : x)) });
   ok("a renamed indicator is shown under its new name", renamed.voting.find((v) => v.id === "rsi").name === "RSI 21");
   const moved = scoringModel({ ...LIVE_ENGINE, run: (k, o) => { const r = LIVE_ENGINE.run(k, o); return { ...r, indicators: r.indicators.map((x, i) => (VOTING_SLOT_IDS[i] === "cci" ? { ...x, bloc: "meanReversion" } : x)) }; } });
@@ -93,7 +99,7 @@ console.log("\n# no score, no made-up numbers");
 {
   const short = fingerprintSeries().slice(0, 50);
   const ex = workedExample(short, { intervalMs: H, assetClass: "crypto", profile: null, now: short[49].time + H + 1 });
-  ok("too few candles: not usable, no contributions, the engine's reason", !ex.usable && ex.blocs.length === 0 && /Insufficient/.test(ex.reason ?? ""), ex.reason);
+  ok("too few candles: not usable, no contributions, the engine's reason", !ex.usable && ex.blocs.length === 0 && ex.reason?.code === "history", JSON.stringify(ex.reason));
   const off = workedExample(fingerprintSeries(), { intervalMs: H, assetClass: "crypto", profile: { version: 1, enabled: ["sma", "ema", "macd", "adx", "psar", "ichimoku", "supertrend", "rsi", "stochastic", "cci", "williams", "ao", "mfi", "bollinger", "keltner", "vwap", "obv"] }, now: Date.UTC(2030, 0, 1) });
   ok("a scoring profile's disabled voter shows as off", off.votes.find((v) => v.id === "cmf").vote === "off" && off.votes.filter((v) => v.vote === "off").length === 1);
 }
@@ -106,6 +112,58 @@ console.log("\n# which row the example uses");
   ok("a selected pair wins", pickExampleRow(rows, "C")?.pair === "C");
   ok("an unknown selection falls back to the top row", pickExampleRow(rows, "Z")?.pair === "B");
   ok("no rows: nothing", pickExampleRow([], null) === null);
+}
+
+console.log("\n# review fixes (WP37 fix wave)");
+{
+  // I-2: the strength rule as the engine has it — STRONG from the band, capped at MODERATE in compressed volatility (not FX).
+  const m = scoringModel();
+  ok("bands and the volatility cap are the engine's constants", m.bands.neutral === NEUTRAL_BAND && m.bands.strong === STRONG_BAND && m.bands.lowVolPercentile === LOW_VOLATILITY_PERCENTILE && m.bands.lowVolPct === Math.round(LOW_VOLATILITY_PERCENTILE * 100));
+  ok("the cap's indicator is named as the engine names ATR", m.atrName === indATR(fingerprintSeries()).name && m.informational.some((x) => x.name === m.atrName));
+  const en = JSON.parse(readFileSync(join(process.cwd(), "src", "rsl", "i18n", "en.json"), "utf8"));
+  const typedNumbers = ["hsw.score", "hsw.info.body", "hsw.ex.lowVol"].filter((k) => /\b(55|70|10|13|18|14)\b/.test(String(en[k] ?? "").replace(/\{[a-z]+\}/g, "")));
+  ok("the page's band, cap and floor sentences take their numbers from the model (placeholders, no typed values)", typedNumbers.length === 0 && /\{pct\}/.test(en["hsw.score"]) && /\{name\}/.test(en["hsw.score"]) && /\{name\}/.test(en["hsw.info.body"]) && /\{pct\}/.test(en["hsw.ex.lowVol"] ?? ""), typedNumbers.join(","));
+  // A trend whose last 60 candles are very quiet: the engine scores it +80 with compressed volatility.
+  const quiet = [];
+  { let p = 100, seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    for (let i = 0; i < 1000; i++) { const late = i >= 940; const o = p; p = o * (1 + 0.001 + r() * (late ? 0.0004 : 0.02));
+      quiet.push({ time: Date.UTC(2026, 0, 1) + i * H, open: o, high: Math.max(o, p) * (1 + (late ? 0.0001 : 0.01) * Math.abs(r())), low: Math.min(o, p) * (1 - (late ? 0.0001 : 0.01) * Math.abs(r())), close: p, volume: 1000 + i }); } }
+  const later = quiet[quiet.length - 1].time + 2 * H + 1;
+  const capped = workedExample(quiet, { intervalMs: H, assetClass: "crypto", profile: null, now: later });
+  const fx = workedExample(quiet, { intervalMs: H, assetClass: "fx", profile: null, now: later });
+  ok("compressed volatility, |score| ≥ STRONG: labelled MODERATE and marked capped", Math.abs(capped.score) >= STRONG_BAND && capped.strength === "MODERATE" && capped.capped === true && capped.lowVolCap === true, `${capped.score} ${capped.strength}`);
+  ok("FX is never capped (the engine's exemption)", fx.score === capped.score && fx.strength === "STRONG" && fx.capped === false && fx.lowVolCap === false);
+  const plain = workedExample(fingerprintSeries(), { intervalMs: H, assetClass: "crypto", profile: null, now: Date.UTC(2030, 0, 1) });
+  ok("no cap where the engine applies none", plain.capped === false);
+
+  // I-3: no score in the scan and no score from the engine is agreement, with the engine's reason; a real mismatch stays one.
+  const short = fingerprintSeries().slice(0, 50);
+  const none = workedExample(short, { intervalMs: H, assetClass: "crypto", profile: null, now: short[49].time + H + 1 });
+  ok("too few candles: the engine's reason (history), with the bars it had", !none.usable && none.reason?.code === "history" && none.reason.have === 50 && none.reason.min === 80, JSON.stringify(none.reason));
+  ok("scan NO DATA + engine no score = the same", scanAgreement(none, { score: 0, suppressed: true }) === "sameNoScore");
+  ok("scan scored it but the engine gives none = a mismatch", scanAgreement(none, { score: 12, suppressed: false }) === "mismatch");
+  const ex = workedExample(fingerprintSeries(), { intervalMs: H, assetClass: "crypto", profile: null, now: Date.UTC(2030, 0, 1) });
+  ok("same score = the same; another score or a scan NO DATA = a mismatch", scanAgreement(ex, { score: ex.score, suppressed: false }) === "same" && scanAgreement(ex, { score: ex.score + 1, suppressed: false }) === "mismatch" && scanAgreement(ex, { score: 0, suppressed: true }) === "mismatch");
+  const volOnly = { version: 1, enabled: ["vwap", "obv", "cmf", "mfi"] };
+  const flat = fingerprintSeries().map((b) => ({ ...b, volume: 0 }));
+  const floor = workedExample(flat, { intervalMs: H, assetClass: "crypto", profile: volOnly, now: Date.UTC(2030, 0, 1) });
+  ok("too few valid voters: the engine's reason (floor) with its counts", !floor.usable && floor.reason?.code === "floor" && floor.reason.valid === 0 && floor.reason.n === 4 && floor.reason.min === 3, JSON.stringify(floor.reason));
+
+  // m-1: the evidence floor follows the voters in use.
+  ok("evidence floor: 13 of 18 by default, 7 of 10 with a 10-voter profile", JSON.stringify(evidenceFloor(null)) === JSON.stringify({ min: 13, n: 18 })
+    && JSON.stringify(evidenceFloor({ version: 1, enabled: ["sma", "ema", "macd", "adx", "psar", "rsi", "stochastic", "bollinger", "keltner", "vwap"] })) === JSON.stringify({ min: Math.ceil(10 * MIN_VALID_VOTING_SHARE), n: 10 }));
+
+  // m-3: stocks are scored on regular-session bars only — the window is what the engine saw.
+  const fp = fingerprintSeries();
+  const stock = workedExample(fp, { intervalMs: H, assetClass: "stock", profile: null, now: Date.UTC(2030, 0, 1) });
+  const s = scoreSeries(fp, { intervalMs: H, volumeAvailable: true, assetClass: "stock" });
+  ok("stocks: 'scored on n candles' is the session-filtered count", s.engineBars !== undefined && stock.windowBars === s.engineBars && stock.windowBars < 1000, `${stock.windowBars} vs ${s.engineBars}`);
+
+  // m-4: a row older than one candle has no forming candle and says it is stale.
+  const last = fp[fp.length - 1];
+  ok("a stale row: no forming candle, stale", plain.forming === null && plain.stale === true);
+  const fresh = workedExample(fp, { intervalMs: H, assetClass: "crypto", profile: null, now: last.time + H + 60_000 });
+  ok("a fresh row: forming candle, not stale", fresh.forming !== null && fresh.stale === false);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
