@@ -252,7 +252,7 @@ ATR 14, Std Dev 20 and fair-value gaps are shown for information but do not vote
 ### From votes to score
 1. Each bloc gets a score from −1 to +1: (bull votes − bear votes) ÷ valid votes.
 2. The **Score** is the weighted average of the four blocs, times 100.
-3. **Trend regime.** In a strong, smooth trend, oversold and overbought readings mislead. The app measures trend efficiency over 40 bars (the *efficiency ratio*). Between 0.30 and 0.60 the mean-reversion bloc is phased out; above 0.60 it has no weight. The detail sheet shows this as *contrarian weight*.
+3. **Trend regime.** In a strong, smooth trend, oversold and overbought readings mislead. The app measures trend efficiency over 40 bars (the *efficiency ratio*). Between 0.30 and 0.60 the mean-reversion bloc is phased out; at 0.60 and above it has no weight. The detail sheet shows this as *contrarian weight*.
 
 ### Master signal
 | Score | Master signal |
@@ -696,6 +696,28 @@ The scoring profile turns individual indicators on or off; weights and threshold
   receiving its bars for the paper simulator (stops, targets, time stop and lock closes) even when the floor — or the
   list length or watch list — leaves it out of the list. It is still not shown, scored, recorded or alerted on. If its
   bars cannot be loaded, the paper window says so and names the pair, the source and the timeframe.
+
+<!-- wp:WP38 -->
+### Scoring maths (v2.10)
+**Scoring profile → Scoring maths** shows how the Classic score is computed, read from the engine running in the app
+(engine 2.4.0, code `5c30b5c39f5ba3f2`), not from a copy of a document. It lists, by bloc, the 18 voting indicators and
+the 3 that only inform (ATR 14, Std Dev 20, fair-value gaps), each with its parameters, its formula, when it votes +1
+and −1, when it counts as valid and how many candles it needs first. Above them: closed candles only, the last 1,000
+candles, the bloc scores and the weighted mean, the trend gate g (efficiency ratio over 40 candles, 0.30 to 0.60; the
+mean-reversion bloc weighs 1 − g), the bands (±55 for BUY or SELL, ±70 for STRONG), the 13-of-18 minimum and the
+low-volatility cap. Confluence v2 is named as a separate test score with its own code. Labels are translated; formulas
+stay in English maths notation, left to right. The page only describes: it changes no score, signal or setting.
+
+The full document, `docs/scoring-maths.md` (link at the end of the page), gives every formula with the piece of code it
+comes from, how the engine code is computed (and what that code does not cover), and where comments in the code say
+something different from what it does. Golden test vectors (`docs/scoring-vectors/vectors.json`: ten fixed price series
+and the engine's exact output, plus every indicator's state on 1,021 test bars) are recomputed by the app's tests. The
+tests fail when the document's tables differ from the engine, when an indicator's quoted threshold or a recorded output
+changes, or when the scoring code changes without a new engine version; section 9 of the document lists what each
+test catches.
+
+With a custom scoring profile the page adds a line with your profile's own engine code; everything else on the page
+still applies, except the indicators you switched off.
 
 <!-- wp:WP34 -->
 ### Strategy Lab (v2.9)
