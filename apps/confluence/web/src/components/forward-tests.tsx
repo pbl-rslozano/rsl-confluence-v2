@@ -3,12 +3,15 @@
  * forward-tests.tsx — v2.9 (WP35): the forward-test list (Strategy Lab step 3; reused by the Paper & Alerts workspace).
  * Each test shows its fixed decision date and pass rule, progress, the shadow log, "Paper it", Stop and the alerts
  * state ("Alert me" unlocks when the test passes; an early override is recorded). Paper only — no order is placed.
+ * v2.10 (WP39): each test exports a report (JSON or printable HTML, anonymised unless "Include my notes"); the list
+ * offers "Verify a report".
  */
 import { useState } from "react";
 import { forwardProgress, FT_MIN_TRADES, type ForwardTest } from "@/lib/forward-test";
 import { forwardKey } from "@/lib/forward-run";
 import type { Trade } from "@/lib/strategy";
 import type { ForwardAction } from "@/lib/use-forward-tests";
+import { ReportBar, useReports } from "@/components/report-tools";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 const pct = (x: number | null, d = 2) => (x !== null && Number.isFinite(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(d)} %` : "—");
@@ -37,8 +40,16 @@ export function ForwardTestList({ tests, logs, now, onAct, onAlert, sourceLabel,
   formatDate: (d: Date, o?: Intl.DateTimeFormatOptions) => string;
 }) {
   const day = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
-  if (!tests.length) return <p className="text-xs text-zinc-400" data-testid="ft-none">{t("ft.none")}</p>;
+  const reports = useReports();
+  if (!tests.length) return (
+    <div className="grid gap-2">
+      <p className="text-xs text-zinc-400" data-testid="ft-none">{t("ft.none")}</p>
+      <ReportBar reports={reports} testid="ft-report-bar" />
+    </div>
+  );
   return (
+    <div className="grid gap-2">
+    <ReportBar reports={reports} testid="ft-report-bar" />
     <ul className="grid gap-2" data-testid="ft-list">
       {[...tests].reverse().map((ft) => {
         const key = forwardKey(ft);
@@ -78,6 +89,10 @@ export function ForwardTestList({ tests, logs, now, onAct, onAlert, sourceLabel,
                 <Confirm testid="ft-alerts-early" label={t("ft.allowEarly")} text={t("ft.allowConfirm")} onYes={() => onAct(key, "alerts-early")} t={t} />
               )}
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" data-testid="ft-report-json" onClick={() => void reports.exportForward(ft, log, "json")} className="h-7 rounded border border-zinc-700 px-2 text-xs">{t("rp.json")}</button>
+              <button type="button" data-testid="ft-report-html" onClick={() => void reports.exportForward(ft, log, "html")} className="h-7 rounded border border-zinc-700 px-2 text-xs">{t("rp.html")}</button>
+            </div>
             {ft.paper && <p className="text-zinc-500">{t("ft.paperHint")}</p>}
             <details>
               <summary className="cursor-pointer text-zinc-300">{t("ft.log", { n: log.length })}</summary>
@@ -93,5 +108,6 @@ export function ForwardTestList({ tests, logs, now, onAct, onAlert, sourceLabel,
         );
       })}
     </ul>
+    </div>
   );
 }

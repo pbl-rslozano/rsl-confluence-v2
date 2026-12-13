@@ -128,7 +128,8 @@ const SPECS: Record<CondKind, Record<string, Spec>> = {
 
 function checkParams(kind: CondKind, params: Record<string, unknown>, at: string, errors: string[]): void {
   const spec = SPECS[kind];
-  for (const key of Object.keys(params)) if (!(key in spec)) errors.push(`${at}: ${kind}: unknown param ${key}`);
+  // v2.10 (WP39 review I-1): own keys only — `in` also found "__proto__", "constructor", "toString" … on the prototype.
+  for (const key of Object.keys(params)) if (!Object.prototype.hasOwnProperty.call(spec, key)) errors.push(`${at}: ${kind}: unknown param ${key}`);
   for (const [key, s] of Object.entries(spec)) {
     const v = params[key];
     if (v === undefined) { if (!s.opt) errors.push(`${at}: ${kind}: ${key} is required`); continue; }
@@ -141,6 +142,11 @@ function checkParams(kind: CondKind, params: Record<string, unknown>, at: string
     else if (fin(p.min) && fin(p.max) && p.min > p.max) errors.push(`${at}: signal min is above max`);
   }
   if ((kind === "rsi" || kind === "fib") && fin(p.lo) && fin(p.hi) && !(p.lo < p.hi)) errors.push(`${at}: ${kind} lo must be below hi`);
+}
+
+/** v2.10 (WP39): the parameter names a kind accepts (empty for an unknown kind), for rebuilding imported conditions. */
+export function paramKeys(kind: string): string[] {
+  return Object.prototype.hasOwnProperty.call(SPECS, kind) ? Object.keys(SPECS[kind as CondKind]) : [];
 }
 
 /** Structural and parameter check. A rule set must pass before it is saved, scanned, tested or alerted on. */

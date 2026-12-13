@@ -2328,7 +2328,7 @@ export default function Home() {
             <div className="min-h-0 flex-1 overflow-auto custom-scroll">
               <MtfWorkspace rows={rows} selected={lastDetail} onSelect={setLastDetail} cache={seriesCache} profile={scoringProfile}
                 scanTf={scanTf} headerTf={timeframe} onSwitchScan={(tf) => { setDetailAsset(null); setTimeframe(tf as TF); }} onTestLab={testInLab}
-                onViewOn={(v) => { setDetailAsset(null); setDataSource(v as DataSource); }} sourceLabel={sourceLabelOf} formatPrice={showPrice} convertPrice={chartConvert}
+                onViewOn={(v, pair) => { setDetailAsset(null); setLastDetail({ pair, src: v as DataSource }); setDataSource(v as DataSource); }} sourceLabel={sourceLabelOf} formatPrice={showPrice} convertPrice={chartConvert}
                 isPhone={isPhone} t={t} />
             </div>
           )}
