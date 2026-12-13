@@ -23,14 +23,17 @@
 - **Multi-timeframe completion (WP42):** the recorder now loads the higher timeframes a deployed rule needs and cannot
   build from its base candles (4h, 1w and any other once per new candle of that timeframe, through the same exchange
   path and hosts; 1d from the Fund trend feed's daily candles when it holds at least 250; closed candles only; at most
-  10 pairs per rule, a pair beyond that named once in the log), so 4-timeframe recorder alerts fire; a stale higher
-  series is answered "unavailable", never with an old value. The local gateway's `POST /recorder/rules` accepts
-  workspace-rules v2 (a v1 upload never downgrades a v2 file). **Sync zoom** (on by default): panning or zooming one of
-  the four charts moves the others to the same time with the same zoom factor on their own candle count; Reset view
-  resets all four. Fixes from the WP41 review: the chart on the scan's own timeframe loads its own candles when the
+  10 pairs per rule, a pair beyond that named once in the log and not evaluated; after the first load only new candles
+  are asked for; a failing or empty series is retried with back-off and reported once), so 4-timeframe recorder alerts
+  can fire once the rules reach the recorder — deploy the exported workspace-rules v2 file, or POST it to the local
+  gateway, whose `POST /recorder/rules` now accepts v2 (a v2 upload replaces the stored v2 rules; a v1 upload never
+  downgrades a v2 file; the app's Deploy active rule still sends v1 score rules). A stale higher series is answered
+  "unavailable", never with an old value. **Sync zoom** (on by default): panning or zooming one of the four charts
+  moves the others to the same time with the same zoom factor on their own candle count; a chart at its newest candle
+  keeps following new candles; Reset view, another asset or another ladder resets all four. Fixes from the WP41 review: the chart on the scan's own timeframe loads its own candles when the
   scan row is stale (M5); on rate-tight exchanges nothing is requested before **Load**, even across a candle close
   (M6); **View on …** keeps the asset across exchanges (BTCPHP → BTCUSDT) or says it is not listed (M8); the Strategy
-  Lab's cost line follows each asset's quote (M11). Acceptance MTF-12, MTF-13; 5 new keys in all 18 catalogs (Arabic
+  Lab's cost line follows each asset's quote (M11). Acceptance MTF-12 … MTF-15; 5 new keys in all 18 catalogs (Arabic
   drafts pending review).
 
 # v2.9.0 — 5 December 2026 · build 20261205
