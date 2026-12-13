@@ -98,6 +98,11 @@ for (const r of SCORING_MATHS) {
   }
   ok(`${r.id}: has a formula`, typeof r.formula === "string" && r.formula.length > 10);
 }
+ok("FVG value is documented as capped at maxZones (review M-1)", (() => {
+  const fvg = SCORING_MATHS.find((r) => r.id === "fvg");
+  const cap = fvg.params.find((p) => p.name === "maxZones");
+  return cap?.value === FVG_DEFAULTS.maxZones && fvg.formula.includes(`at most the ${FVG_DEFAULTS.maxZones} most recent`);
+})());
 ok("FVG parameters equal FVG_DEFAULTS", (() => {
   const fvg = SCORING_MATHS.find((r) => r.id === "fvg");
   return fvg.params.every((p) => FVG_DEFAULTS[p.name] === p.value);

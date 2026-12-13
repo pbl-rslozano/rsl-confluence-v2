@@ -1,21 +1,24 @@
 // WP38 step 1 — docs/scoring-maths.md cannot drift from the engine.
 // Run: node scripts/run-engine-tests.mjs scoring-maths-doc.test.mjs
-//      node scripts/run-engine-tests.mjs scoring-maths-doc.test.mjs --print   prints the expected machine-readable block
+// Refresh the generated parts: node scripts/gen-scoring-maths-doc.mjs
 //
-// The document carries one fenced block ```json scoring-maths``` that must equal what the engine exports today:
-// engine id and its inputs (ENGINE_PARAMS, behaviour fingerprint), aggregation constants and bloc membership, and
-// for every calculator its bloc, parameters, vote rules, warm-up and source line. The readable tables must
-// repeat each indicator's vote rules verbatim, and every `file.ts:line` citation must point inside that file.
+// Checks (review I-2):
+//   1. The four generated regions (bloc table, voting table, informational table, machine block) equal what
+//      scoring-maths-doc.mjs builds today from the checked table and the engine exports: every cell, formula,
+//      warm-up and parameter, exactly.
+//   2. Every code citation is `file.ts`: `fragment` and the fragment occurs in that file. No bare line numbers, so a
+//      comment-only edit to the engine never breaks the document, and a wrong citation always does.
+//   3. The prose states each engine constant and the gate boundaries as the engine has them.
+//   4. The config id reproduces from the documented inputs; Confluence v2 is named with its id.
+//   5. Brand credit only at the end of the document (CLAUDE.md fixed rule).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  VOTING_BLOCS, NEUTRAL_BAND, STRONG_BAND, MIN_VALID_VOTING_SHARE, LOW_VOLATILITY_PERCENTILE, ER_PERIOD, ER_GATE_LOW, ER_GATE_HIGH,
+  NEUTRAL_BAND, STRONG_BAND, MIN_VALID_VOTING_SHARE, LOW_VOLATILITY_PERCENTILE, ER_PERIOD, ER_GATE_LOW, ER_GATE_HIGH,
 } from "./indicators.ts";
-import {
-  ENGINE_VERSION, ENGINE_PARAMS, ENGINE_BARS, MIN_ENGINE_BARS, engineConfigId, behaviourFingerprint, stableStringify, hash64,
-} from "./engine-config.ts";
+import { ENGINE_BARS, MIN_ENGINE_BARS, stableStringify, hash64 } from "./engine-config.ts";
 import { V2_ENGINE_VERSION, v2ConfigId } from "./confluence-v2.ts";
-import { SCORING_MATHS } from "./scoring-maths.ts";
+import { generatedRegions, docRegions, machineBlock, citations } from "./scoring-maths-doc.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -23,110 +26,66 @@ const ok = (name, cond, extra = "") => {
   if (cond) { passed++; console.log("  ok   - " + name); }
   else { failed++; console.log("  FAIL - " + name + (extra ? "  [" + extra + "]" : "")); }
 };
+const HINT = "refresh with node scripts/gen-scoring-maths-doc.mjs (generated parts) or fix the prose";
 
-const LIB = join(process.cwd(), "src", "lib");
-const lineOf = (file, needle) => readFileSync(join(LIB, file), "utf8").split("\n").findIndex((l) => l.includes(needle)) + 1;
-
-/** The block the document must carry, built from the live engine. */
-function expectedBlock() {
-  const behaviour = behaviourFingerprint();
-  return {
-    engine: {
-      version: ENGINE_VERSION,
-      configId: engineConfigId(),
-      params: stableStringify(ENGINE_PARAMS),
-      behaviour,
-    },
-    aggregation: {
-      votingBlocs: VOTING_BLOCS.map((bloc) => ({
-        bloc,
-        weight: bloc === "meanReversion" ? "1 - g" : "1",
-        members: SCORING_MATHS.filter((r) => r.voting && r.bloc === bloc).map((r) => r.id),
-      })),
-      neutralBand: NEUTRAL_BAND,
-      strongBand: STRONG_BAND,
-      minValidVotingShare: MIN_VALID_VOTING_SHARE,
-      minValidVoters: Math.ceil(SCORING_MATHS.filter((r) => r.voting).length * MIN_VALID_VOTING_SHARE),
-      lowVolatilityPercentile: LOW_VOLATILITY_PERCENTILE,
-      erPeriod: ER_PERIOD,
-      erGate: [ER_GATE_LOW, ER_GATE_HIGH],
-      engineBars: ENGINE_BARS,
-      minEngineBars: MIN_ENGINE_BARS,
-    },
-    indicators: SCORING_MATHS.map((r) => ({
-      id: r.id,
-      name: r.name,
-      bloc: r.bloc,
-      voting: r.voting,
-      params: Object.fromEntries(r.params.map((p) => [p.name, p.value])),
-      bull: r.bull?.text ?? null,
-      bear: r.bear?.text ?? null,
-      minBars: r.minBars,
-      source: `indicators.ts:${lineOf("indicators.ts", `export function ${r.fn}(`)}`,
-    })),
-    confluenceV2: { version: V2_ENGINE_VERSION, configId: v2ConfigId() },
-  };
-}
-
-const expected = expectedBlock();
-if (process.argv.includes("--print")) {
-  console.log("```json scoring-maths\n" + JSON.stringify(expected, null, 1).replace(/\{\n\s*("id"[^]*?)\n\s*\}/g, (_m, inner) => `{ ${inner.split(/,\n\s*/).join(", ")} }`) + "\n```");
-}
-
-const DOC = join(process.cwd(), "..", "..", "..", "docs", "scoring-maths.md");
+const DOC = process.env.SCORING_MATHS_DOC || join(process.cwd(), "..", "..", "..", "docs", "scoring-maths.md");
 ok("docs/scoring-maths.md exists", existsSync(DOC), DOC);
 const doc = existsSync(DOC) ? readFileSync(DOC, "utf8") : "";
-const m = /```json scoring-maths\n([\s\S]*?)\n```/.exec(doc);
-ok("the document has one ```json scoring-maths``` block", !!m && doc.split("```json scoring-maths").length === 2);
-let block = null;
-try { block = m ? JSON.parse(m[1]) : null; } catch (e) { ok("the block is valid JSON", false, e.message); }
 
-const diff = (a, b, path = "$") => {
-  if (Object.is(a, b)) return "";
-  if (typeof a !== typeof b || a === null || b === null || typeof a !== "object") return `${path}: doc ${JSON.stringify(a)} ≠ engine ${JSON.stringify(b)}`;
-  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
-  for (const k of keys) { const d = diff(a[k], b[k], `${path}.${k}`); if (d) return d; }
-  return "";
-};
+console.log("\n# Generated regions equal the engine's table");
+const want = generatedRegions();
+const have = docRegions(doc);
+for (const [name, text] of Object.entries(want)) {
+  const got = have[name];
+  if (got === undefined) { ok(`region ${name} present`, false, "missing <!-- generated:" + name + " --> markers"); continue; }
+  const a = got.split("\n");
+  const b = text.split("\n");
+  const i = a.findIndex((l, n) => l !== b[n]);
+  const line = i < 0 && a.length !== b.length ? Math.min(a.length, b.length) : i;
+  ok(`region ${name} equals the engine (every cell)`, line < 0,
+    line < 0 ? "" : `first difference in row ${line}: doc "${(a[line] ?? "").slice(0, 140)}" ≠ engine "${(b[line] ?? "").slice(0, 140)}" — ${HINT}`);
+}
+ok("no unknown generated region", Object.keys(have).every((n) => n in want), Object.keys(have).join(","));
+const block = (() => { try { return JSON.parse(/```json scoring-maths\n([\s\S]*?)\n```/.exec(doc)?.[1] ?? "null"); } catch { return null; } })();
+ok("the machine block parses and equals the engine export", JSON.stringify(block) === JSON.stringify(machineBlock()));
+ok("config id reproduces from the documented inputs: hash64(stableStringify({ params, behaviour }))",
+  !!block && hash64(stableStringify({ params: JSON.parse(block.engine.params), behaviour: block.engine.behaviour })) === block.engine.configId
+    && block.engine.configId === "5c30b5c39f5ba3f2");
 
-console.log("\n# Machine-readable block = live engine");
-if (block) {
-  for (const part of ["engine", "aggregation", "indicators", "confluenceV2"]) {
-    const d = diff(block[part], expected[part], part);
-    ok(`${part} matches the engine`, !d, d + (d ? " — run with --print for the expected block" : ""));
-  }
-  ok("config id reproduces from the documented inputs: hash64(stableStringify({ params, behaviour }))",
-    hash64(stableStringify({ params: JSON.parse(block.engine.params), behaviour: block.engine.behaviour })) === block.engine.configId
-      && block.engine.configId === "5c30b5c39f5ba3f2");
+console.log("\n# Code citations quote the code");
+const LIB = join(process.cwd(), "src", "lib");
+const cites = citations(doc);
+ok("the document cites the code by quoted fragments (at least 60)", cites.length >= 60, String(cites.length));
+const bare = [...doc.matchAll(/\b[a-z0-9-]+\.(?:ts|mjs):\d+/g)].map((m) => m[0]);
+ok("no bare file:line citations (they go stale on a comment edit)", bare.length === 0, bare.slice(0, 5).join(", "));
+const files = {};
+for (const c of cites) {
+  const path = join(LIB, c.file);
+  files[c.file] ??= existsSync(path) ? readFileSync(path, "utf8") : null;
+  ok(`${c.file}: "${c.fragment.slice(0, 70)}"`, files[c.file] !== null && files[c.file].includes(c.fragment),
+    files[c.file] === null ? "no such file in src/lib" : `fragment not found in ${c.file} — ${HINT}`);
 }
 
-console.log("\n# Readable tables repeat the rules");
-const tableRows = doc.split("\n").filter((l) => l.startsWith("| "));
-for (const r of SCORING_MATHS) {
-  const row = tableRows.find((l) => l.includes(`| ${r.name} |`) || l.includes(`| **${r.name}** |`));
-  ok(`${r.id}: a table row names "${r.name}"`, !!row);
-  if (!row) continue;
-  for (const rule of [r.bull, r.bear, r.valid]) if (rule) ok(`${r.id}: row repeats "${rule.text}"`, row.includes(rule.text), row.slice(0, 160));
-  for (const p of r.params) ok(`${r.id}: row gives ${p.name} = ${p.value}`, row.includes(String(p.value)));
-}
+console.log("\n# Prose states the engine's constants");
+const flat = doc.replace(/[`*]/g, "").replace(/(\d),(\d{3})/g, "$1$2").replace(/\s+/g, " ");
 for (const [label, value] of [["NEUTRAL_BAND", NEUTRAL_BAND], ["STRONG_BAND", STRONG_BAND], ["ER_PERIOD", ER_PERIOD], ["ER_GATE_LOW", ER_GATE_LOW], ["ER_GATE_HIGH", ER_GATE_HIGH],
   ["MIN_VALID_VOTING_SHARE", MIN_VALID_VOTING_SHARE], ["LOW_VOLATILITY_PERCENTILE", LOW_VOLATILITY_PERCENTILE], ["ENGINE_BARS", ENGINE_BARS], ["MIN_ENGINE_BARS", MIN_ENGINE_BARS]]) {
-  ok(`text states ${label} = ${value}`, new RegExp(`${label}\\s*=\\s*${String(value).replace(".", "\\.")}0*(?![\\d.])`).test(doc.replace(/[`*]/g, "").replace(/(\d),(\d{3})/g, "$1$2")));
+  ok(`states ${label} = ${value}`, new RegExp(`${label}\\s*=\\s*${String(value).replace(".", "\\.")}0*(?![\\d.])`).test(flat));
 }
+const lo = ER_GATE_LOW.toFixed(2);
+const hi = ER_GATE_HIGH.toFixed(2);
+ok(`gate boundaries: "g = 0 for ER ≤ ${lo}" and "g = 1 for ER ≥ ${hi}"`, flat.includes(`g = 0 for ER ≤ ${lo}`) && flat.includes(`g = 1 for ER ≥ ${hi}`));
+ok(`gate formula: "g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)"`, flat.includes(`g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)`));
+ok(`labels: ±${NEUTRAL_BAND} and ±${STRONG_BAND} in the label table`, flat.includes(`| ≥ +${STRONG_BAND} | BULLISH | STRONG |`) && flat.includes(`| +${NEUTRAL_BAND} … +${STRONG_BAND - 1} | BULLISH | MODERATE |`)
+  && flat.includes(`| −${NEUTRAL_BAND - 1} … +${NEUTRAL_BAND - 1} | NEUTRAL | WEAK |`) && flat.includes(`| ≤ −${STRONG_BAND} | BEARISH | STRONG |`));
+ok(`suppression floor: fewer than ${Math.ceil(18 * MIN_VALID_VOTING_SHARE)} of 18`, flat.includes(`fewer than ${Math.ceil(18 * MIN_VALID_VOTING_SHARE)} of 18`));
 ok("names Confluence v2 as a separate score with its id", doc.includes(V2_ENGINE_VERSION) && doc.includes(v2ConfigId()));
-ok("no organisation details: only the personal brand", !/\b(employer|company|department)\b/i.test(doc));
 
-console.log("\n# Citations point inside their files");
-const cites = [...doc.matchAll(/\b([a-z0-9-]+\.(?:ts|mjs)):(\d+)(?:[-–](\d+))?/g)];
-ok("the document cites file:line", cites.length >= 20, String(cites.length));
-for (const c of cites) {
-  const file = c[1];
-  const path = join(LIB, file);
-  const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n").length : 0;
-  const a = Number(c[2]);
-  const b = c[3] ? Number(c[3]) : a;
-  ok(`${c[0]} is inside ${file}`, lines > 0 && a >= 1 && b >= a && b <= lines, `${file} has ${lines} lines`);
-}
+console.log("\n# Brand and organisation details");
+const lastSection = doc.lastIndexOf("\n## ");
+const firstBrand = doc.indexOf("rsLozano");
+ok("brand credit only at the end (after the last section)", firstBrand > lastSection && /\n---\n\nCreated by rsLozano\n?$/.test(doc), `first "rsLozano" at ${firstBrand}, last section at ${lastSection}`);
+ok("no organisation details", !/\b(employer|company|department)\b/i.test(doc));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

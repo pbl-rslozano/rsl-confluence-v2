@@ -270,11 +270,12 @@ export const SCORING_MATHS: readonly IndicatorMaths[] = [
     id: "fvg", fn: "indFVG", name: "FVG (imbalance)", resultNames: ["FVG (imbalance)"], bloc: "volatility", category: "Structure", voting: false,
     params: [
       { name: "minGapAtr", value: 0.5, code: "minGapAtr: 0.5,", src: "fvg.ts" },
+      { name: "maxZones", value: 24, code: "maxZones: 24,", src: "fvg.ts" },
       { name: "minModifier", value: 0.85, code: "minModifier: 0.85,", src: "fvg.ts" },
       { name: "maxModifier", value: 1.15, code: "maxModifier: 1.15,", src: "fvg.ts" },
     ],
     formula: "Bullish gap at bar t when L_t > H_{t−2}, bearish when H_t < L_{t−2}, kept when its size ≥ 0.5 × ATR (mean true range of up to 14 bars ending at t−1); "
-      + "value = number of gaps not yet filled. Does not vote: after scoring it only scales the displayed confidence by a factor in [0.85, 1.15]",
+      + "value = number of gaps not yet filled (at most the 24 most recent). Does not vote: after scoring it only scales the displayed confidence by a factor in [0.85, 1.15]",
     bull: null,
     bear: null,
     minBars: 0,
