@@ -234,6 +234,27 @@ export function costsForPair(source: string, ac: AssetClass, pair: string): Cost
   return costsFor(source, ac, undefined, splitPair(pair, source).quote);
 }
 
+/**
+ * v2.10 (WP42 M11): the costs a Strategy Lab run applies, grouped (each asset pays its own: costsForPair), so the line
+ * shown under a result follows every asset's quote instead of the first row's. One group when they all pay the same.
+ */
+export function costsAcross(source: string, assets: readonly { pair: string; assetClass: AssetClass }[]):
+  { groups: { costs: CostModel; quotes: string[]; n: number }[]; feeRange: [number, number] | null } {
+  const groups = new Map<string, { costs: CostModel; quotes: string[]; n: number }>();
+  for (const a of assets) {
+    const c = costsForPair(source, a.assetClass, a.pair);
+    const key = `${c.feeBps}|${c.slipBps}|${c.fundingBpsPer8h}`;
+    const quote = splitPair(a.pair, source).quote || "?";
+    const g = groups.get(key) ?? { costs: c, quotes: [], n: 0 };
+    if (!g.quotes.includes(quote)) g.quotes.push(quote);
+    g.n++;
+    groups.set(key, g);
+  }
+  const list = [...groups.values()];
+  const fees = list.map((g) => g.costs.feeBps);
+  return { groups: list, feeRange: list.length ? [Math.min(...fees), Math.max(...fees)] : null };
+}
+
 export const DEFAULT_HORIZONS = [1, 3, 6, 12, 24];
 
 /**

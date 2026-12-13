@@ -13,6 +13,7 @@ import {
   ladderRuleTfs, newTfOnSwitch, containingIndex, projectSwings, entryTriggers, lastBreak, nearestLevels, withNearest,
   alignment, costNote, paneVerdict,
   tfShort, formingFromFor, ladderRuleSet, labHandover, signalBand,
+  scanRowCurrent, paneSource, viewOnPair, pickMtfRow,
 } from "./mtf-view.ts";
 
 let passed = 0, failed = 0;
@@ -297,6 +298,46 @@ console.log("\n# Task 3 helpers: tfShort, formingFromFor, ladderRuleSet, labHand
   const k4 = Array.from({ length: 3 }, (_, i) => ({ time: T0 + i * h4 }));
   ok("signalBand: the newest closed signal candle, from its open to its close", same(signalBand(k4, h4), { from: T0 + 2 * h4, to: T0 + 3 * h4 }));
   ok("signalBand: empty series -> null", signalBand([], h4) === null);
+}
+
+// ---- v2.10 (WP42) M5: the scan's own timeframe pane falls back to its own series when the scan row is stale ----
+{
+  console.log("# WP42 M5 — scan row freshness");
+  const h4 = 4 * 3_600_000, NOW = Date.UTC(2026, 11, 9, 10, 7);
+  const bars = (n, lastOpen) => Array.from({ length: n }, (_, i) => ({ time: lastOpen - (n - 1 - i) * h4, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+  const fresh = { tf: "4h", klines: bars(300, Date.UTC(2026, 11, 9, 4)) }; // newest closed 4h candle (04:00–08:00)
+  const stale = { tf: "4h", klines: bars(300, Date.UTC(2026, 11, 8, 20)) }; // 00:00 and 04:00 candles missing
+  ok("a current scan row is used for its own timeframe", scanRowCurrent(fresh, "4h", NOW) && !scanRowCurrent(fresh, "1h", NOW));
+  ok("a stale scan row is not current (a whole candle is missing)", !scanRowCurrent(stale, "4h", NOW));
+  ok("no scan row, or no candles: not current", !scanRowCurrent(null, "4h", NOW) && !scanRowCurrent({ tf: "4h", klines: [] }, "4h", NOW));
+  const own = { k: bars(1000, Date.UTC(2026, 11, 9, 4)), status: "ok" };
+  ok("current scan row → the pane shows it (scored from the scan)", same(paneSource(fresh, own, "4h", NOW), { k: fresh.klines, status: "ok", fromScan: true }));
+  const fb = paneSource(stale, own, "4h", NOW);
+  ok("stale scan row + own series loaded → the pane shows its own series (scored by itself)", fb.k === own.k && fb.status === "ok" && !fb.fromScan);
+  const waiting = paneSource(stale, { k: null, status: "loading" }, "4h", NOW);
+  ok("stale scan row while its own series loads → the scan row is drawn meanwhile (marked stale by the pane)", waiting.k === stale.klines && waiting.fromScan && waiting.status === "ok");
+  const older = { k: bars(1000, Date.UTC(2026, 11, 8, 16)), status: "ok" };
+  ok("an own series older than the stale scan row does not replace it", paneSource(stale, older, "4h", NOW).k === stale.klines);
+  ok("other timeframes: the loaded series, else wait", paneSource(fresh, own, "1h", NOW).k === own.k && same(paneSource(fresh, undefined, "1h", NOW), { k: null, status: "wait", fromScan: false }));
+}
+
+// ---- v2.10 (WP42) M8: "View on …" maps the pair across venues ----
+{
+  console.log("# WP42 M8 — View on maps the pair");
+  ok("Coins.ph BTCPHP → Binance BTCUSDT", viewOnPair("BTCPHP", "coinsph", "binance") === "BTCUSDT");
+  ok("Upbit SOLKRW → OKX SOLUSDT", viewOnPair("SOLKRW", "upbit", "okx") === "SOLUSDT");
+  ok("Binance ETHFDUSD → Gate.io ETHUSDT", viewOnPair("ETHFDUSD", "binance", "gate") === "ETHUSDT");
+  ok("Coinbase BTCUSD → Bybit BTCUSDT", viewOnPair("BTCUSD", "coinbase", "bybit-spot") === "BTCUSDT");
+  const row = (pair, src) => ({ pair, src, symbol: pair.replace(/(USDT|PHP|USDC)$/, "") });
+  const binance = [row("ETHUSDT", "binance"), row("BTCUSDT", "binance"), row("BTCUSDC", "binance")];
+  ok("the mapped pair on the target venue is picked, not the top row", pickMtfRow(binance, { pair: "BTCUSDT", src: "binance" }).row?.pair === "BTCUSDT");
+  ok("same base asset under another quote on the target venue", pickMtfRow([row("ETHUSDT", "binance"), row("BTCUSDC", "binance")], { pair: "BTCUSDT", src: "binance" }).row?.pair === "BTCUSDC");
+  const nf = pickMtfRow([row("ETHUSDT", "binance")], { pair: "BTCUSDT", src: "binance" });
+  ok("not listed on the target venue → no row, missing (the workspace says so), never the top row", nf.row === null && nf.missing === true);
+  const during = pickMtfRow([row("ETHPHP", "coinsph"), row("BTCPHP", "coinsph")], { pair: "BTCUSDT", src: "binance" });
+  ok("while the new venue's scan loads, the same asset from the old venue stays", during.row?.pair === "BTCPHP" && !during.missing);
+  ok("nothing selected → the top row", pickMtfRow(binance, null).row?.pair === "ETHUSDT");
+  ok("no rows → nothing, not missing", same(pickMtfRow([], { pair: "BTCUSDT", src: "binance" }), { row: null, missing: false }));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

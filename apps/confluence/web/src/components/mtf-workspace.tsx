@@ -6,7 +6,8 @@
  * tabs, the strip always visible. Display only: never a vote, never a forecast, never an order. Loading and scoring
  * live in lib/use-mtf-view.ts; the rules in lib/mtf-view.ts.
  */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { ViewLink } from "@/lib/chart-view";
 import { PriceChart } from "./price-chart";
 import type { ConfluenceResult, Kline } from "@/lib/indicators";
 import type { RuleSet } from "@/lib/conditions";
@@ -15,7 +16,7 @@ import type { DataSource } from "@/lib/market-client";
 import type { SeriesCache } from "@/lib/progressive-load";
 import type { ScoringProfile } from "@/lib/scoring-profile";
 import { ALT_VENUES } from "@/lib/rule-scan";
-import { formingFromFor, labHandover, LADDERS, MTF_SHOWN_BARS, ROLES, tfShort, type LadderId, type Role, type StepResult } from "@/lib/mtf-view";
+import { formingFromFor, labHandover, LADDERS, MTF_SHOWN_BARS, pickMtfRow, ROLES, tfShort, viewOnPair, type LadderId, type Role, type StepResult } from "@/lib/mtf-view";
 import { useMtfView, type MtfPane } from "@/lib/use-mtf-view";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
@@ -33,6 +34,12 @@ export interface MtfRow {
 const LADDER_KEY = "rsl-mtf-ladder";
 function readLadder(): LadderId {
   try { return localStorage.getItem(LADDER_KEY) === "B" ? "B" : "A"; } catch { return "A"; }
+}
+
+// v2.10 (WP42, D8): synced zoom across the four panes, on by default, remembered on this device.
+const SYNC_KEY = "rsl-mtf-sync";
+function readSync(): boolean {
+  try { return localStorage.getItem(SYNC_KEY) !== "0"; } catch { return true; }
 }
 
 const MARK: Record<StepResult["mark"], string> = { yes: "✓", no: "✗", na: "–" };
@@ -68,7 +75,8 @@ export function MtfWorkspace(p: {
   headerTf: string;
   onSwitchScan: (tf: string) => void;
   onTestLab: (rs: RuleSet) => void;
-  onViewOn: (venue: string) => void;
+  /** v2.10 (WP42 M8): switch the scan to `venue` and show `pair` there (the same asset under that venue's main quote). */
+  onViewOn: (venue: string, pair: string) => void;
   sourceLabel: (src: string) => string;
   formatPrice: (x: number) => string;
   /** Candle prices into the display currency (as the detail sheet's chart). */
@@ -83,13 +91,50 @@ export function MtfWorkspace(p: {
     try { localStorage.setItem(LADDER_KEY, id); } catch { /* remembered for this session only */ }
   };
   const [tab, setTab] = useState<Role>("bias");
+  const [syncOn, setSyncOnState] = useState<boolean>(readSync);
+  // The pane the owner moved last sets the link; every pane maps it to its own candles (chart-view linkedView).
+  const [sync, setSync] = useState<{ link: ViewLink | null; resetKey: number }>({ link: null, resetKey: 0 });
+  const setSyncOn = (on: boolean) => {
+    setSyncOnState(on);
+    setSync((cur) => ({ ...cur, link: null }));
+    try { localStorage.setItem(SYNC_KEY, on ? "1" : "0"); } catch { /* remembered for this session only */ }
+  };
+  const onLink = useCallback((l: ViewLink) => setSync((cur) => ({ link: l, resetKey: cur.resetKey })), []);
+  const onResetAll = useCallback(() => setSync((cur) => ({ link: null, resetKey: cur.resetKey + 1 })), []);
   const [hover, setHover] = useState<{ close: number; ms: number } | null>(null);
 
-  const row = (p.selected && (rows.find((r) => r.pair === p.selected!.pair && r.src === p.selected!.src) ?? rows.find((r) => r.pair === p.selected!.pair))) || rows[0] || null;
+  // v2.10 (WP42 M8): the selected asset, or nothing when the venue's scan does not list it (said below), never the top row.
+  const picked = pickMtfRow(rows, p.selected);
+  const row = picked.row;
+  // WP42 fix wave (review m-3): another asset or ladder starts every pane at its starting window (the link of the
+  // previous asset is not carried over).
+  const syncScope = `${row?.src ?? ""}|${row?.pair ?? ""}|${ladder}`;
+  const [seenScope, setSeenScope] = useState(syncScope);
+  if (seenScope !== syncScope) {
+    setSeenScope(syncScope);
+    setSync((cur) => ({ link: null, resetKey: cur.resetKey + 1 }));
+  }
   const asset = useMemo(() => (row ? { pair: row.pair, src: row.src, assetClass: row.assetClass } : null), [row?.pair, row?.src, row?.assetClass]);
   const scanRow = useMemo(() => (row ? { tf: row.tf, klines: row.klines, confluence: row.confluence } : null), [row?.tf, row?.klines, row?.confluence]);
   const view = useMtfView({ asset, ladder, cache: p.cache, scanRow, profile: p.profile });
 
+  if (!row && picked.missing && p.selected) {
+    return (
+      <section aria-label={t("mtf.region")} data-testid="mtf-workspace" className="grid gap-2 p-3 text-sm text-zinc-300">
+        <p data-testid="mtf-not-listed" data-pair={p.selected.pair} className="text-amber-200">
+          {t("mtf.notListed", { pair: p.selected.pair, venue: p.sourceLabel(p.selected.src) })}
+        </p>
+        <label className="flex items-center gap-1 text-xs">
+          <span className="text-zinc-500">{t("mtf.asset")}</span>
+          <select data-testid="mtf-asset" value="" onChange={(e) => { const r = rows.find((x) => x.pair === e.target.value); if (r) p.onSelect({ pair: r.pair, src: r.src }); }}
+            className="h-7 max-w-[10rem] rounded border border-zinc-700 bg-zinc-900 px-1 text-zinc-100">
+            <option value="" disabled>{t("mtf.pickAsset")}</option>
+            {rows.map((r) => <option key={`${r.src}|${r.pair}`} value={r.pair}>{r.symbol} · {r.pair}</option>)}
+          </select>
+        </label>
+      </section>
+    );
+  }
   if (!row) {
     return (
       <section aria-label={t("mtf.region")} data-testid="mtf-workspace" className="p-3 text-sm text-zinc-400">
@@ -103,6 +148,18 @@ export function MtfWorkspace(p: {
   const hand = labHandover(ladder, p.scanTf, p.headerTf, view.align.dir);
   const overallKey = view.align.overall === "long" ? "mtf.overall.long" : view.align.overall === "short" ? "mtf.overall.short" : "mtf.overall.none";
   const overallTone = view.align.overall === "long" ? "border-emerald-500/50 text-emerald-200" : view.align.overall === "short" ? "border-rose-500/50 text-rose-200" : "border-zinc-700 text-zinc-300";
+
+  // v2.10 (WP42): desktop: in the toolbar next to the ladder switch; phone: at the end of the tab row (the pill alone, the
+  // name for screen readers and the tooltip), so the strip keeps its place on screen.
+  const syncSwitch = (
+    <button type="button" role="switch" data-testid="mtf-sync" aria-checked={syncOn} onClick={() => setSyncOn(!syncOn)} title={t("mtf.syncZoomHint")}
+      className={`rsl-touch flex h-7 items-center gap-1.5 rounded ${p.isPhone ? "px-1" : "px-2"} ${syncOn ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
+      <span aria-hidden="true" className={`relative inline-block h-3.5 w-6 rounded-full transition-colors ${syncOn ? "bg-emerald-600" : "bg-zinc-700"}`}>
+        <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-zinc-100 transition-all ${syncOn ? "start-3" : "start-0.5"}`} />
+      </span>
+      <span className={p.isPhone ? "sr-only" : undefined}>{t("mtf.syncZoom")}</span>
+    </button>
+  );
 
   const strip = (
     <div data-testid="mtf-strip" role="group" aria-label={t("mtf.strip")} className="flex flex-wrap items-stretch gap-1 border-b border-zinc-800 px-2 py-1.5 text-xs">
@@ -195,6 +252,9 @@ export function MtfWorkspace(p: {
             nearestLabels={lower ? nearestLabels : undefined}
             band={lower && view.band ? { ...view.band, label: t("mtf.signalKnown", { time: utcStamp(view.band.to) }) } : null}
             markers={isEntry ? view.entry.markers : undefined}
+            viewSync={syncOn ? sync : null}
+            onViewChange={syncOn ? onLink : undefined}
+            onViewReset={syncOn ? onResetAll : undefined}
           />
           </div>
         ) : pane.status === "ok" ? (
@@ -225,6 +285,7 @@ export function MtfWorkspace(p: {
             </button>
           ))}
         </div>
+        {!p.isPhone && syncSwitch}
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <button type="button" data-testid="mtf-test-lab" disabled={hand.kind !== "ok"} onClick={() => { if (hand.kind === "ok") p.onTestLab(hand.rules); }}
             className="rsl-touch h-7 rounded border border-emerald-600/60 px-2 text-emerald-200 disabled:opacity-50">{t("read.lab")}</button>
@@ -246,7 +307,7 @@ export function MtfWorkspace(p: {
           </span>
           <button type="button" data-testid="mtf-load" onClick={view.approve} className="h-7 rounded border border-amber-400/60 px-2">{t("mtf.load")}</button>
           {ALT_VENUES.filter((v) => v !== row.src).map((v) => (
-            <button key={v} type="button" data-testid={`mtf-view-${v}`} onClick={() => p.onViewOn(v)} className="h-7 rounded bg-zinc-800 px-2 text-zinc-100">
+            <button key={v} type="button" data-testid={`mtf-view-${v}`} onClick={() => p.onViewOn(v, viewOnPair(row.pair, row.src, v))} className="h-7 rounded bg-zinc-800 px-2 text-zinc-100">
               {t("rules.limitView", { venue: p.sourceLabel(v) })}
             </button>
           ))}
@@ -256,13 +317,16 @@ export function MtfWorkspace(p: {
       <div className={p.isPhone ? "sticky top-0 z-10 bg-zinc-900" : ""}>
       {strip}
       {p.isPhone && (
-        <div role="tablist" aria-label={t("mtf.tabs")} className="flex gap-0.5 border-b border-zinc-800 px-2 py-1">
+        <div className="flex items-center gap-1 border-b border-zinc-800 px-2 py-1">
+        <div role="tablist" aria-label={t("mtf.tabs")} className="flex min-w-0 flex-1 gap-0.5">
           {ROLES.map((role, i) => (
             <button key={role} type="button" role="tab" data-testid={`mtf-tab-${role}`} aria-selected={tab === role} onClick={() => setTab(role)}
               className={`rsl-touch h-7 flex-1 rounded px-1 text-xs ${tab === role ? "bg-zinc-800 font-semibold text-zinc-100" : "text-zinc-400"}`}>
               {tfShort(tfs[i])} {t(`mtf.role.${role}`)}
             </button>
           ))}
+        </div>
+        {syncSwitch}
         </div>
       )}
       </div>
