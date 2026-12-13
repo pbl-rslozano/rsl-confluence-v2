@@ -8,11 +8,8 @@
   Lab, in-app alerts) can now use up to four timeframes, so a whole ladder such as 15m · 1h · 4h · 1d is one rule. New
   condition **Reclaimed a swing low / Rejected at a swing high** (`swingLevel`) on the candle's own or a higher
   timeframe's confirmed swings, closed candles only. Existing 1–3 timeframe rules, fingerprints and saved strategies are
-  unchanged. Recorder alerts (Telegram, webhook) on higher timeframes the recorder cannot build are left for a later
-  build: it builds them only from its 1,000 base candles (at least 250 complete candles each, so 1h from 15m and 4h
-  from 1h), so a rule that needs any other (ladder A's 4h and 1d, ladder B's 1d and 1w) is not evaluated, and the
-  recorder logs one warning per rule naming them ("needs 4h, 1d, which this recorder cannot load yet"). In-app alerts
-  work on all four timeframes.
+  unchanged. Recorder alerts on higher timeframes the recorder cannot build from its base candles: see WP42 below
+  (they now load; in this step the recorder reported such a rule once and did not evaluate it).
 - **Multi-timeframe workspace (WP41):** a fourth workspace beside Scanner, Strategy Lab and Paper & Alerts shows one
   asset on four linked charts — bias, signal, structure, entry — for ladder A (1D · 4H · 1H · 15m, default) or B
   (1W · 1D · 4H · 1H), with an alignment strip (✓ / ✗ / –), synced crosshair with "forming" shading, the structure
@@ -21,6 +18,20 @@
   next to the median candle range. "Open in Multi-timeframe" in the detail sheet; "Test in Strategy Lab" hands the
   ladder over while the scan runs on its entry timeframe. Display only: never a vote, never an order; no new network
   host, and nothing loads until the workspace is opened (rate-tight exchanges ask first).
+- **Strategy Lab accounting (PR #34):** same-candle exits settle once and do not fund competing same-open entries in the
+  portfolio simulation (a slot freed on a candle is reused only by entries that open after it).
+- **Multi-timeframe completion (WP42):** the recorder now loads the higher timeframes a deployed rule needs and cannot
+  build from its base candles (4h, 1w and any other once per new candle of that timeframe, through the same exchange
+  path and hosts; 1d from the Fund trend feed's daily candles when it holds at least 250; closed candles only; at most
+  10 pairs per rule, a pair beyond that named once in the log), so 4-timeframe recorder alerts fire; a stale higher
+  series is answered "unavailable", never with an old value. The local gateway's `POST /recorder/rules` accepts
+  workspace-rules v2 (a v1 upload never downgrades a v2 file). **Sync zoom** (on by default): panning or zooming one of
+  the four charts moves the others to the same time with the same zoom factor on their own candle count; Reset view
+  resets all four. Fixes from the WP41 review: the chart on the scan's own timeframe loads its own candles when the
+  scan row is stale (M5); on rate-tight exchanges nothing is requested before **Load**, even across a candle close
+  (M6); **View on …** keeps the asset across exchanges (BTCPHP → BTCUSDT) or says it is not listed (M8); the Strategy
+  Lab's cost line follows each asset's quote (M11). Acceptance MTF-12, MTF-13; 5 new keys in all 18 catalogs (Arabic
+  drafts pending review).
 
 # v2.9.0 — 5 December 2026 · build 20261205
 

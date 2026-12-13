@@ -39,11 +39,18 @@ rev 3):
    `rebaseRules` would otherwise drop the lower timeframes).
 
 ## Limits recorded (K-Dense v2)
-- **Recorder alerts:** the recorder builds higher timeframes only from its ~1,000 base candles (`htfFromBase`), so a
-  4-timeframe ladder alert would never fire there. This release makes the recorder report every workspace rule it
-  cannot load (`v2Rule` warning, once per process) instead of dropping it silently; loading the missing higher
-  timeframes in the recorder is left for a later build (owner rule: keep unresolved issues for later builds). In-app
-  alerts evaluate the rule in the app. The gateway does not read rules.
+- **Recorder alerts:** the recorder builds higher timeframes from its ~1,000 base candles when that gives at least
+  250 complete candles (`htfFromBase`). WP41 reported every rule needing another timeframe once and did not evaluate
+  it. **WP42 (13 Dec 2026, plan rev 2 / K-Dense audit H-1, D7):** the recorder now loads them —
+  `apps/confluence/web/src/lib/htf-feed.ts` through the scan's own `fetchSeries` (same hosts, venue cooldown, halt on
+  the first rate limit), `HTF_FETCH_BARS` per request, closed candles only, refetched only after a new candle of that
+  timeframe has closed; 1d from the Fund trend feed's cached daily bars (`cachedDailyBars`, ≥ 250) for crypto pairs.
+  At most `HTF_PAIR_CAP` = 10 pairs per rule (= `PRIORITY_TOP`; the rule's pairs, else the recorder's top 10 by quote
+  volume), a pair beyond the cap reported once and not evaluated; a stale higher series answers "stale" (unavailable).
+  Only a timeframe without a fixed candle length is still never loaded (reported once). The gateway's
+  `POST /recorder/rules` accepts workspace-rules v2 since WP42.
+- **Synced zoom (WP42, D8):** the four panes share the right-edge time and a zoom factor applied to each pane's own
+  candle count (`chart-view.ts` `viewLinkOf` / `linkedView`), not a time-locked window.
 - The Lab reads about 1,000 entry candles by default (≈ 10.4 days on 15m, ≈ 41.7 days on 1h), up to 5,000 when ticked.
 
 ## Consequences
