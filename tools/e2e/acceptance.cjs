@@ -3826,7 +3826,7 @@ async function hdPinnedBoxes(w, h, lang) {
   }
 
   /* ===== v2.10 (WP41, ADR-0028): Multi-timeframe workspace — four linked charts and the alignment strip; display only ===== */
-  /* acceptance-ids: MTF-1, MTF-2, MTF-3, MTF-4, MTF-5, MTF-6, MTF-7, MTF-8, MTF-9, MTF-10, MTF-11, MTF-R */
+  /* acceptance-ids: MTF-1, MTF-2, MTF-3, MTF-4, MTF-5, MTF-6, MTF-7, MTF-8, MTF-9, MTF-10, MTF-11, MTF-12, MTF-13, MTF-R */
   {
     // Fixed clock (Wednesday 9 Dec 2026, 10:07 UTC) for the page and the mocked candles, so bar edges are known: the newest
     // closed 15m candle opens 09:45, the 1h one 09:00, the 4h one 04:00, the 1d one 8 Dec. Binance universe of 11 assets,
@@ -4185,6 +4185,62 @@ async function hdPinnedBoxes(w, h, lang) {
         && flipOk(fa, 4) && fa.entry === "yes" && fa.reason === "mtf.r.entryFlip" && flipOk(fb, 5) && fb.entry === "no" && fb.reason === "mtf.r.entryNone",
       { legend, btcTrig, fa, fb });
 
+    // MTF-12 (WP42, D8): synced zoom. Zoom in (=) and pan back (Shift+←, three times) on the 15m pane: every pane's newest
+    // visible candle is the one containing the 15m pane's right-edge time, and each shows its own starting count divided
+    // by the 15m pane's zoom factor; Reset (0) on the 1h pane resets all four; with "Sync zoom" off (remembered on the
+    // device) a zoom on the 15m pane moves that pane only.
+    await asset.selectOption("BTCUSDT");
+    await settled(p);
+    const viewOf = () => p.evaluate(() => Object.fromEntries(["1d", "4h", "1h", "15m"].map((tf) => {
+      const svg = document.querySelector(`[data-testid="mtf-${tf}-svg"]`);
+      const bars = /(\d+) \/ (\d+)/.exec(document.querySelector(`[data-testid="mtf-pane-${tf}"] [data-testid="chart-bars"]`)?.textContent ?? "");
+      return [tf, { end: Number(svg?.getAttribute("data-view-end")), count: Number(svg?.getAttribute("data-view-count")), total: bars ? Number(bars[2]) : null }];
+    })));
+    const syncSwitch = p.getByTestId("mtf-sync");
+    const sync12 = { on: await syncSwitch.getAttribute("aria-checked"), label: ((await syncSwitch.textContent()) ?? "").trim() };
+    const v0 = await viewOf();
+    const changed = (tf, from) => p.waitForFunction(([t, e, c]) => {
+      const svg = document.querySelector(`[data-testid="mtf-${t}-svg"]`);
+      return svg && (Number(svg.getAttribute("data-view-end")) !== e || Number(svg.getAttribute("data-view-count")) !== c);
+    }, [tf, from.end, from.count], { timeout: 10000 }).catch(() => null);
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("=");
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Shift+ArrowLeft");
+    await changed("1d", v0["1d"]);
+    await p.waitForTimeout(300);
+    const v1 = await viewOf();
+    const STEP12 = { "1d": D1, "4h": H4, "1h": H1, "15m": H15 };
+    const factor = v0["15m"].count / v1["15m"].count;
+    const endTime = v1["15m"].end + H15; // close of the 15m pane's newest visible candle
+    const want = Object.fromEntries(Object.entries(v0).map(([tf, x]) => {
+      const ms = STEP12[tf], newest = barStart(T, ms) - ms;
+      return [tf, { end: Math.min(newest, barStart(endTime - 1, ms)), count: Math.max(Math.min(20, x.total), Math.min(x.total, Math.round(x.count / factor))) }];
+    }));
+    const synced = Object.entries(want).every(([tf, w]) => v1[tf].end === w.end && v1[tf].count === w.count);
+    // Reset on the 1h pane: all four back to their starting window.
+    await p.getByTestId("mtf-1h-svg").focus();
+    await p.keyboard.press("0");
+    await changed("1d", v1["1d"]);
+    await p.waitForTimeout(300);
+    const v2 = await viewOf();
+    const reset = JSON.stringify(v2) === JSON.stringify(v0);
+    // Switch off: a 15m zoom moves only the 15m pane.
+    await syncSwitch.click();
+    const off = { on: await syncSwitch.getAttribute("aria-checked"), stored: await p.evaluate(() => { try { return localStorage.getItem("rsl-mtf-sync"); } catch { return null; } }) };
+    await p.getByTestId("mtf-15m-svg").focus();
+    await p.keyboard.press("=");
+    await changed("15m", v0["15m"]);
+    await p.waitForTimeout(500);
+    const v3 = await viewOf();
+    const independent = v3["15m"].count < v0["15m"].count && ["1d", "4h", "1h"].every((tf) => JSON.stringify(v3[tf]) === JSON.stringify(v0[tf]));
+    await p.keyboard.press("0");
+    await syncSwitch.click();
+    off.restored = { on: await syncSwitch.getAttribute("aria-checked"), stored: await p.evaluate(() => { try { return localStorage.getItem("rsl-mtf-sync"); } catch { return null; } }) };
+    record("MTF-12", "Synced zoom (\"Sync zoom\" switch, on by default): zooming and panning the 15m pane puts every pane's newest visible candle on the candle containing the 15m pane's right-edge time and divides each pane's own starting count by the same zoom factor (min 20); Reset view on the 1h pane resets all four; switched off (remembered on the device) a 15m zoom moves only the 15m pane",
+      sync12.on === "true" && sync12.label === "Sync zoom" && factor > 1.2 && v1["15m"].end < v0["15m"].end && synced && reset
+        && off.on === "false" && off.stored === "0" && independent && off.restored.on === "true" && off.restored.stored === "1",
+      { sync12, factor: Math.round(factor * 1000) / 1000, endTime: new Date(endTime).toISOString(), v0, v1, want, reset, off, v3 });
+
     // MTF-11: the filter bar takes a 4th timeframe and not a 5th; the Lab hand-over only on the entry timeframe's scan.
     await p.getByTestId("ws-scanner").click();
     await p.getByTestId("rules-toggle").click();
@@ -4334,6 +4390,33 @@ async function hdPinnedBoxes(w, h, lang) {
         && loaded.reqs.length <= 3 && loaded.reqs.every((iv) => ["1d", "1h", "15m"].includes(iv)) && loaded.reqs.includes("1h") && loaded.reqs.includes("15m")
         && loaded.panes.every((x) => x === "ok") && loaded.prompt === 0 && again.prompt === 1 && again.sentFirst === 0 && /Binance Spot/.test(again.source),
       { ask, loaded, again, feed });
+    // MTF-13 (WP42 M8): "View on …" keeps the asset: the same base asset under the target venue's main quote (Coins.ph
+    // BTCPHP → Binance BTCUSDT), not the top row; an asset the target venue's scan does not list is named, not replaced.
+    const LISTED = ["BTC", "ETH", "SOL", "XRP"]; // the Binance mock's crypto tickers
+    const baseOf13 = (pair) => pair.replace(/PHP$/, "");
+    const mapped = `${baseOf13(first)}USDT`;
+    const land = async (pair) => {
+      await p.waitForFunction((want) => {
+        const sel = document.querySelector('[data-testid="mtf-asset"]');
+        const note = document.querySelector('[data-testid="mtf-not-listed"]');
+        return (note && note.getAttribute("data-pair") === want) || (sel && sel.value === want);
+      }, pair, { timeout: 60000 }).catch(() => null);
+      return { asset: await p.getByTestId("mtf-asset").inputValue().catch(() => null), note: await p.getByTestId("mtf-not-listed").getAttribute("data-pair").catch(() => null),
+        noteText: ((await p.getByTestId("mtf-not-listed").textContent().catch(() => "")) ?? "").trim(), top: await p.getByTestId("mtf-asset").locator("option").nth(0).getAttribute("value").catch(() => null) };
+    };
+    const m8a = await land(mapped);
+    const m8aOk = LISTED.includes(baseOf13(first)) ? m8a.asset === mapped && m8a.note === null : m8a.note === mapped;
+    // Back on Coins.ph, DOGEPHP (no DOGE on the Binance mock) → "View on Binance Spot" names it instead of the top row.
+    await p.locator('header [role="combobox"]').nth(1).click();
+    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await p.waitForFunction(() => /PHP/.test(document.querySelector('[data-testid="mtf-asset"]')?.textContent ?? "") && [...document.querySelectorAll('[data-testid="mtf-asset"] option')].some((o) => o.value === "DOGEPHP"), null, { timeout: 90000 }).catch(() => null);
+    await p.getByTestId("mtf-asset").selectOption("DOGEPHP").catch(() => null);
+    await prompt.waitFor({ timeout: 15000 }).catch(() => null);
+    await p.getByTestId("mtf-view-binance").click().catch(() => null);
+    const m8b = await land("DOGEUSDT");
+    record("MTF-13", "\"View on …\" keeps the asset: Coins.ph → Binance Spot shows the same base asset under USDT (BTCPHP → BTCUSDT), never the top row instead; a pair the Binance scan does not list (DOGEPHP → DOGEUSDT) is named (\"DOGEUSDT is not listed in the Binance Spot scan\") with an asset picker",
+      m8aOk && m8b.note === "DOGEUSDT" && /DOGEUSDT is not listed in the Binance Spot scan/.test(m8b.noteText) && m8b.asset === "",
+      { first, mapped, m8a, m8b });
     await c.close();
   }
   /* MTF-8: a tokenised stock — session candles only, and the entry pane hidden while the stock market is closed. */
