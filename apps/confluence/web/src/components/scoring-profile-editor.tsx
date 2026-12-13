@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VOTING_INDICATORS, normalizeScoringProfile, type ScoringProfile, type VotingIndicatorId } from "@/lib/scoring-profile";
 import { LIQUIDITY_FLOOR_CHOICES } from "@/lib/market-client";
 import { floorLabel } from "@/lib/scan-pipeline";
 import type { FundPulse } from "@/lib/preferences-store";
-import { requestHowScoring } from "@/lib/how-scoring-request";
+import { onScoringMathsRequest, requestHowScoring } from "@/lib/how-scoring-request";
+import { ScoringMathsDialog } from "@/components/scoring-maths-dialog";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -35,6 +36,9 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const toggle = useRef<HTMLButtonElement | null>(null);
+  const [mathsOpen, setMathsOpen] = useState(false); // v2.10 (WP38): Scoring maths page
+  // v2.10 (WP37): "How scoring works" links here.
+  useEffect(() => onScoringMathsRequest(() => setMathsOpen(true)), []);
   const draft = () => normalizeScoringProfile({ version: 1, enabled });
 
   async function apply() {
@@ -76,6 +80,8 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
           {/* v2.10 (WP37): the plain-language page about the engine, built from it; focus comes back to this toggle. */}
           <button type="button" data-testid="hsw-open-profile" className="h-8 justify-self-start rounded border border-zinc-700 px-2"
             onClick={() => { setOpen(false); requestHowScoring(toggle.current); }}>{t("hsw.title")}</button>
+          <button type="button" data-testid="scoring-maths-open" className="h-7 justify-self-start rounded border border-cyan-500/40 bg-cyan-500/10 px-2 text-cyan-200"
+            onClick={() => setMathsOpen(true)}>{t("sm.open")}</button>
           <label className="grid gap-1" title={t("liq.help")}>
             <span>{t("liq.floor")}</span>
             <select data-testid="liquidity-floor" value={String(liquidityFloorUsd)} disabled={disabled}
@@ -134,6 +140,7 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
           {message && <p role="status">{message}</p>}
         </section>
       )}
+      <ScoringMathsDialog open={mathsOpen} onOpenChange={setMathsOpen} t={t} activeId={configId} />
     </div>
   );
 }

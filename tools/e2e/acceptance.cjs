@@ -282,16 +282,22 @@ async function completeFirstRun(page, { name = "rsLozano — Personal trading de
   await page.getByRole("button", { name: /^Next$/ }).click();
   await page.locator("section input").first().fill(operator);
   await page.getByRole("button", { name: /^Finish$/ }).click();
-  await page.waitForSelector(".rsl-brand-host .rsl-brand", { timeout: 15000 });
+  // The wizard shows a brand block of its own, so ".rsl-brand-host .rsl-brand" alone matched before the first run had
+  // ended (CI run 49146928619). Wait for the wizard to go and the terminal's header brand to show.
+  await page.waitForSelector("#wiz-title", { state: "detached", timeout: 60000 });
+  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60000 });
   // v2.10 (WP40): the wizard is now followed by the guided-tour offer (TOUR-1). The checks written before the tour
   // answer it "Not now" so they start from the same screen as before; TOUR-* pass { tour: "keep" } to test it.
   if (tour !== "keep") await dismissTourOffer(page);
 }
+/** Answers the tour offer "Not now" when the app has one pending (its own state, not a guess); throws if it never shows. */
 async function dismissTourOffer(page) {
+  const state = await page.evaluate(() => { try { return localStorage.getItem("ct-tour-v1"); } catch { return null; } });
+  if (state !== "offer") return;
   const offer = page.getByTestId("tour-offer");
-  if (!(await offer.waitFor({ timeout: 5000 }).then(() => true, () => false))) return;
+  await offer.waitFor({ timeout: 60000 });
   await page.getByTestId("tour-offer-later").click();
-  await offer.waitFor({ state: "detached", timeout: 5000 });
+  await offer.waitFor({ state: "detached", timeout: 30000 });
 }
 // v2.8 header (owner decision 16 Nov 2026, spec §3 item 9): at ≥ 1280 px the System / Light / Dark radios are one button
 // that cycles System → Light → Dark ([data-testid=theme-cycle], data-theme-current = the current choice); below 1280 px
@@ -6331,7 +6337,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
   /* ===== v2.10 (WP40): guided first run — an optional tour after the wizard, real results, no side effects ===== */
-  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5, TOUR-6, TOUR-7 */
+  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5, TOUR-6, TOUR-7, TOUR-8 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     // Every record of one object store as [key, value] (any key layout).
     const idbPairs = (p, db, store) => p.evaluate(([name, st]) => new Promise((resolve) => {
@@ -6740,6 +6746,39 @@ async function hdPinnedBoxes(w, h, lang) {
         { steps, finished, errors });
     });
 
+    // TOUR-8: on a slow device (CPU throttled 20×) the offer comes with the terminal itself — there is no moment when the
+    // page is shown while the offer is pending — and once it is answered the page takes clicks (CI run 49146928619).
+    await guard(["TOUR-8"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c);
+      await c.addInitScript(() => {
+        window.__tour8 = { gaps: 0, header: null, offer: null };
+        const pending = () => { try { return localStorage.getItem("ct-tour-v1") === "offer"; } catch { return false; } };
+        new MutationObserver(() => {
+          const t = window.__tour8, header = !!document.querySelector("header .rsl-brand-host"), offer = !!document.querySelector('[data-testid="tour-offer"]');
+          if (header && t.header === null) t.header = performance.now();
+          if (offer && t.offer === null) t.offer = performance.now();
+          if (header && !offer && pending()) t.gaps++;
+        }).observe(document, { subtree: true, childList: true });
+      });
+      const p = await c.newPage();
+      const cdp = await c.newCDPSession(p);
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await p.waitForSelector("#wiz-title", { timeout: 30000 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+      await completeFirstRun(p, { operator: "R" });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const t = await p.evaluate(() => window.__tour8);
+      const state = await tourState(p);
+      await p.getByRole("button", { name: "About" }).click({ timeout: 15000 });
+      const about = await p.getByTestId("tour-open").waitFor({ timeout: 10000 }).then(() => true, () => false);
+      const offers = await p.getByTestId("tour-offer").count();
+      record("TOUR-8", "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
+        t.gaps === 0 && t.header !== null && t.offer !== null && t.offer <= t.header && state === "dismissed" && offers === 0 && about,
+        { gaps: t.gaps, offerVsHeaderMs: t.header !== null && t.offer !== null ? Math.round(t.offer - t.header) : null, state, offers, about });
+    });
+
     // TOUR-5: phone width (390 px) and Arabic (right to left): the tour fits the screen and reads right to left.
     await guard(["TOUR-5"], async (open) => {
       const c = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -6842,10 +6881,18 @@ async function hdPinnedBoxes(w, h, lang) {
       await hsw.waitFor({ timeout: 10000 });
       await p.waitForTimeout(300);
       const fromProfile = { focus: await focusedId(p), editorOpen: await p.locator('section[aria-label="Scoring profile editor"]').count() };
-      record("HSW-1", "\"How scoring works\" opens from About → Help (next to \"Take the tour\"; About closes) and from the scoring profile editor, as a dialog with focus on its heading; Tab stays inside, Esc closes it and focus returns to the control that opened it",
+      // The two pages link to each other: How scoring works → Scoring maths (WP38) → How scoring works.
+      await hsw.getByTestId("hsw-open-maths").click();
+      const maths = p.getByTestId("scoring-maths");
+      const links = { toMaths: await maths.waitFor({ timeout: 10000 }).then(() => true, () => false), hswGone: await hsw.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false) };
+      await maths.getByTestId("sm-open-hsw").click();
+      links.back = await hsw.waitFor({ timeout: 10000 }).then(() => true, () => false);
+      links.mathsGone = await maths.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+      record("HSW-1", "\"How scoring works\" opens from About → Help (next to \"Take the tour\"; About closes) and from the scoring profile editor, as a dialog with focus on its heading; Tab stays inside, Esc closes it and focus returns to the control that opened it; it links to Scoring maths and back",
         helpButtons.includes("Take the tour") && helpButtons.includes("How scoring works") && fromAbout.focus === "hsw-title" && fromAbout.title === "How scoring works" && fromAbout.aboutOpen === 0 && fromAbout.role === "dialog"
-          && tabInside && escClosed && /^About$/.test(backToAbout ?? "") && fromProfile.focus === "hsw-title" && fromProfile.editorOpen === 0,
-        { helpButtons, fromAbout, tabInside, escClosed, backToAbout, fromProfile });
+          && tabInside && escClosed && /^About$/.test(backToAbout ?? "") && fromProfile.focus === "hsw-title" && fromProfile.editorOpen === 0
+          && links.toMaths && links.hswGone && links.back && links.mathsGone,
+        { helpButtons, fromAbout, tabInside, escClosed, backToAbout, fromProfile, links });
 
       // HSW-2: what the page states is the live engine — 18 voting + 3 informational indicators, 4 blocs, engine id, v2.
       await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
@@ -6942,7 +6989,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await hswGuard(["HSW-6"], async (open) => {
       const c = await newContext(browser);
       open.push(c);
-      await mockExchanges(c, null, { klineDelayMs: 6000 });
+      // Candles answer 20 s late: the first run (and the tour offer's answer) ends well before any row exists.
+      await mockExchanges(c, null, { klineDelayMs: 20000 });
       const p = await c.newPage();
       const errors = [];
       p.on("pageerror", (e) => errors.push(String(e)));
@@ -6961,6 +7009,116 @@ async function hdPinnedBoxes(w, h, lang) {
           && appeared && ex?.match === "1" && errors.length === 0,
         { rowsBefore, none, appeared, ex: ex && { pair: ex.pair, score: ex.score, match: ex.match }, errors });
     });
+  }
+  /* ===== v2.10 WP38 step 1: "Scoring maths" page, rendered from the live engine constants (display only) ===== */
+  /* acceptance-ids: SM-1, SM-2, SM-3 */
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
+    const SM_VOTING = ["sma", "ema", "macd", "adx", "psar", "ichimoku", "supertrend", "rsi", "stochastic", "cci", "williams", "ao", "mfi", "bollinger", "keltner", "vwap", "obv", "cmf"];
+    const SM_INFO = ["atr", "stddev", "fvg"];
+    const smRead = (p) => p.locator('[data-testid="scoring-maths"]').evaluate((d) => ({
+      rows: [...d.querySelectorAll('[data-testid="sm-row"]')].map((r) => ({ id: r.dataset.id, voting: r.dataset.voting === "1", bull: r.querySelector('[data-testid="sm-bull"]')?.textContent ?? null, bear: r.querySelector('[data-testid="sm-bear"]')?.textContent ?? null })),
+      blocs: [...d.querySelectorAll('[data-testid="sm-bloc"]')].map((b) => `${b.dataset.bloc}:${b.querySelectorAll('[data-testid="sm-row"]').length}`).join(","),
+      title: d.querySelector("h2")?.textContent ?? "",
+      text: d.innerText,
+      gate: d.querySelector('[data-testid="sm-gate"]')?.textContent ?? "",
+      bands: d.querySelector('[data-testid="sm-bands"]')?.textContent ?? "",
+      v2: d.querySelector('[data-testid="sm-v2"]')?.textContent ?? "",
+      doc: d.querySelector('[data-testid="sm-doc"]')?.getAttribute("href") ?? "",
+      docTarget: d.querySelector('[data-testid="sm-doc"]')?.getAttribute("target") ?? "",
+      formulasLtr: [...d.querySelectorAll('[data-testid="sm-row"] dd')].every((x) => x.getAttribute("dir") === "ltr"),
+      overflowX: d.scrollWidth - d.clientWidth,
+      pageOverflowX: document.documentElement.scrollWidth - window.innerWidth,
+      dir: document.documentElement.dir,
+    }));
+    const smShapeOk = (s) => s.rows.length === 21 && JSON.stringify(s.rows.filter((r) => r.voting).map((r) => r.id).sort()) === JSON.stringify([...SM_VOTING].sort())
+      && JSON.stringify(s.rows.filter((r) => !r.voting).map((r) => r.id)) === JSON.stringify(SM_INFO)
+      && s.blocs === "trend:9,meanReversion:4,breakout:2,flow:3" && s.rows.filter((r) => r.voting).every((r) => r.bull && r.bear)
+      && s.rows.filter((r) => !r.voting).every((r) => r.bull === null && r.bear === null);
+    const rowsText = (p) => p.evaluate(() => [...document.querySelectorAll("tbody tr")].slice(0, 10).map((r) => r.innerText));
+    const unrendered = (text) => /\{(version|id|bars|min|first|last|n|total|pct)\}/.test(text);
+
+    /* SM-1: desktop, English */
+    {
+      const c = await newContext(browser, { reducedMotion: "reduce", serviceWorkers: "block", deviceScaleFactor: 1 });
+      await rdMock(c);
+      const p = await c.newPage();
+      const pageErrors = [];
+      p.on("pageerror", (e) => pageErrors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector("header .animate-spin"), null, { timeout: 30000 }).catch(() => null);
+      const listBefore = await rowsText(p);
+      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      const activeId = ((await p.locator('section[aria-label="Scoring profile editor"] code').first().textContent().catch(() => "")) || "").trim();
+      const opener = p.locator('[data-testid="scoring-maths-open"]');
+      const openerCount = await opener.count();
+      if (openerCount) await opener.click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s = openerCount ? await smRead(p).catch(() => null) : null;
+      await p.addScriptTag({ content: AXE });
+      const axe = s ? await p.evaluate(async () => (await window.axe.run('[data-testid="scoring-maths"]', { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }))) : [];
+      if (s) await p.screenshot({ path: path.join(OUT, "sm-1-scoring-maths-1366-en.png") });
+      await p.keyboard.press("Escape");
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scoring-maths"]'), null, { timeout: 10000 }).catch(() => null);
+      const closed = await p.locator('[data-testid="scoring-maths"]').count();
+      const listAfter = await rowsText(p);
+      const rsi = s?.rows.find((r) => r.id === "rsi");
+      const ok = !!s && smShapeOk(s) && s.title === "Scoring maths" && s.text.includes("5c30b5c39f5ba3f2") && s.text.includes("2.4.0") && activeId === "5c30b5c39f5ba3f2"
+        && rsi?.bull === "RSI ≤ 30" && rsi?.bear === "RSI ≥ 70" && /0\.3\b/.test(s.gate) && /0\.6\b/.test(s.gate) && /\b40\b/.test(s.gate)
+        && /\b55\b/.test(s.bands) && /\b70\b/.test(s.bands) && /\b13\b/.test(s.bands) && s.v2.includes("cv2-1.0.0") && s.v2.includes("f5c94871f16f6673")
+        && s.doc.startsWith("https://") && s.doc.endsWith("/docs/scoring-maths.md") && s.docTarget === "_blank" && !unrendered(s.text)
+        && !axe.some((v) => v.impact === "critical" || v.impact === "serious") && closed === 0
+        && JSON.stringify(listBefore) === JSON.stringify(listAfter) && listBefore.length >= 3 && pageErrors.length === 0;
+      record("SM-1", "Scoring profile → Scoring maths: the 18 voting indicators (blocs 9/4/2/3) and 3 informational ones with parameters and vote rules from the live engine, trend gate 0.3–0.6 over 40 bars, bands 55/70, 13 of 18 valid, engine 2.4.0 id 5c30b5c39f5ba3f2 (= the active engine), Confluence v2 cv2-1.0.0 named separately, link to docs/scoring-maths.md; no serious axe violation; Escape closes; list rows unchanged",
+        ok, s ? { rows: s.rows.length, blocs: s.blocs, title: s.title, activeId, rsi, gate: s.gate, bands: s.bands, v2: s.v2, doc: s.doc, axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", closed, listSame: JSON.stringify(listBefore) === JSON.stringify(listAfter) || [listBefore.slice(0, 2), listAfter.slice(0, 2)], pageErrors: pageErrors.slice(0, 2) } : { openerCount, activeId });
+      /* SM-3: with a custom scoring profile the page names the profile's own engine id next to the default one */
+      const defaultActive = s ? await p.locator('[data-testid="sm-active"]').count() : -1;
+      const editor = p.getByRole("region", { name: "Scoring profile editor" });
+      if (!(await editor.count())) await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      await editor.getByRole("checkbox", { name: "SMA 20/50", exact: true }).uncheck();
+      await editor.getByRole("button", { name: "Apply scoring profile" }).click();
+      await editor.getByText("Scoring profile applied.", { exact: true }).waitFor().catch(() => null);
+      const customId = ((await editor.locator("code").first().textContent().catch(() => "")) || "").trim();
+      await p.locator('[data-testid="scoring-maths-open"]').click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s3 = await smRead(p).catch(() => null);
+      const activeText = ((await p.locator('[data-testid="sm-active"]').textContent().catch(() => "")) || "").trim();
+      await p.keyboard.press("Escape");
+      const sm3 = defaultActive === 0 && /^[a-f0-9]{16}$/.test(customId) && customId !== "5c30b5c39f5ba3f2" && activeText.includes(customId)
+        && !!s3 && smShapeOk(s3) && s3.text.includes("5c30b5c39f5ba3f2") && !unrendered(s3.text);
+      record("SM-3", "Scoring maths with a custom scoring profile: the indicator list and the default engine id 5c30b5c39f5ba3f2 stay, and a line names the active custom engine id (none with the default profile)",
+        sm3, { defaultActive, customId, activeText, rows: s3?.rows.length ?? null });
+      await c.close();
+    }
+
+    /* SM-2: phone width, Arabic (right to left) */
+    {
+      const c = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce", serviceWorkers: "block" });
+      await rdMock(c);
+      const p = await c.newPage();
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await p.getByRole("button", { name: /^Language:/ }).click();
+      await p.locator("#rsl-lang-ar").click();
+      await p.waitForFunction(() => document.documentElement.lang === "ar", null, { timeout: 10000 });
+      await waitRows(p);
+      await p.getByTestId("more-controls").click();
+      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      const opener = p.locator('[data-testid="scoring-maths-open"]');
+      const openerText = (await opener.count()) ? ((await opener.textContent()) || "").trim() : "";
+      if (openerText) await opener.click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s = openerText ? await smRead(p).catch(() => null) : null;
+      if (s) await p.screenshot({ path: path.join(OUT, "sm-2-scoring-maths-390-ar.png") });
+      await p.addScriptTag({ content: AXE });
+      const axe = s ? await p.evaluate(async () => (await window.axe.run('[data-testid="scoring-maths"]', { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }))) : [];
+      const ok = !!s && !axe.some((v) => v.impact === "critical" || v.impact === "serious") && smShapeOk(s) && s.dir === "rtl" && s.title !== "" && s.title !== "Scoring maths" && openerText !== "Scoring maths"
+        && /[؀-ۿ]/.test(s.title) && s.formulasLtr && s.overflowX <= 1 && s.pageOverflowX <= 1 && s.text.includes("5c30b5c39f5ba3f2") && !unrendered(s.text);
+      record("SM-2", "390 px, Arabic (RTL): Scoring maths opens from More controls → Scoring profile with translated labels, all 21 indicators, formulas and rules left to right, no horizontal overflow, no serious axe violation",
+        ok, s ? { axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", title: s.title, openerText, dir: s.dir, rows: s.rows.length, blocs: s.blocs, formulasLtr: s.formulasLtr, overflowX: s.overflowX, pageOverflowX: s.pageOverflowX } : { openerText });
+      await c.close();
+    }
   }
   /* acceptance-ids: HD-1 — two-line header control ribbon at ≥ 1280 px (owner decision 16 Nov 2026, spec §3 item 9) */
   if (!DS_ONLY && !BK_ONLY) {

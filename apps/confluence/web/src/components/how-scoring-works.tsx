@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ReplayResults, tourUniverse, useTourReplay, type TourRow } from "@/components/guided-tour";
 import { pickExampleRow, scoringModel, workedExample, type ExampleBloc, type Vote, type WorkedExample } from "@/lib/how-scoring";
-import { onHowScoringRequest } from "@/lib/how-scoring-request";
+import { onHowScoringRequest, requestScoringMaths } from "@/lib/how-scoring-request";
 import { tourSupport } from "@/lib/tour";
 import { engineConfigId } from "@/lib/engine-config";
 import { INTERVAL_MS, type DataSource } from "@/lib/market-client";
@@ -128,6 +128,9 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
           <p className="text-zinc-300">{t("hsw.id.body", { version: model.engineVersion })} <code dir="ltr" data-testid="hsw-engine-id" className="rounded bg-zinc-800 px-1">{model.engineId}</code></p>
           {profileId && <p className="text-zinc-400" data-testid="hsw-profile-id">{t("hsw.id.profile")} <code dir="ltr" className="rounded bg-zinc-800 px-1">{profileId}</code></p>}
           <p className="text-zinc-300" data-testid="hsw-v2">{t("hsw.v2", { version: model.v2.version, id: model.v2.configId })}</p>
+          {/* v2.10 (WP38): the formulas, indicator by indicator. */}
+          <div><button type="button" data-testid="hsw-open-maths" onClick={() => { onClose(); window.setTimeout(requestScoringMaths, 0); }}
+            className="h-9 rounded border border-zinc-700 px-3 text-sm">{t("sm.open")}</button></div>
         </section>
 
         <section className={sec} data-testid="hsw-section" data-section="example" aria-labelledby="hsw-h-ex">

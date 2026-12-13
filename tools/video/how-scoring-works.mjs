@@ -74,11 +74,15 @@ async function firstRunAndScan(page) {
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#wiz-title", { timeout: 30_000 });
   await page.getByRole("button", { name: "Skip", exact: true }).click();
-  // The guided-tour offer follows the wizard: "Not now" (whenever it shows).
-  const offer = page.getByTestId("tour-offer");
-  if (await offer.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
+  await page.waitForSelector("#wiz-title", { state: "detached", timeout: 60_000 });
+  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60_000 });
+  // The guided-tour offer follows the wizard: answered "Not now" when the app has one pending (as the acceptance helper).
+  const pending = await page.evaluate(() => { try { return localStorage.getItem("ct-tour-v1"); } catch { return null; } });
+  if (pending === "offer") {
+    const offer = page.getByTestId("tour-offer");
+    await offer.waitFor({ timeout: 60_000 });
     await page.getByTestId("tour-offer-later").click();
-    await offer.waitFor({ state: "detached", timeout: 10_000 });
+    await offer.waitFor({ state: "detached", timeout: 30_000 });
   }
   await waitScan(page);
 }
