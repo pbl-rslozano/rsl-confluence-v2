@@ -681,6 +681,22 @@ The scoring profile turns individual indicators on or off; weights and threshold
   list length or watch list — leaves it out of the list. It is still not shown, scored, recorded or alerted on. If its
   bars cannot be loaded, the paper window says so and names the pair, the source and the timeframe.
 
+<!-- wp:WP38 -->
+### Scoring maths (v2.10)
+**Scoring profile → Scoring maths** shows how the Classic score is computed, read from the engine running in the app
+(engine 2.4.0, code `5c30b5c39f5ba3f2`), not from a copy of a document. It lists, by bloc, the 18 voting indicators and
+the 3 that only inform (ATR 14, Std Dev 20, fair-value gaps), each with its parameters, its formula, when it votes +1
+and −1, when it counts as valid and how many candles it needs first. Above them: closed candles only, the last 1,000
+candles, the bloc scores and the weighted mean, the trend gate g (efficiency ratio over 40 candles, 0.30 to 0.60; the
+mean-reversion bloc weighs 1 − g), the bands (±55 for BUY or SELL, ±70 for STRONG), the 13-of-18 minimum and the
+low-volatility cap. Confluence v2 is named as a separate test score with its own code. Labels are translated; formulas
+stay in English maths notation, left to right. The page only describes: it changes no score, signal or setting.
+
+The full document, `docs/scoring-maths.md` (link at the end of the page), gives every formula with the file and line it
+comes from, how the engine code is computed, and where comments in the code say something different from what it does.
+Golden test vectors (`docs/scoring-vectors/vectors.json`: ten fixed price series and the engine's exact output) and
+two tests keep the document and the vectors equal to the engine.
+
 <!-- wp:WP34 -->
 ### Strategy Lab (v2.9)
 The list toolbar has two workspaces: **Scanner** (the list) and **Strategy Lab**. The Lab tests a strategy on the assets of the current scan (up to 20, by rank) on the scan's exchange and timeframe. It is **paper arithmetic only**: nothing here places or relays an order.

@@ -21,6 +21,12 @@
   next to the median candle range. "Open in Multi-timeframe" in the detail sheet; "Test in Strategy Lab" hands the
   ladder over while the scan runs on its entry timeframe. Display only: never a vote, never an order; no new network
   host, and nothing loads until the workspace is opened (rate-tight exchanges ask first).
+- **Scoring maths (WP38 step 1):** **Scoring profile → Scoring maths** shows the 18 voting and 3 informational
+  indicators with their parameters, formulas and vote rules, the four voting blocs (9/4/2/3; mean reversion weighted
+  1 − g by the efficiency-ratio gate), bands, window and engine code, read from the live engine; Confluence v2
+  (`cv2-1.0.0`) is named as a separate score. New `docs/scoring-maths.md` (every formula with its source line) and
+  golden test vectors `docs/scoring-vectors/vectors.json`, both checked against the engine by `pnpm test`. No licence
+  change. Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`). New acceptance checks SM-1, SM-2.
 
 # v2.9.0 — 5 December 2026 · build 20261205
 
