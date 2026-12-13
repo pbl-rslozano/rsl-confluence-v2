@@ -131,7 +131,10 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
     // turn a "fresh" series into a request before "Load".
     const offline = tight && !approved;
     const run = offline ? todo.filter((tf) => !needsRequest(tf, at)) : todo;
-    if (!run.length) return () => ac.abort();
+    // Review m-6: the prompt reads the same clock as this decision (`now` catches up to `at` at once), so a candle that
+    // closes between them cannot leave a pane waiting without the Load prompt for up to a minute.
+    const clock = offline ? window.setTimeout(() => setNow((n) => Math.max(n, at)), 0) : 0;
+    if (!run.length) return () => { ac.abort(); window.clearTimeout(clock); };
     void (async () => {
       for (const tf of run) {
         if (ac.signal.aborted) return;
@@ -152,6 +155,7 @@ export function useMtfView({ asset, ladder, cache, scanRow, profile }: {
     })();
     return () => {
       ac.abort();
+      window.clearTimeout(clock);
       // An aborted load leaves no "loading" mark behind; the next run picks it up again.
       for (const tf of tfs) { const e = store.get(id(tf)); if (e?.status === "loading") store.set(id(tf), { k: null, status: "wait" }); }
     };
