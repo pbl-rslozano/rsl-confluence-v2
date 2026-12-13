@@ -342,7 +342,10 @@ const server = createServer(async (request, response) => {
     if (recorderDir && request.method === "POST" && url.pathname === "/recorder/rules") {
       const incoming = validateRecorderRules(await readJson(request));
       const stored = validateRecorderRules(readRecorderFile("workspace-rules.json", { version: 1, rules: [] }));
-      const merged = new Map([...stored.rules, ...incoming.rules].map((rule) => [rule.id, rule]));
+      // v2.10 (review m-7): a v2 upload is the app's full set of switched-on alert rules, so it replaces the stored v2
+      // rules (a file can no longer lock itself at 50 ids); score-crossing and rank-rise rules are kept and merged by id.
+      const kept = incoming.version === 2 ? stored.rules.filter((rule) => !V2_KINDS.includes(rule.kind)) : stored.rules;
+      const merged = new Map([...kept, ...incoming.rules].map((rule) => [rule.id, rule]));
       // v2.10 (WP42): the merged file keeps the higher version, so a v1 upload never downgrades a v2 file.
       const deployment = validateRecorderRules({ version: Math.max(stored.version, incoming.version), rules: [...merged.values()] });
       writeJsonAtomic(join(recorderDir, "workspace-rules.json"), deployment);

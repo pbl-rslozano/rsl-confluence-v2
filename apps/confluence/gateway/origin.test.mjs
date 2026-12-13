@@ -110,6 +110,15 @@ test("v2.10 (WP42, audit L-2): POST /recorder/rules accepts workspace-rules v2; 
         { version: 3, rules: [] },
       ]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad).slice(0, 120));
       assert.deepEqual(read(), merged, "a refused file changes nothing");
+      // Review m-7: a v2 upload replaces the stored v2 rules (the app exports every switched-on rule) and keeps the v1
+      // rules, so a file with 49 v2 rules and the v1 rule takes a new v2 upload instead of locking itself at 50 ids.
+      const many = { version: 2, rules: Array.from({ length: 49 }, (_, i) => ({ ...v2.rules[2], id: `r${String(i).padStart(15, "0")}`, name: `Regime ${i}` })) };
+      assert.equal((await post(many)).status, 200);
+      assert.deepEqual(read().rules.map((r) => r.id), [v1.id, ...many.rules.map((r) => r.id)], "v2 rules replaced, v1 kept");
+      const next = { version: 2, rules: [{ ...v2.rules[0], id: "ffffffffffffffff", name: "New ladder" }] };
+      assert.equal((await post(next)).status, 200, "49 stored v2 + 1 v1 + 1 new id is not refused");
+      assert.deepEqual(read().rules.map((r) => r.id), [v1.id, "ffffffffffffffff"]);
+      assert.equal(read().version, 2);
     }, dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
