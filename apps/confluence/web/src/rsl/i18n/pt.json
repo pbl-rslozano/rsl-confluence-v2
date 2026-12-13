@@ -1021,6 +1021,7 @@
   "lab.noResult": "Ainda não há backtest. Monte uma estratégia e rode.",
   "lab.result": "Backtest · de {from} a {to} · {n} ativos · {tf}",
   "lab.costs": "Após {fee} bp de taxas + {slip} bp de slippage por lado{funding}; entradas na abertura da vela seguinte.",
+  "lab.costsByQuote": "Após as taxas + derrapagem por lado de cada ativo segundo a sua cotação — {list}{funding}, entradas na abertura da vela seguinte.",
   "lab.funding": " e financiamento",
   "lab.equity": "Curva de capital da estratégia (operações fechadas)",
   "lab.s.trades": "Operações",

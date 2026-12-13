@@ -1021,6 +1021,7 @@
   "lab.noResult": "Belum ada ujian balik. Bina strategi dan jalankan.",
   "lab.result": "Ujian balik · {from} hingga {to} · {n} aset · {tf}",
   "lab.costs": "Selepas yuran {fee} bp + gelinciran {slip} bp setiap sisi{funding}; masuk pada pembukaan lilin seterusnya.",
+  "lab.costsByQuote": "Selepas yuran + gelinciran setiap sisi bagi setiap aset mengikut sebut harganya — {list}{funding}, kemasukan pada pembukaan lilin seterusnya.",
   "lab.funding": " dan pembiayaan",
   "lab.equity": "Lengkung ekuiti strategi (dagangan ditutup)",
   "lab.s.trades": "Dagangan",

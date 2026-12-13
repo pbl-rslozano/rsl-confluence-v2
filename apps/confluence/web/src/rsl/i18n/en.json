@@ -1021,6 +1021,7 @@
   "lab.noResult": "No backtest yet. Build a strategy and run it.",
   "lab.result": "Backtest · {from} to {to} · {n} assets · {tf}",
   "lab.costs": "After {fee} bp fees + {slip} bp slippage per side{funding}, entries at the next candle's open.",
+  "lab.costsByQuote": "After each asset's own fees + slippage per side by its quote — {list}{funding}, entries at the next candle's open.",
   "lab.funding": " and funding",
   "lab.equity": "Equity curve of the strategy (closed trades)",
   "lab.s.trades": "Trades",

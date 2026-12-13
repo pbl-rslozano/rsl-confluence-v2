@@ -1021,6 +1021,7 @@
   "lab.noResult": "Noch kein Backtest. Strategie aufbauen und starten.",
   "lab.result": "Backtest · {from} bis {to} · {n} Assets · {tf}",
   "lab.costs": "Nach {fee} bp Gebühren + {slip} bp Slippage je Seite{funding}; Einstiege zur Eröffnung der nächsten Kerze.",
+  "lab.costsByQuote": "Nach den Gebühren + Slippage je Seite jedes Werts nach seiner Kurswährung — {list}{funding}, Einstiege zur Eröffnung der nächsten Kerze.",
   "lab.funding": " und Funding",
   "lab.equity": "Kapitalkurve der Strategie (geschlossene Trades)",
   "lab.s.trades": "Trades",

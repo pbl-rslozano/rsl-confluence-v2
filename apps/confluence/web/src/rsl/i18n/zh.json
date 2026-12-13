@@ -1021,6 +1021,7 @@
   "lab.noResult": "还没有回测。请构建策略并运行。",
   "lab.result": "回测 · {from} 至 {to} · {n} 个资产 · {tf}",
   "lab.costs": "扣除每边 {fee} bp 手续费 + {slip} bp 滑点{funding}后；在下一根K线开盘时入场。",
+  "lab.costsByQuote": "按每个资产的计价货币扣除其单边手续费 + 滑点后 — {list}{funding}，在下一根K线开盘时入场。",
   "lab.funding": "及资金费",
   "lab.equity": "策略的资金曲线（已平仓交易）",
   "lab.s.trades": "交易数",

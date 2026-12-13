@@ -1021,6 +1021,7 @@
   "lab.noResult": "まだバックテストはありません。ストラテジーを作成して実行してください。",
   "lab.result": "バックテスト · {from} 〜 {to} · {n} 銘柄 · {tf}",
   "lab.costs": "片道 {fee} bp の手数料 + {slip} bp のスリッページ{funding}の差引後。エントリーは次の足の始値。",
+  "lab.costsByQuote": "各銘柄の決済通貨ごとの片道手数料＋スリッページ控除後 — {list}{funding}、次のローソク足の始値で約定。",
   "lab.funding": "と資金調達料",
   "lab.equity": "ストラテジーの資産曲線（決済済み取引）",
   "lab.s.trades": "取引数",

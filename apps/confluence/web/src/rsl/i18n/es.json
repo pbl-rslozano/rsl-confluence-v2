@@ -1021,6 +1021,7 @@
   "lab.noResult": "Aún no hay backtest. Construya una estrategia y ejecútela.",
   "lab.result": "Backtest · {from} a {to} · {n} activos · {tf}",
   "lab.costs": "Tras {fee} pb de comisiones + {slip} pb de deslizamiento por lado{funding}; entradas en la apertura de la vela siguiente.",
+  "lab.costsByQuote": "Tras las comisiones + deslizamiento por lado de cada activo según su cotización — {list}{funding}, entradas en la apertura de la vela siguiente.",
   "lab.funding": " y financiación",
   "lab.equity": "Curva de capital de la estrategia (operaciones cerradas)",
   "lab.s.trades": "Operaciones",

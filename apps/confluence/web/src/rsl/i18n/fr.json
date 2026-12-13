@@ -1021,6 +1021,7 @@
   "lab.noResult": "Pas encore de backtest. Construisez une stratégie puis lancez-la.",
   "lab.result": "Backtest · du {from} au {to} · {n} actifs · {tf}",
   "lab.costs": "Après {fee} pb de frais + {slip} pb de glissement par côté{funding} ; entrées à l'ouverture de la bougie suivante.",
+  "lab.costsByQuote": "Après les frais + glissement par côté de chaque actif selon sa devise de cotation — {list}{funding}, entrées à l'ouverture de la bougie suivante.",
   "lab.funding": " et le financement",
   "lab.equity": "Courbe des capitaux de la stratégie (trades clos)",
   "lab.s.trades": "Trades",

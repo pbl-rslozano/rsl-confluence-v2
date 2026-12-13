@@ -748,7 +748,8 @@
     "mtf.syncZoom",
     "mtf.syncZoomHint",
     "mtf.notListed",
-    "mtf.pickAsset"
+    "mtf.pickAsset",
+    "lab.costsByQuote"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1770,6 +1771,7 @@
   "lab.noResult": "لا يوجد اختبار رجعي بعد. ابنِ استراتيجية وشغّلها.",
   "lab.result": "اختبار رجعي · من {from} إلى {to} · {n} أصول · {tf}",
   "lab.costs": "بعد رسوم {fee} نقطة أساس + انزلاق {slip} نقطة أساس لكل جهة{funding}؛ الدخول عند افتتاح الشمعة التالية.",
+  "lab.costsByQuote": "بعد رسوم كل أصل وانزلاقه لكل جانب حسب عملة التسعير — {list}{funding}، والدخول عند افتتاح الشمعة التالية.",
   "lab.funding": " والتمويل",
   "lab.equity": "منحنى رأس المال للاستراتيجية (الصفقات المغلقة)",
   "lab.s.trades": "الصفقات",

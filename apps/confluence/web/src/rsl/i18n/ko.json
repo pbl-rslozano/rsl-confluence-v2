@@ -1021,6 +1021,7 @@
   "lab.noResult": "아직 백테스트가 없습니다. 전략을 만들고 실행하세요.",
   "lab.result": "백테스트 · {from} ~ {to} · 자산 {n}개 · {tf}",
   "lab.costs": "편도 수수료 {fee} bp + 슬리피지 {slip} bp{funding} 차감 후, 다음 캔들 시가에 진입.",
+  "lab.costsByQuote": "각 자산의 호가 통화별 편도 수수료 + 슬리피지 차감 후 — {list}{funding}, 다음 캔들 시가에 진입.",
   "lab.funding": " 및 펀딩",
   "lab.equity": "전략의 자산 곡선 (청산된 거래)",
   "lab.s.trades": "거래 수",

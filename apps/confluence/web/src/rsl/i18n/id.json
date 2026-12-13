@@ -1021,6 +1021,7 @@
   "lab.noResult": "Belum ada backtest. Susun strategi lalu jalankan.",
   "lab.result": "Backtest · {from} sampai {to} · {n} aset · {tf}",
   "lab.costs": "Setelah biaya {fee} bp + slippage {slip} bp per sisi{funding}; masuk pada pembukaan lilin berikutnya.",
+  "lab.costsByQuote": "Setelah biaya + slippage per sisi masing-masing aset menurut kuotasinya — {list}{funding}, masuk pada pembukaan candle berikutnya.",
   "lab.funding": " dan funding",
   "lab.equity": "Kurva ekuitas strategi (transaksi tertutup)",
   "lab.s.trades": "Transaksi",

@@ -1021,6 +1021,7 @@
   "lab.noResult": "Henüz test yok. Bir strateji oluşturup çalıştırın.",
   "lab.result": "Geriye dönük test · {from} – {to} · {n} varlık · {tf}",
   "lab.costs": "Taraf başına {fee} bp ücret + {slip} bp kaymadan sonra{funding}; girişler sonraki mumun açılışında.",
+  "lab.costsByQuote": "Her varlığın kendi kotasyonuna göre taraf başına ücret + kayma sonrası — {list}{funding}, girişler sonraki mumun açılışında.",
   "lab.funding": " ve fonlama",
   "lab.equity": "Stratejinin özsermaye eğrisi (kapanan işlemler)",
   "lab.s.trades": "İşlemler",

@@ -1021,6 +1021,7 @@
   "lab.noResult": "Nessun backtest ancora. Costruisci una strategia ed eseguila.",
   "lab.result": "Backtest · dal {from} al {to} · {n} asset · {tf}",
   "lab.costs": "Dopo {fee} bp di commissioni + {slip} bp di slippage per lato{funding}; entrate all'apertura della candela successiva.",
+  "lab.costsByQuote": "Dopo commissioni + slippage per lato di ogni asset secondo la sua valuta di quotazione — {list}{funding}, ingressi all'apertura della candela successiva.",
   "lab.funding": " e funding",
   "lab.equity": "Curva del capitale della strategia (operazioni chiuse)",
   "lab.s.trades": "Operazioni",
