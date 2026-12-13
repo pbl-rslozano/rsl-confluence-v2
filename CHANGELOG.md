@@ -9,7 +9,8 @@
   made — an integrity check, not proof (anyone who edits the file can recompute it; share the checksum separately).
   **Import strategy** in the Strategy Lab reads the strategy embedded in a forward-test report, strictly checked (5 MB,
   schema and version, at most 4 timeframes, known conditions); it runs nothing and registers no trial until you run a
-  backtest (ADR-0029). Acceptance RPT-1 … RPT-5; 70 new keys in all 18 catalogs (Arabic drafts pending review).
+  backtest (ADR-0029). Condition parameters are now checked as own keys (a file cannot pass `__proto__`, `constructor`
+  or similar as a parameter). Acceptance RPT-1 … RPT-5; 72 new keys in all 18 catalogs (Arabic drafts pending review).
 - **WP41 prerequisites — fixes from the multi-timeframe audit (12 Dec 2026):** a young pair's chart read no longer shows "squeeze" or
   "range" before its trend can be judged (F1); the Strategy Lab and forward tests charge Upbit KRW pairs the KRW fee
   (F2); weekly candles that do not open Monday 00:00 UTC are skipped on Binance, Bybit, Bitget, OKX and Coins.ph, as

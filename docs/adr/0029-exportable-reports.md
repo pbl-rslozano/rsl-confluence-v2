@@ -28,8 +28,9 @@ key may be in the repository or the app (P-24).
    separately. No key or secret is involved; the app never calls it tamper-proof, signed or proof.
 4. **Strategy import (P-23):** the shareable strategy file is the forward-test report, which embeds the strategy.
    `lib/strategy-import.ts` reads it with `JSON.parse` only, checks size (5 MB), schema, version and kind, rebuilds the
-   strategy from known fields only and requires `validateStrategy` (≤ `MAX_TFS` timeframes, known kinds and parameters,
-   risk limits). Importing only fills the Strategy Lab's editor: no backtest, no trial registration (the trial is
+   strategy from known fields only — condition parameters from the kind's own parameter names, any other key (own
+   `__proto__`, `constructor`, … included) refused; groups deeper than `MAX_DEPTH` refused before validation — and requires
+   `validateStrategy` (≤ `MAX_TFS` timeframes, known kinds and parameters checked as own keys, risk limits). Importing only fills the Strategy Lab's editor: no backtest, no trial registration (the trial is
    registered when the owner runs the backtest, as before). Without notes the strategy gets a neutral name.
 5. Files are saved through the platform's `saveOrShare` and read through `openFile` (rsL Core Kit, unchanged); no shell
    API is imported outside `packages/adapters`, and no network host is added.
