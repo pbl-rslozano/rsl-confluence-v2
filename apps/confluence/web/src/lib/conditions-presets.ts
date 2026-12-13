@@ -29,3 +29,23 @@ export function presetRuleSet(id: PresetId, tfs: string[]): RuleSet {
   if (!p) throw new Error(`unknown preset ${id}`);
   return { v: 1, name: id, tfs: [...tfs], root: structuredClone(p.root) };
 }
+
+/*
+ * v2.10 (WP40, audit L-5): a multi-timeframe preset — a preset on the scan timeframe plus conditions on a higher one
+ * (`tf: 1`). Kept apart from PRESETS (the single-timeframe menu) because it needs two timeframes: [scan, higher].
+ */
+export type MtfPresetId = "mtfBullTrend";
+export interface MtfPreset { id: MtfPresetId; root: Group }
+
+export const MTF_PRESETS: readonly MtfPreset[] = [
+  // Bullish trend on the scan timeframe, and the higher timeframe above its 200 EMA with SuperTrend up.
+  { id: "mtfBullTrend", root: all(...PRESETS.find((p) => p.id === "bullTrend")!.root.items, c("ma", { type: "ema", len: 200, side: "above" }, { tf: 1 }), c("supertrend", { dir: "up" }, { tf: 1 })) },
+];
+
+/** A multi-timeframe preset as a rule set on [scan timeframe, higher timeframe, …] (at least two). */
+export function mtfPresetRuleSet(id: MtfPresetId, tfs: string[]): RuleSet {
+  const p = MTF_PRESETS.find((x) => x.id === id);
+  if (!p) throw new Error(`unknown preset ${id}`);
+  if (tfs.length < 2) throw new Error(`preset ${id} needs a higher timeframe`);
+  return { v: 1, name: id, tfs: [...tfs], root: structuredClone(p.root) };
+}

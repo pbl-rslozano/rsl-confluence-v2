@@ -8,8 +8,9 @@
  * (out/THIRD-PARTY-NOTICES.txt, tools/third-party-notices.mjs) and the trademark line.
  * v2.8 (owner request, 15 Nov 2026): a collapsed, optional rsL Coffee Kit tip card (CoffeeSection) just above it.
  * v2.8 (WP28): a collapsed "Cloud backup (encrypted)" section right after the Backup section (components/cloud-backup.tsx).
+ * v2.10 (WP40): Help → "Take the tour" closes About and opens the guided tour (components/guided-tour.tsx).
  */
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { LANGUAGES } from "@rsl/core-kit/core/rsl-i18n.js";
 import { CATALOGS, PENDING_REVIEW } from "../i18n/catalogs";
 import { exportSnapshot, importSnapshot } from "@rsl/core-kit/core/rsl-storage.js";
@@ -30,22 +31,35 @@ import { Monogram3D } from "./Monogram3D";
 import { BUILD_COMMIT } from "@/lib/build-info";
 import { PROVIDERS } from "@/lib/providers";
 import { CloudBackupSection, type CloudBackupProps } from "@/components/cloud-backup";
+import { requestTour } from "@/lib/tour-state";
 
 const STAMP_APP = { name: APP.name, version: APP.version, year: APP.year, build: APP.build };
 
 export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean; onOpenChange: (o: boolean) => void; cloudBackup?: CloudBackupProps }) {
+  // v2.10 (WP40): "Take the tour" opens the tour once About has closed; the tour's Esc / Close then returns focus to
+  // the control that opened About.
+  const tourNext = useRef<{ opener: HTMLElement | null } | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] w-[min(100vw-1.5rem,40rem)] max-w-[min(100vw-1.5rem,40rem)] overflow-y-auto border-zinc-800 bg-zinc-900 text-zinc-100">
+      <DialogContent className="max-h-[92dvh] w-[min(100vw-1.5rem,40rem)] max-w-[min(100vw-1.5rem,40rem)] overflow-y-auto border-zinc-800 bg-zinc-900 text-zinc-100"
+        onCloseAutoFocus={(e) => {
+          const next = tourNext.current;
+          if (!next) return;
+          tourNext.current = null;
+          if (next.opener?.isConnected) { e.preventDefault(); next.opener.focus(); }
+          window.setTimeout(() => requestTour(next.opener), 0);
+        }}>
         {/* Mounted only while open, so every opening starts from fresh state. */}
-        {open && <AboutBody cloudBackup={cloudBackup} />}
+        {open && <AboutBody cloudBackup={cloudBackup} onTour={(opener) => { tourNext.current = { opener }; onOpenChange(false); }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function AboutBody({ cloudBackup }: { cloudBackup?: CloudBackupProps }) {
+function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; onTour: (opener: HTMLElement | null) => void }) {
   const rsl = useRsl();
+  // The control that opened About (focused before the dialog moves focus inside).
+  const [opener] = useState<HTMLElement | null>(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
   const { t, id, info, port, audit, platform, i18n, showDrafts, setShowDrafts } = rsl;
   const [verify, setVerify] = useState<{ intact: boolean; count: number; brokenAt: number | null } | null>(null);
   const [headRef, setHeadRef] = useState("");
@@ -157,6 +171,11 @@ function AboutBody({ cloudBackup }: { cloudBackup?: CloudBackupProps }) {
               <button type="button" className={btn} onClick={() => void exportIdentity()}>{t("about.exportIdentity")}</button>
             </div>
           )}
+        </section>
+
+        <section className="pt-3" data-testid="about-help">
+          <h3 className="mb-2 text-sm font-semibold">{t("about.help")}</h3>
+          <button type="button" data-testid="tour-open" className={btn} onClick={() => onTour(opener)}>{t("about.tour")}</button>
         </section>
 
         <section className="pt-3">

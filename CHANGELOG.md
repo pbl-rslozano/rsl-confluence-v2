@@ -15,6 +15,17 @@
   "range" before its trend can be judged (F1); the Strategy Lab and forward tests charge Upbit KRW pairs the KRW fee
   (F2); weekly candles that do not open Monday 00:00 UTC are skipped on Binance, Bybit, Bitget, OKX and Coins.ph, as
   Upbit and Gate.io already do (F3).
+- **Guided first run (WP40):** after the first-run wizard (finished or skipped) the app offers an optional five-step
+  tour, also under **About → Help → Take the tour**; Esc, Close or Skip ends it at any step and a declined or closed
+  tour is not offered again in that browser. Each step uses the data loaded now, never a script: a multi-timeframe scan
+  (new preset `mtfBullTrend`: Bullish trend on the scan timeframe plus the 200 EMA and SuperTrend on the next higher
+  one, run through the scanner's own rule pass), the chart read of a pair from it, two proposed strategies (trend,
+  mean reversion) backtested after costs, the forward-test rule replayed on past candles — labelled "replay, not a
+  forward test", judged by the forward tests' own pass rule and showing its real verdict, pass or fail — and Paper &
+  Alerts ("the bot stays off", ADR-0025). Nothing is saved, paper-traded or alerted, the tour's backtests register no
+  Strategy Lab trial, and no new network host is used; closing the tour stops its backtest. On a Monthly scan (which rule
+  sets do not support) the scan, Lab and replay steps say they are not available. Acceptance TOUR-1 … TOUR-7; 56 new keys
+  in all 18 catalogs (Arabic drafts pending review).
 - **Conditions on four timeframes and the swing-level condition (ADR-0028):** a rule set (scanner filters, Strategy
   Lab, in-app alerts) can now use up to four timeframes, so a whole ladder such as 15m · 1h · 4h · 1d is one rule. New
   condition **Reclaimed a swing low / Rejected at a swing high** (`swingLevel`) on the candle's own or a higher
