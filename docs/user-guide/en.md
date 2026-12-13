@@ -236,7 +236,7 @@ ATR 14, Std Dev 20 and fair-value gaps are shown for information but do not vote
 ### From votes to score
 1. Each bloc gets a score from −1 to +1: (bull votes − bear votes) ÷ valid votes.
 2. The **Score** is the weighted average of the four blocs, times 100.
-3. **Trend regime.** In a strong, smooth trend, oversold and overbought readings mislead. The app measures trend efficiency over 40 bars (the *efficiency ratio*). Between 0.30 and 0.60 the mean-reversion bloc is phased out; above 0.60 it has no weight. The detail sheet shows this as *contrarian weight*.
+3. **Trend regime.** In a strong, smooth trend, oversold and overbought readings mislead. The app measures trend efficiency over 40 bars (the *efficiency ratio*). Between 0.30 and 0.60 the mean-reversion bloc is phased out; at 0.60 and above it has no weight. The detail sheet shows this as *contrarian weight*.
 
 ### Master signal
 | Score | Master signal |
@@ -692,10 +692,16 @@ mean-reversion bloc weighs 1 − g), the bands (±55 for BUY or SELL, ±70 for S
 low-volatility cap. Confluence v2 is named as a separate test score with its own code. Labels are translated; formulas
 stay in English maths notation, left to right. The page only describes: it changes no score, signal or setting.
 
-The full document, `docs/scoring-maths.md` (link at the end of the page), gives every formula with the file and line it
-comes from, how the engine code is computed, and where comments in the code say something different from what it does.
-Golden test vectors (`docs/scoring-vectors/vectors.json`: ten fixed price series and the engine's exact output) and
-two tests keep the document and the vectors equal to the engine.
+The full document, `docs/scoring-maths.md` (link at the end of the page), gives every formula with the piece of code it
+comes from, how the engine code is computed (and what that code does not cover), and where comments in the code say
+something different from what it does. Golden test vectors (`docs/scoring-vectors/vectors.json`: ten fixed price series
+and the engine's exact output, plus every indicator's state on 1,021 test bars) are recomputed by the app's tests. The
+tests fail when the document's tables differ from the engine, when an indicator's quoted threshold or a recorded output
+changes, or when the scoring code changes without a new engine version; section 9 of the document lists what each
+test catches.
+
+With a custom scoring profile the page adds a line with your profile's own engine code; everything else on the page
+still applies, except the indicators you switched off.
 
 <!-- wp:WP34 -->
 ### Strategy Lab (v2.9)

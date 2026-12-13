@@ -32,9 +32,13 @@
 - **Scoring maths (WP38 step 1):** **Scoring profile → Scoring maths** shows the 18 voting and 3 informational
   indicators with their parameters, formulas and vote rules, the four voting blocs (9/4/2/3; mean reversion weighted
   1 − g by the efficiency-ratio gate), bands, window and engine code, read from the live engine; Confluence v2
-  (`cv2-1.0.0`) is named as a separate score. New `docs/scoring-maths.md` (every formula with its source line) and
-  golden test vectors `docs/scoring-vectors/vectors.json`, both checked against the engine by `pnpm test`. No licence
-  change. Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`). New acceptance checks SM-1, SM-2.
+  (`cv2-1.0.0`) is named as a separate score; under a custom scoring profile it also names the active engine code.
+  New `docs/scoring-maths.md` (every formula, each code citation a quoted fragment; its tables are generated and
+  compared cell by cell) and golden test vectors `docs/scoring-vectors/vectors.json` with a state trace (every
+  indicator's state on 1,021 bars) and an engine-source guard (scoring code changed without an `ENGINE_VERSION` bump
+  fails `pnpm test`). The document states what the config id does not cover: per-indicator thresholds can change
+  without changing it (pre-existing). No licence change. Engine 2.4.0 unchanged (`5c30b5c39f5ba3f2`). New acceptance
+  checks SM-1, SM-2, SM-3.
 - **Strategy Lab accounting (PR #34):** same-candle exits settle once and do not fund competing same-open entries in the
   portfolio simulation (a slot freed on a candle is reused only by entries that open after it).
 - **Multi-timeframe completion (WP42):** the recorder now loads the higher timeframes a deployed rule needs and cannot
