@@ -84,6 +84,8 @@ jobs:
       - name: How scoring works video (optional release asset, WP37)
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release'))
         continue-on-error: true
+        # Every wait in the script is bounded; this also bounds a hung browser (review m-8).
+        timeout-minutes: 10
         run: |
           (cd apps/confluence/web/out && python3 -m http.server 8771 --bind 127.0.0.1 &) ; sleep 2
           node tools/video/how-scoring-works.mjs http://127.0.0.1:8771/

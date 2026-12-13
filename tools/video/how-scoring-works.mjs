@@ -11,8 +11,9 @@
  * (Chromium's screencast, VP8 WebM — no encoder is added, so no MP4).
  *
  * Captions: a first, unrecorded browser session completes the first run, loads the scan, opens the page and reads the
- * text of each section (heading and first lines, the worked example, the replay's verdicts). The recorded session then
- * walks the page section by section and shows each text in a caption bar drawn on the page (burned into the video, so
+ * text of each section (heading and first lines, the worked example, the replay's verdicts) to plan the timing. The
+ * recorded session then walks the page section by section, reads each text again from the filmed page and shows it in a
+ * caption bar drawn on the page (burned into the video, so
  * any player shows it), timed by planCues; the same cues are written as a WebVTT sidecar (<out>.vtt) for players and
  * screen readers. --smoke records one caption for ~3 s (a quick check that the recorder works; the range is not checked).
  */
@@ -166,8 +167,13 @@ async function main() {
     const prerollMs = Date.now() - t0 - offsetMs;
     const cues = planCues(texts, SMOKE ? { totalMs: 3_000, smoke: true } : { totalMs: cueBudgetMs(Date.now() - t0), minMs: 4_500 });
     const start = Date.now();
+    // Review m-6: each caption is read from the recorded page just before it is shown (the setup session's text only
+    // sets the timing), so the burned-in numbers are the filmed ones even if a candle closed between the two sessions.
+    const shown = [];
     for (let i = 0; i < steps.length; i++) {
-      await caption(page, cues[i].text);
+      const live = captionText(await readStep(page, { ...steps[i], click: undefined }).catch(() => ""), CAPTION_MAX);
+      shown.push(live || cues[i].text);
+      await caption(page, shown[i]);
       await page.locator(steps[i].at).first().evaluate((el) => el.scrollIntoView({ behavior: "smooth", block: "start" })).catch(() => null);
       const wait = start + cues[i].end - Date.now();
       if (wait > 0) await page.waitForTimeout(wait);
@@ -180,7 +186,7 @@ async function main() {
     await video.delete().catch(() => null);
     rmSync(dir, { recursive: true, force: true });
     const vtt = OUT.replace(/\.webm$/, "") + ".vtt";
-    writeFileSync(vtt, toWebVtt(withPreroll(cues, prerollMs), { offsetMs }));
+    writeFileSync(vtt, toWebVtt(withPreroll(cues.map((c, i) => ({ ...c, text: shown[i] ?? c.text })), prerollMs), { offsetMs }));
     const ready = offsetMs + prerollMs;
     const bytes = statSync(OUT).size;
     console.log(`video: ${OUT}\n  ~${(lengthMs / 1000).toFixed(1)} s recorded (captions from ${(offsetMs / 1000).toFixed(1)} s, page open at ${(ready / 1000).toFixed(1)} s), ${(bytes / 1048576).toFixed(2)} MB, ${cues.length} captions\ncaptions: ${vtt}`);
