@@ -1,50 +1,113 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readJson, writeJsonAtomic } from "./store.mjs";
-import { alertEdge, alertSeries, canResample, ENGINE_BARS, HTF_MIN_BARS, makeAlertRule, webhookPayload } from "./engine.mjs";
+import { alertEdge, alertSeries, htfFromBase, HTF_MIN_BARS, HTF_PAIR_CAP, makeAlertRule, tfMs, webhookPayload } from "./engine.mjs";
 
+export { HTF_PAIR_CAP };
 const RULE_KINDS = new Set(["rules", "strategy", "regime"]);
+
+/**
+ * v2.10 (K-Dense MTF H-2, WP41 I3, WP42): what this recorder cannot do with a rule is reported (by name and id) instead of
+ * being dropped silently — once per process for the same rule and reason, so the log is not repeated every cycle.
+ */
+const reported = new Set();
+function reportOnce(key, message, warn) {
+  if (reported.has(key)) return;
+  reported.add(key);
+  warn(message);
+}
+export function resetWorkspaceWarningsForTests() {
+  reported.clear();
+}
+const label = (rule) => `workspace rule "${String(rule.name ?? "")}" (${String(rule.id)})`;
+const ruleTfs = (r) => (r.kind === "rules" ? r.rules.tfs : r.kind === "strategy" ? r.strategy.entry.tfs : [r.tf]);
 
 /**
  * v2.9 (WP36): a workspace-rules v2 entry as the app's AlertRule, or null. The rule is rebuilt and validated by the app's
  * own library and its id must match its definition, so an edited file cannot slip a different rule in under an old id.
+ * v2.10 (WP42): a rule is no longer dropped because a higher timeframe cannot be built from the base candles — those are
+ * fetched (planHigherTimeframes). Only a timeframe with no fixed candle length (no tfMs) can never be loaded.
  */
-/**
- * v2.10 (K-Dense MTF H-2): a rule this recorder cannot load is reported (by name and id) instead of dropped silently —
- * once per process for the same rule and reason, so the log is not repeated every cycle. (WP41 I3) That includes a rule
- * whose higher timeframes cannot be built from the recorder's base candles: it is reported and not evaluated.
- */
-const reported = new Set();
 function v2Rule(entry, warn) {
   const drop = (why) => {
-    const key = `${String(entry.id)}|${why}`;
-    if (!reported.has(key)) { reported.add(key); warn(`workspace rule "${String(entry.name ?? "")}" (${String(entry.id)}) not loaded: ${why}`); }
+    reportOnce(`${String(entry.id)}|${why}`, `${label(entry)} not loaded: ${why}`, warn);
     return null;
   };
   try {
     const r = makeAlertRule({ kind: entry.kind, name: entry.name ?? "", source: entry.source, tf: entry.timeframe, symbols: entry.symbols ?? [],
       rules: entry.rules, strategy: entry.strategy, now: 0, channel: ["inbox", "telegram", "webhook"].includes(entry.channel) ? entry.channel : "inbox" });
     if (r.id !== entry.id) return drop("its id does not match its logic (edited or from another engine)");
-    // v2.10 (WP41 I3): this recorder builds higher timeframes only from its ENGINE_BARS base candles (htfFromBase, at
-    // least HTF_MIN_BARS complete bars each) and does not fetch others yet. A rule needing one it cannot build would
-    // never fire, so it is reported and not evaluated.
-    const tfs = r.kind === "rules" ? r.rules.tfs : r.kind === "strategy" ? r.strategy.entry.tfs : [r.tf];
-    const missing = tfs.slice(1).filter((tf) => !canResample(r.tf, tf, ENGINE_BARS));
-    return missing.length
-      ? drop(`needs ${missing.join(", ")}, which this recorder cannot load yet (it builds higher timeframes only from its ${ENGINE_BARS} ${r.tf} candles, at least ${HTF_MIN_BARS} complete bars each): this rule will not fire`)
-      : r;
+    const never = ruleTfs(r).filter((tf) => tfMs(tf) === null);
+    return never.length ? drop(`needs ${never.join(", ")}, which has no fixed candle length: this rule will not fire`) : r;
   } catch (error) { return drop(error instanceof Error ? error.message : String(error)); }
+}
+
+/** v2.10 (WP42): the deployed v2 rules this recorder can evaluate ([] for a v1 file or none). */
+export function readWorkspaceRules(outDir, warn = (m) => console.warn(m)) {
+  const deployment = readJson(join(outDir, "workspace-rules.json"), null);
+  if (deployment?.version !== 2 || !Array.isArray(deployment.rules)) return [];
+  return deployment.rules.filter((rule) => rule && RULE_KINDS.has(rule.kind)).map((r) => v2Rule(r, warn)).filter(Boolean);
+}
+
+/**
+ * v2.10 (WP42): a rule's higher-timeframe series for one pair, when it cannot be built from the base candles: 1d from the
+ * Fund trend feed's cached daily bars when they hold at least HTF_MIN_BARS (crypto pairs; read with cachedDailyBars, so a
+ * pair with 250–365 daily bars, Fund trend "n/a", still counts), anything else from the higher-timeframe feed.
+ * `daily(pair)` → cached daily bars; `feed.get(source, tf, pair)` → fetched bars or undefined.
+ */
+export function makeHtfOf({ source, daily, feed }) {
+  return (pair, tf) => {
+    if (tf === "1d") {
+      const d = daily(pair);
+      if (d && d.length >= HTF_MIN_BARS) return d;
+    }
+    return feed?.get(source, tf, pair);
+  };
+}
+
+/**
+ * v2.10 (WP42): the higher-timeframe series this cycle's rules need and cannot build locally, capped at HTF_PAIR_CAP pairs
+ * per rule (the rule's own pairs in their order, else `ranked`: the recorder's pairs by quote volume, highest first). A
+ * pair beyond the cap gets no request; it is reported once and its rule is not evaluated for it (`capped`, "ruleId|pair").
+ */
+export function planHigherTimeframes(rules, { source, tf, klinesOf, ranked, daily, cap = HTF_PAIR_CAP, warn = (m) => console.warn(m) }) {
+  const needs = new Map();
+  const capped = new Set();
+  for (const rule of rules) {
+    if (rule.source !== source || rule.tf !== tf) continue;
+    const higher = ruleTfs(rule).slice(1);
+    if (!higher.length) continue;
+    const pairs = rule.symbols.length ? rule.symbols : ranked;
+    const over = [];
+    pairs.forEach((pair, i) => {
+      const k = klinesOf(pair);
+      if (!k?.length) return;
+      const missing = higher.filter((h) => !htfFromBase(k, rule.tf, h) && !(h === "1d" && (daily(pair)?.length ?? 0) >= HTF_MIN_BARS));
+      if (!missing.length) return;
+      if (i >= cap) { capped.add(`${rule.id}|${pair}`); over.push(pair); return; }
+      for (const h of missing) needs.set(`${pair}|${h}`, { symbol: pair, tf: h });
+    });
+    const fresh = over.filter((pair) => !reported.has(`${rule.id}|cap|${pair}`));
+    if (fresh.length) {
+      fresh.forEach((pair) => reported.add(`${rule.id}|cap|${pair}`));
+      warn(`${label(rule)}: higher timeframes are loaded for ${cap} pairs per rule; not evaluated (no request sent) for ${fresh.join(", ")}`);
+    }
+  }
+  return { requests: [...needs.values()], capped };
 }
 
 /**
  * `opts` (v2.9, WP36): klinesOf(pair) → the closed candles scored this cycle, intervalMs, profile, and
  * route(event, channel) → hands Telegram/webhook rules to the alerter (inbox rules are only written to the inbox),
- * and (v2.10) warn(message) for rules that cannot be loaded (default: console.warn).
+ * and (v2.10) warn(message) for rules that cannot be loaded (default: console.warn); (v2.10, WP42) htfOf(pair, tf) → a
+ * higher timeframe's closed candles when they cannot be built from the base, htfCapped(ruleId, pair) → that pair is beyond
+ * the rule's cap (reported by planHigherTimeframes, skipped here quietly).
  */
 export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = null) {
   const deployment = readJson(join(outDir, "workspace-rules.json"), null);
   if ((deployment?.version !== 1 && deployment?.version !== 2) || !Array.isArray(deployment.rules)) return 0;
-  const v2 = deployment.version === 2 ? deployment.rules.filter((rule) => rule && RULE_KINDS.has(rule.kind)).map((r) => v2Rule(r, opts?.warn ?? ((m) => console.warn(m)))).filter(Boolean) : [];
+  const warn = opts?.warn ?? ((m) => console.warn(m));
+  const v2 = readWorkspaceRules(outDir, warn);
   const rules = deployment.rules.filter((rule) => rule && /^[\w-]{1,80}$/.test(rule.id) &&
     typeof rule.source === "string" && typeof rule.timeframe === "string" &&
     Array.isArray(rule.symbols) && (rule.kind === "rank-rise"
@@ -107,8 +170,18 @@ export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = n
         if (row.src !== rule.source || row.tf !== rule.tf || (only && !only.has(row.pair)) || row.sup) continue;
         const k = opts.klinesOf(row.pair);
         if (!k?.length || k[k.length - 1].time !== row.t) continue;
-        const e = alertEdge(rule, row.pair, alertSeries(rule, k, opts.intervalMs, row.ac ?? "crypto", opts.profile ?? null),
-          { score: row.sc, cfg: row.cfg, intervalMs: opts.intervalMs });
+        // v2.10 (WP42): higher timeframes not built from the base come from `htfOf` (fetched or the daily feed's bars).
+        const series = alertSeries(rule, k, opts.intervalMs, row.ac ?? "crypto", opts.profile ?? null, (tf) => opts.htfOf?.(row.pair, tf) ?? undefined);
+        const tfs = ruleTfs(rule);
+        const gaps = tfs.filter((_, j) => j > 0 && !series[j]);
+        if (gaps.length) {
+          // A pair beyond the cap was reported by the plan; anything else is said once per rule and set of timeframes.
+          if (!opts.htfCapped?.(rule.id, row.pair)) {
+            reportOnce(`${rule.id}|gap|${gaps.join(",")}`, `${label(rule)}: no ${gaps.join(", ")} candles for ${row.pair} this cycle (not loaded yet, or the venue did not answer): not evaluated until they load`, warn);
+          }
+          continue;
+        }
+        const e = alertEdge(rule, row.pair, series, { score: row.sc, cfg: row.cfg, intervalMs: opts.intervalMs });
         if (!e || seen.has(e.id)) continue;
         seen.add(e.id);
         events.push(e);

@@ -111,37 +111,175 @@ test("v2.10 (K-Dense MTF H-2): a v2 rule the recorder cannot load is reported on
   }
 });
 
-test("v2.10 (WP41 I3): a v2 rule whose higher timeframes this recorder cannot build is reported once, naming them, and not evaluated", async () => {
+/* ---- v2.10 (WP42, K-Dense audit H-1): higher timeframes the recorder cannot build from its base candles are loaded ---- */
+const M15 = 900_000, H1 = 3_600_000, H4 = 4 * H1, D1 = 24 * H1;
+const NOW = Date.UTC(2026, 11, 9, 10, 0, 30); // Wed 9 Dec 2026, 30 s after the 10:00 close
+/** Closed candles of `ms` ending with the one that closed at or before `end`; `zig` makes the newest bar up, the one before down. */
+const candles = (n, ms, end, zig = false) => {
+  const last = Math.floor(end / ms) * ms - ms;
+  return Array.from({ length: n }, (_, i) => {
+    const back = n - 1 - i;
+    const up = zig ? back % 2 === 0 : true;
+    const o = 100 + (i % 7) * 0.1;
+    return { time: last - back * ms, open: o, high: o * 1.01, low: o * 0.99, close: up ? o * 1.004 : o * 0.996, volume: 1000 };
+  });
+};
+// A ladder-A rule (15m entry · 1h · 4h · 1d): an up candle on 15m (the edge) while every higher timeframe has data.
+const ladderA = { v: 1, tfs: ["15m", "1h", "4h", "1d"], root: { op: "all", items: [
+  { kind: "change", params: { bars: 1, op: "gte", x: 0 } },
+  { kind: "change", tf: 1, params: { bars: 1, op: "gte", x: -100 } },
+  { kind: "change", tf: 2, params: { bars: 1, op: "gte", x: -100 } },
+  { kind: "change", tf: 3, params: { bars: 1, op: "gte", x: -100 } },
+] } };
+async function ladderSetup(name, symbols = []) {
   const { makeAlertRule, alertDeployment } = await import("../src/engine.mjs");
   const dir = mkdtempSync(join(tmpdir(), "confluence-v2-htf-"));
+  const rule = makeAlertRule({ kind: "rules", name, source: "binance", tf: "15m", symbols, rules: ladderA, now: 0 });
+  writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(alertDeployment([rule], 0)));
+  return { dir, rule };
+}
+const liveRow = (pair, k) => ({ row: { src: "binance", tf: "15m", pair, ac: "crypto", t: k.at(-1).time, tc: k.at(-1).time + M15 - 1, sc: 50, cfg: "fixture" } });
+
+test("v2.10 (WP42 a): a ladder-A rule is loaded, not dropped; with 4h and 1d supplied it has four series and fires; without them no edge and one warning", async () => {
+  const { resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  const { alertSeries } = await import("../src/engine.mjs");
+  resetWorkspaceWarningsForTests();
+  const { dir, rule } = await ladderSetup("Ladder A (a)");
   try {
-    const T0 = Date.UTC(2026, 0, 5), M15 = 900_000;
-    // Ladder A as a rule: 15m entry, 1h (built from ~1,000 15m candles), 4h and 1d (not buildable: 250 / 41 bars needed vs 1,000).
-    const ladderA = { v: 1, tfs: ["15m", "1h", "4h", "1d"], root: { op: "all", items: [
-      { kind: "change", params: { bars: 1, op: "gte", x: 0 } },
-      { kind: "signal", tf: 2, params: { min: 1 } },
-      { kind: "signal", tf: 3, params: { min: 0 } },
-    ] } };
-    // Buildable: 15m with 1h only.
-    const twoTf = { v: 1, tfs: ["15m", "1h"], root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: 0 } }, { kind: "change", tf: 1, params: { bars: 1, op: "gte", x: 0 } }] } };
-    const a = makeAlertRule({ kind: "rules", name: "Ladder A", source: "binance", tf: "15m", symbols: [], rules: ladderA, now: T0 });
-    const b = makeAlertRule({ kind: "rules", name: "Two timeframes", source: "binance", tf: "15m", symbols: [], rules: twoTf, now: T0 });
-    writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(alertDeployment([a, b], T0)));
+    const k = candles(1000, M15, NOW, true); // ends on the hour: 250 complete 1h buckets → 1h is built from the base
+    const h4 = candles(1000, H4, NOW), d1 = candles(999, D1, NOW);
+    const htfOf = (pair, tf) => (tf === "4h" ? h4 : tf === "1d" ? d1 : undefined);
+    const series = alertSeries(rule, k, M15, "crypto", null, (tf) => htfOf("BTCUSDT", tf));
+    assert.deepEqual(series.map((s) => s?.k.length ?? 0), [1000, 250, 1000, 999], "four series: 1h built, 4h and 1d supplied");
     const warnings = [];
-    let asked = 0;
-    const k = Array.from({ length: 1000 }, (_, i) => ({ time: T0 + i * M15, open: 100 + (i % 2), high: 102, low: 99, close: 100 + ((i + 1) % 2), volume: 1000 }));
-    const opts = { klinesOf: () => { asked++; return k; }, intervalMs: M15, profile: null, route: () => true, warn: (m) => warnings.push(m) };
-    const live = [{ row: { src: "binance", tf: "15m", pair: "BTCUSDT", ac: "crypto", t: k.at(-1).time, tc: k.at(-1).time + M15 - 1, sc: 50, cfg: "fixture" } }];
-    evaluateWorkspaceAlerts(dir, [], live, undefined, opts);
-    evaluateWorkspaceAlerts(dir, [], live, undefined, opts);
+    const base = { klinesOf: () => k, intervalMs: M15, profile: null, route: () => true, warn: (m) => warnings.push(m) };
+    // Without an htf source: no edge, and one warning naming the rule and the missing timeframes (not every cycle).
+    assert.equal(evaluateWorkspaceAlerts(dir, [], [liveRow("BTCUSDT", k)], undefined, base), 0);
+    assert.equal(evaluateWorkspaceAlerts(dir, [], [liveRow("BTCUSDT", k)], undefined, base), 0);
     assert.equal(warnings.length, 1, JSON.stringify(warnings));
-    assert.match(warnings[0], /Ladder A/);
-    assert.match(warnings[0], new RegExp(a.id));
-    assert.match(warnings[0], /needs 4h, 1d, which this recorder cannot load yet/);
-    assert.doesNotMatch(warnings[0], /\b1h\b.*cannot/);
-    // Only the buildable rule is evaluated (once per cycle for its one pair): the ladder-A rule never reads candles.
-    assert.equal(asked, 2);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    assert.match(warnings[0], /Ladder A \(a\)/);
+    assert.match(warnings[0], new RegExp(rule.id));
+    assert.match(warnings[0], /4h, 1d/);
+    assert.doesNotMatch(warnings[0], /cannot load yet/);
+    // With it: the edge fires once.
+    assert.equal(evaluateWorkspaceAlerts(dir, [], [liveRow("BTCUSDT", k)], undefined, { ...base, htfOf }), 1);
+    const inbox = JSON.parse(readFileSync(join(dir, "workspace-inbox.json"), "utf8"));
+    assert.equal(inbox.events.at(-1).name, "Ladder A (a)");
+    assert.equal(warnings.length, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("v2.10 (WP42 b): 1d comes from the Fund trend feed's cached daily bars even when Fund trend is n/a (300 bars, 'history')", async () => {
+  const { loadFundTrends, cachedDailyBars, resetFundTrendFeedForTests } = await import("../src/engine.mjs");
+  const { makeHtfOf, planHigherTimeframes, resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  resetWorkspaceWarningsForTests();
+  resetFundTrendFeedForTests();
+  const dayStart = Math.floor(NOW / D1) * D1;
+  const deps = {
+    fetchSeries: async () => candles(301, D1, dayStart + D1), // 300 closed bars + today's, still forming
+    load: async () => [], save: async () => undefined, loadDay: async () => null, saveDay: async () => undefined,
+  };
+  const feed = await loadFundTrends("binance", [{ symbol: "NEWUSDT", ac: "crypto" }], NOW, { deps });
+  assert.equal(feed.get("NEWUSDT")?.na, "history", "Fund trend itself is n/a (needs 366 bars)");
+  const daily = (pair) => cachedDailyBars("binance", pair);
+  assert.equal(daily("NEWUSDT").length, 300);
+  const fetched = [];
+  const htfOf = makeHtfOf({ source: "binance", daily, feed: { get: (s, tf, p) => { fetched.push(tf); return undefined; } } });
+  assert.equal(htfOf("NEWUSDT", "1d")?.length, 300, "1d from the cached daily bars");
+  assert.deepEqual(fetched, [], "no feed lookup for 1d");
+  // And the plan asks for 4h only (1d is local).
+  const { rule } = await ladderSetup("Ladder A (b)");
+  const k = candles(1000, M15, NOW, true);
+  const plan = planHigherTimeframes([rule], { source: "binance", tf: "15m", klinesOf: () => k, ranked: ["NEWUSDT"], daily, warn: () => {} });
+  assert.deepEqual(plan.requests, [{ symbol: "NEWUSDT", tf: "4h" }]);
+  resetFundTrendFeedForTests();
+});
+
+test("v2.10 (WP42 d): a stale higher series (a missed 4h refresh) answers unavailable: no edge, never the old value", async () => {
+  const { resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  resetWorkspaceWarningsForTests();
+  const { dir } = await ladderSetup("Ladder A (d)");
+  try {
+    const k = candles(1000, M15, NOW, true);
+    const h4old = candles(1000, H4, NOW - H4); // newest 4h candle closed 04:00; the one closing 08:00 is missing
+    const d1 = candles(999, D1, NOW);
+    const opts = { klinesOf: () => k, intervalMs: M15, profile: null, route: () => true, warn: () => {} };
+    assert.equal(evaluateWorkspaceAlerts(dir, [], [liveRow("BTCUSDT", k)], undefined, { ...opts, htfOf: (p, tf) => (tf === "4h" ? h4old : tf === "1d" ? d1 : undefined) }), 0);
+    assert.equal(evaluateWorkspaceAlerts(dir, [], [liveRow("BTCUSDT", k)], undefined, { ...opts, htfOf: (p, tf) => (tf === "4h" ? candles(1000, H4, NOW) : tf === "1d" ? d1 : undefined) }), 1,
+      "the same bar fires once the 4h series is current");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("v2.10 (WP42 e): 10 pairs per rule — the 11th pair is reported once and gets no request; a capped pair is not evaluated", async () => {
+  const { planHigherTimeframes, resetWorkspaceWarningsForTests, HTF_PAIR_CAP } = await import("../src/workspace-alerts.mjs");
+  resetWorkspaceWarningsForTests();
+  assert.equal(HTF_PAIR_CAP, 10);
+  const pairs = Array.from({ length: 11 }, (_, i) => `P${String(i).padStart(2, "0")}USDT`);
+  const { dir, rule } = await ladderSetup("Eleven pairs", pairs);
+  try {
+    const k = candles(1000, M15, NOW, true);
+    const warnings = [];
+    const args = { source: "binance", tf: "15m", klinesOf: () => k, ranked: [], daily: () => [], warn: (m) => warnings.push(m) };
+    const plan = planHigherTimeframes([rule], args);
+    planHigherTimeframes([rule], args); // next cycle: not reported again
+    assert.equal(new Set(plan.requests.map((r) => r.symbol)).size, 10);
+    assert.ok(!plan.requests.some((r) => r.symbol === "P10USDT"), "no request for the 11th pair");
+    assert.deepEqual([...new Set(plan.requests.map((r) => r.tf))].sort(), ["1d", "4h"]);
+    assert.equal(warnings.length, 1, JSON.stringify(warnings));
+    assert.match(warnings[0], /Eleven pairs/);
+    assert.match(warnings[0], /P10USDT/);
+    assert.doesNotMatch(warnings[0], /P09USDT/);
+    // A rule with no pairs of its own takes the recorder's top 10 by quote volume.
+    const { rule: all } = await ladderSetup("All pairs");
+    const ranked = Array.from({ length: 12 }, (_, i) => `R${String(i).padStart(2, "0")}USDT`);
+    const p2 = planHigherTimeframes([all], { ...args, ranked });
+    assert.deepEqual([...new Set(p2.requests.map((r) => r.symbol))], ranked.slice(0, 10));
+    // The capped pair is skipped quietly at evaluation (it was reported by the plan), the others are evaluated.
+    const evalWarnings = [];
+    const h4 = candles(1000, H4, NOW), d1 = candles(999, D1, NOW);
+    const added = evaluateWorkspaceAlerts(dir, [], [liveRow("P00USDT", k), liveRow("P10USDT", k)], undefined, {
+      klinesOf: () => k, intervalMs: M15, profile: null, route: () => true, warn: (m) => evalWarnings.push(m),
+      htfOf: (pair, tf) => (pair === "P10USDT" ? undefined : tf === "4h" ? h4 : tf === "1d" ? d1 : undefined),
+      htfCapped: (id, pair) => plan.capped.has(`${id}|${pair}`),
+    });
+    assert.equal(added, 1);
+    assert.deepEqual(evalWarnings, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("v2.10 (WP42 f): cold start — 1,000 15m candles ending :15 give 249 complete 1h buckets; the plan fetches 1h and htfOf supplies it", async () => {
+  const { htfFromBase, alertSeries } = await import("../src/engine.mjs");
+  const { planHigherTimeframes, makeHtfOf, resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  resetWorkspaceWarningsForTests();
+  const { rule } = await ladderSetup("Cold start");
+  const at = NOW + M15; // 10:15:30
+  const k = candles(1000, M15, at, true);
+  assert.equal(htfFromBase(k, "15m", "1h"), null, "249 buckets: 1h cannot be built yet");
+  const plan = planHigherTimeframes([rule], { source: "binance", tf: "15m", klinesOf: () => k, ranked: ["BTCUSDT"], daily: () => [], warn: () => {} });
+  assert.deepEqual(plan.requests.map((r) => r.tf).sort(), ["1d", "1h", "4h"]);
+  const store = { "1h": candles(1000, H1, at), "4h": candles(1000, H4, at), "1d": candles(999, D1, at) };
+  const htfOf = makeHtfOf({ source: "binance", daily: () => [], feed: { get: (s, tf) => store[tf] } });
+  const series = alertSeries(rule, k, M15, "crypto", null, (tf) => htfOf("BTCUSDT", tf));
+  assert.deepEqual(series.map((s) => s?.k.length ?? 0), [1000, 1000, 1000, 999]);
+  // Steady state (1,003 candles): 1h is built from the base again and no longer requested.
+  const k2 = candles(1003, M15, at, true);
+  const plan2 = planHigherTimeframes([rule], { source: "binance", tf: "15m", klinesOf: () => k2, ranked: ["BTCUSDT"], daily: () => [], warn: () => {} });
+  assert.deepEqual(plan2.requests.map((r) => r.tf).sort(), ["1d", "4h"]);
+});
+
+test("v2.10 (WP42): a timeframe the recorder can never load (no fixed candle length) still drops the rule, reported once", async () => {
+  const { resetWorkspaceWarningsForTests, readWorkspaceRules } = await import("../src/workspace-alerts.mjs");
+  resetWorkspaceWarningsForTests();
+  const dir = mkdtempSync(join(tmpdir(), "confluence-v2-1m-"));
+  try {
+    // A regime rule on calendar months: makeAlertRule refuses it (rule sets have no 1M), so it is reported, not evaluated.
+    writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify({ version: 2, rules: [
+      { id: "0123456789abcdef", kind: "regime", name: "Monthly", source: "binance", timeframe: "1M", symbols: ["BTCUSDT"], channel: "inbox" },
+    ] }));
+    const warnings = [];
+    assert.deepEqual(readWorkspaceRules(dir, (m) => warnings.push(m)), []);
+    readWorkspaceRules(dir, (m) => warnings.push(m));
+    assert.equal(warnings.length, 1, JSON.stringify(warnings));
+    assert.match(warnings[0], /Monthly/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

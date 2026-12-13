@@ -17,7 +17,8 @@
  *   4. append-only ledger (dedupe by row id), rankings log, derivatives log
  *      (v2.8, WP19: each row also logs the Pattern output — pd/pc — and the funding rate / open-interest
  *      change of a derivative snapshot ≤ 2 h before its bar close — fr/oiChg — from earlier cycles' snapshots)
- *   5. alerts, heartbeat
+ *   5. (v2.10, WP42) higher-timeframe candles the deployed workspace rules need and cannot build from the base
+ *      candles (fetched once per new higher candle, 10 pairs per rule), then alerts, heartbeat
  *
  * Series whose fetch failed this cycle are not scored and not recorded (no
  * scoring from cached bars as if they were live); their cursor stays put, so
@@ -27,11 +28,11 @@
  * Row assembly is shared with the app through web/src/lib/scan-record.ts
  * (v2.3), so app and recorder rows cannot drift apart.
  */
-import { evaluateWorkspaceAlerts } from "./workspace-alerts.mjs";
+import { evaluateWorkspaceAlerts, makeHtfOf, planHigherTimeframes, readWorkspaceRules } from "./workspace-alerts.mjs";
 import { join } from "node:path";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readSync, renameSync, statSync } from "node:fs";
 import {
-  applyFundTrend, applyScenarios, cachedDailyBars, catchUpContext, classifySymbol, contiguousTail, DERIV_MAX_AGE_MS, detectHistoricalPattern, ENGINE_BARS, engineConfigId, enrichCatchUp, fetchMarketData, INTERVAL_MS,
+  applyFundTrend, applyScenarios, cachedDailyBars, catchUpContext, createHtfFeed, classifySymbol, contiguousTail, DERIV_MAX_AGE_MS, detectHistoricalPattern, ENGINE_BARS, engineConfigId, enrichCatchUp, fetchMarketData, INTERVAL_MS,
   guardedV2, liveRow, loadFundTrends, RADAR_INTERVAL_MS, mergeKlines, packKlines, parseDerivativeSnapshots, rateLimitCooldown, RateLimitError, runScanJobSafe, scanShared, scoreSeries, venueTypeOf,
 } from "./engine.mjs";
 import { createGuardedFetch, installGlobalFetch, loadRecorderManifest, makeRedactor } from "./net.mjs";
@@ -151,6 +152,11 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
   const cooldown = () => Math.max(rateLimitCooldown(source), derivsOn ? rateLimitCooldown("bybit-perp") : 0);
 
   const memory = new Map(); // pair → { len, newest } of the contiguous cached tail
+  // v2.10 (WP42): higher timeframes for workspace rules (memory only, per process; refetched once per new higher candle).
+  const htfFeed = createHtfFeed();
+  const cachedDaily = (pair) => cachedDailyBars(source, pair);
+  const htfOf = makeHtfOf({ source, daily: cachedDaily, feed: htfFeed });
+  const warnRule = (m) => log(`warning: ${m}`);
   const hb = {
     schema: 1,
     version: VERSION,
@@ -307,6 +313,7 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
     const catchUp = [];
     let rankUniverse = null;
     let klinesOf = null; // v2.9 (WP36): this cycle's closed candles per pair, for workspace rule alerts
+    let htfCapped = new Set(); // v2.10 (WP42): "ruleId|pair" beyond a rule's cap (reported by the plan, not evaluated)
     try {
       const cooling = Math.max(cooldown(), pauseUntil - started);
       if (cooling > 0) throw new RateLimitError(`rate-limit cooldown active for ${Math.ceil(cooling / 1000)} s`, cooling);
@@ -495,6 +502,32 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
         const r = await takeRadar(signal, "");
         if (r) result.radar = 1;
       }
+      // 5a — v2.10 (WP42): higher timeframes the deployed workspace rules need and cannot build from this cycle's candles
+      // (1d from the Fund trend feed's cached daily bars when it holds enough). Same exchange path and hosts as the scan,
+      // closed candles only, one request per series per new higher candle, never after a rate limit in this cycle.
+      if (freshList.length && klinesOf && !result.rateLimitedUntil && !signal?.aborted) {
+        try {
+          const rules = readWorkspaceRules(outDir, warnRule);
+          if (rules.length) {
+            const ranked = [...freshList].sort((a, b) => (parseFloat(b.t.quoteVolume) || 0) - (parseFloat(a.t.quoteVolume) || 0)).map((x) => x.t.symbol);
+            const plan = planHigherTimeframes(rules, { source, tf, klinesOf, ranked, daily: cachedDaily, warn: warnRule });
+            htfCapped = plan.capped;
+            if (plan.requests.length) {
+              const r = await htfFeed.load(source, plan.requests, Date.now(), signal);
+              result.htfRequests = r.requests;
+              for (const e of r.errors.slice(0, 5)) result.warnings.push(`higher timeframe ${e.symbol} ${e.tf}: ${e.message}`);
+              if (r.rateLimited) {
+                result.rateLimitedUntil = Math.max(result.rateLimitedUntil ?? 0, Date.now() + Math.max(r.rateLimited.retryAfterMs ?? 0, rateLimitCooldown(source)));
+                pauseUntil = Math.max(pauseUntil, result.rateLimitedUntil);
+                result.warnings.push(`higher timeframes: ${r.rateLimited.message} (${r.skipped} series left for the next cycle)`);
+              }
+            }
+          }
+        } catch (error) {
+          if (error?.name === "AbortError" && signal?.aborted) throw error;
+          result.warnings.push(`higher timeframes: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       // A cycle succeeds when at least one series delivered fresh closed bars
       // (a young series that is still too short to score is not a failure).
       result.ok = freshList.length > 0;
@@ -538,7 +571,8 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
       // v2.9 (WP36): workspace rules first, so Telegram/webhook rule alerts go out in this cycle's flush.
       result.alerts += evaluateWorkspaceAlerts(outDir, catchUp, live, result.ok && rankUniverse && tf !== "1M"
         ? { bar: result.newestBarOpen, intervalMs, symbols: rankUniverse } : undefined,
-        { klinesOf, intervalMs, profile: config.profile ?? null, route: (e, channel) => alerter.rule(e, channel, now), warn: (m) => log(`warning: ${m}`) });
+        { klinesOf, intervalMs, profile: config.profile ?? null, route: (e, channel) => alerter.rule(e, channel, now), warn: warnRule,
+          htfOf, htfCapped: (id, pair) => htfCapped.has(`${id}|${pair}`) });
       await alerter.flush(signal, now);
     } catch (error) {
       pushError(`alerts: ${error instanceof Error ? error.message : error}`);

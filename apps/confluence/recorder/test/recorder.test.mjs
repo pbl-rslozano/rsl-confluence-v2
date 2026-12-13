@@ -532,3 +532,48 @@ test("v2.8 (WP23): Classic fields and alerts are unchanged by v2; a v2 fault lea
   assert.deepEqual(bySub("v2"), bySub("fault"), "the alerter sees the same Classic sc/m/st either way");
   assert.deepEqual(bySub("v2"), a.map((r) => ({ pair: r.pair, t: r.t, sc: r.sc, m: r.m, st: r.st })), "the alerter's rows carry Classic's sc/m/st");
 });
+
+// ---- v2.10 (WP42, K-Dense audit H-1): the cycle loads the higher timeframes a deployed rule cannot build ----
+test("v2.10 (WP42): a 4h · 1d · 1w rule — 1d from the daily-bar feed, 1w fetched once per pair (same host), not again before a new weekly close", async (t) => {
+  const { makeAlertRule, alertDeployment } = await import("../src/engine.mjs");
+  const { resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  const { writeFileSync } = await import("node:fs");
+  resetWorkspaceWarningsForTests();
+  const W = 7 * 24 * 3_600_000, ANCHOR_W = Date.UTC(1970, 0, 5); // weekly candles open on Mondays 00:00 UTC
+  const weeklyUrl = (url) => url.pathname === "/api/v3/klines" && url.searchParams.get("interval") === "1w";
+  const weekly = (url) => {
+    const cur = ANCHOR_W + Math.floor((Date.now() - ANCHOR_W) / W) * W;
+    const limit = Math.min(1000, Number(url.searchParams.get("limit")));
+    const rows = Array.from({ length: limit }, (_, i) => {
+      const time = cur - (limit - 1 - i) * W;
+      const c = 100 + Math.sin(i / 5);
+      return [time, String(c), String(c * 1.01), String(c * 0.99), String(c), "10", time + W - 1, "0", 10, "5", "0", "0"];
+    });
+    return new Response(JSON.stringify(rows), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const dir = tempDir(t);
+  const rules = { v: 1, tfs: ["4h", "1d", "1w"], root: { op: "all", items: [
+    { kind: "change", params: { bars: 1, op: "gte", x: -100 } },
+    { kind: "change", tf: 1, params: { bars: 1, op: "gte", x: -100 } },
+    { kind: "change", tf: 2, params: { bars: 1, op: "gte", x: -100 } },
+  ] } };
+  const rule = makeAlertRule({ kind: "rules", name: "Weekly ladder", source: "binance", tf: "4h", symbols: [], rules, now: 0 });
+  writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(alertDeployment([rule], 0)));
+  const ex = mockExchange({ override: (url) => (weeklyUrl(url) ? weekly(url) : undefined) });
+  const lines = [];
+  const rec = createRecorder(baseConfig(dir), { ...quiet, baseFetch: ex.fetch, env: {}, log: (l) => lines.push(l) });
+  const weeklyCalls = () => ex.calls.filter((c) => weeklyUrl(new URL(c.url)));
+  const restore = rec.installFetch();
+  t.after(restore);
+  const r1 = await rec.cycle();
+  assert.ok(r1.ok, r1.error ?? "");
+  assert.equal(weeklyCalls().length, 3, "one 1w request per scanned pair");
+  assert.ok(weeklyCalls().every((c) => c.host === "data-api.binance.vision"), "the scan's own host");
+  assert.equal(r1.htfRequests, 3);
+  assert.equal(ex.calls.filter((c) => c.url.includes("interval=1d")).length, 3, "1d: only the daily-bar feed's own request per pair");
+  assert.ok(!lines.some((l) => /Weekly ladder/.test(l)), "the rule is loaded and evaluated (no warning): " + lines.filter((l) => /warning/.test(l)).join(" | "));
+  // Next 4h bar, same week: nothing new for 1w.
+  mock.timers.setTime(T0 + IV);
+  await rec.cycle();
+  assert.equal(weeklyCalls().length, 3);
+});
