@@ -11,16 +11,16 @@
  * Nothing here reads or writes storage, registers a trial, saves, paper-trades or alerts. Never a vote, never an order.
  */
 import type { Kline } from "./indicators";
-import type { RuleSet, TfSeries } from "./conditions";
+import { validateRuleSet, type RuleSet } from "./conditions";
 import { tfMs } from "./conditions-tf";
 import { mtfPresetRuleSet } from "./conditions-presets";
-import { htfFromBase } from "./rule-scan";
-import type { BacktestResult, Strategy } from "./strategy";
+import { validateStrategy, type BacktestResult, type Strategy } from "./strategy";
 import type { BacktestRequest } from "./strategy-run";
-import type { CostModel } from "./ledger-metrics";
+import type { AssetClass, CostModel } from "./ledger-metrics";
 import type { ScoringProfile } from "./scoring-profile";
 import { PREREG_MIN_DAYS } from "./signal-ledger";
-import { forwardProgress, mergeShadow, shadowTrades, startForwardTest, type PassRule } from "./forward-test";
+import { FT_MIN_TRADES, forwardProgress, mergeShadow, shadowTrades, startForwardTest, type PassRule } from "./forward-test";
+import { strategySeries } from "./forward-run";
 
 const DAY = 86_400_000;
 
@@ -34,7 +34,9 @@ export function tourHigherTf(tf: string): string | null {
 /** Step 1: the multi-timeframe preset on [scan timeframe, higher timeframe], or null when there is no higher one. */
 export function tourScanRuleSet(tf: string): RuleSet | null {
   const htf = tourHigherTf(tf);
-  return htf ? { ...mtfPresetRuleSet("mtfBullTrend", [tf, htf]), name: undefined } : null;
+  if (!htf || tfMs(tf) === null) return null;
+  const rs: RuleSet = { ...mtfPresetRuleSet("mtfBullTrend", [tf, htf]), name: undefined };
+  return validateRuleSet(rs).ok ? rs : null;
 }
 
 export type TourStrategyKind = "trend" | "meanReversion";
@@ -67,6 +69,23 @@ export function tourStrategies(tf: string): TourStrategy[] {
 }
 
 /**
+ * Review I-1: which steps a scan timeframe supports. Rule sets (scanner filters, Strategy Lab, forward tests) know no
+ * calendar month, so on Monthly ("unsupportedTf") the scan, Lab and replay steps say so instead of running; on Weekly
+ * the scan has no higher timeframe ("noHigher") while the Lab and replay run.
+ */
+export function tourSupport(tf: string): { scan: "ok" | "noHigher" | "unsupportedTf"; lab: "ok" | "unsupportedTf" } {
+  if (tfMs(tf) === null) return { scan: "unsupportedTf", lab: "unsupportedTf" };
+  const lab = tourStrategies(tf).every((s) => validateStrategy(s.strategy).ok) ? "ok" : "unsupportedTf";
+  return { scan: tourScanRuleSet(tf) ? "ok" : "noHigher", lab };
+}
+
+/** The tour's Lab was asked to run a strategy that is not valid on this timeframe (nothing was run). */
+export class TourUnsupportedError extends Error {
+  constructor(tf: string) { super(`tour strategies are not valid on ${tf}`); this.name = "TourUnsupportedError"; }
+}
+const abortError = () => Object.assign(new Error("aborted"), { name: "AbortError" });
+
+/**
  * Step 3: backtest each strategy once through `backtest` (the app's `runBacktestAsync`) with `trials: 1`. The Strategy
  * Lab's own run registers a trial first; this runner has no ledger and registers none.
  */
@@ -74,18 +93,30 @@ export async function runTourLab(opts: {
   strategies: readonly TourStrategy[];
   assets: BacktestRequest["assets"];
   profile: ScoringProfile | null;
-  backtest: (req: BacktestRequest) => Promise<BacktestResult>;
+  backtest: (req: BacktestRequest, o?: { signal?: AbortSignal }) => Promise<BacktestResult>;
+  /** Closing the tour aborts: the running backtest is stopped and no further strategy runs. */
+  signal?: AbortSignal;
 }): Promise<{ kind: TourStrategyKind; strategy: Strategy; result: BacktestResult }[]> {
+  // An invalid strategy would "backtest" to 0 trades — not a real result (review I-1): refuse before running anything.
+  const bad = opts.strategies.find((s) => !validateStrategy(s.strategy).ok);
+  if (bad) throw new TourUnsupportedError(bad.strategy.entry.tfs[0] ?? "?");
   const out: { kind: TourStrategyKind; strategy: Strategy; result: BacktestResult }[] = [];
-  for (const s of opts.strategies) out.push({ kind: s.kind, strategy: s.strategy, result: await opts.backtest({ strategy: s.strategy, assets: opts.assets, trials: 1, profile: opts.profile }) });
+  for (const s of opts.strategies) {
+    if (opts.signal?.aborted) throw abortError();
+    const result = await opts.backtest({ strategy: s.strategy, assets: opts.assets, trials: 1, profile: opts.profile }, { signal: opts.signal });
+    if (opts.signal?.aborted) throw abortError();
+    out.push({ kind: s.kind, strategy: s.strategy, result });
+  }
   return out;
 }
 
 /** Candles a pair needs before the replay window (EMA 200 plus margin, as rule-scan's HTF_MIN_BARS). */
 export const TOUR_REPLAY_WARMUP_BARS = 250;
 
-export interface ReplayAsset { pair: string; klines: readonly Kline[]; costs: CostModel }
+export interface ReplayAsset { pair: string; klines: readonly Kline[]; costs: CostModel; assetClass: AssetClass }
 export type ReplayVerdict =
+  /** The strategy is not valid on this timeframe (Monthly): no verdict at all. */
+  | { status: "unsupported"; pairs: 0; left: number; days: number; rule: PassRule }
   | { status: "passed" | "failed"; closed: number; open: number; avgNet: number | null; pairs: number; left: number; from: number; to: number; days: number; rule: PassRule }
   /** No pair has the window plus warm-up in its candles: not decided, and not a pass. */
   | { status: "short"; pairs: 0; left: number; haveDays: number; days: number; rule: PassRule };
@@ -95,24 +126,25 @@ export type ReplayVerdict =
  * the newest closed candle, so its decision date is that close; its shadow log and verdict come from forward-test.ts.
  * Pairs whose candles do not reach back over the window plus TOUR_REPLAY_WARMUP_BARS are left out (and counted).
  */
-export function replayForwardRule(strategy: Strategy, assets: readonly ReplayAsset[], opts: { tf: string; source: string }): ReplayVerdict {
+export function replayForwardRule(strategy: Strategy, assets: readonly ReplayAsset[], opts: { tf: string; source: string; profile?: ScoringProfile | null }): ReplayVerdict {
   const ms = tfMs(opts.tf) ?? 0;
+  if (!(ms > 0) || !validateStrategy(strategy).ok) {
+    return { status: "unsupported", pairs: 0, left: assets.length, days: PREREG_MIN_DAYS, rule: { minAvgNet: 0, minTrades: FT_MIN_TRADES } };
+  }
   const ends = assets.filter((a) => a.klines.length).map((a) => a.klines[a.klines.length - 1].time + ms);
   const end = ends.length ? Math.max(...ends) : 0;
   const start = end - PREREG_MIN_DAYS * DAY;
   const ok = assets.filter((a) => a.klines.length && a.klines[0].time <= start - TOUR_REPLAY_WARMUP_BARS * ms);
   const ft = startForwardTest(strategy, { name: strategy.name ?? "tour", source: opts.source, tf: opts.tf, universe: ok.map((a) => a.pair), now: start });
   const left = assets.length - ok.length;
-  if (!ok.length || !(ms > 0)) {
+  if (!ok.length) {
     const haveDays = assets.reduce((m, a) => (a.klines.length ? Math.max(m, (end - a.klines[0].time) / DAY) : m), 0);
     return { status: "short", pairs: 0, left, haveDays: Math.floor(haveDays), days: ft.minDays, rule: ft.rule };
   }
   let log: ReturnType<typeof mergeShadow> = [];
   for (const a of ok) {
-    const series: (TfSeries | undefined)[] = strategy.entry.tfs.map((tf, j) => {
-      const k = j === 0 ? a.klines : htfFromBase(a.klines, opts.tf, tf);
-      return k?.length ? { k, intervalMs: tfMs(tf) ?? 0 } : undefined;
-    });
+    // The forward test's own series (forward-run `strategySeries`: higher timeframes built from the bars, engine).
+    const series = strategySeries(ft, { pair: a.pair, klines: a.klines, assetClass: a.assetClass }, () => undefined, opts.profile ?? null);
     log = mergeShadow(log, shadowTrades(ft, a.pair, series, a.costs, log), ft);
   }
   const p = forwardProgress(ft, log, ft.decisionDate);
