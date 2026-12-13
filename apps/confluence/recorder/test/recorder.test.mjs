@@ -569,11 +569,63 @@ test("v2.10 (WP42): a 4h · 1d · 1w rule — 1d from the daily-bar feed, 1w fet
   assert.ok(r1.ok, r1.error ?? "");
   assert.equal(weeklyCalls().length, 3, "one 1w request per scanned pair");
   assert.ok(weeklyCalls().every((c) => c.host === "data-api.binance.vision"), "the scan's own host");
-  assert.equal(r1.htfRequests, 3);
+  assert.equal(r1.htfSeries, 3);
+  assert.equal(r1.htfRequests, 3, "HTTP requests of the step (one page each on Binance)");
   assert.equal(ex.calls.filter((c) => c.url.includes("interval=1d")).length, 3, "1d: only the daily-bar feed's own request per pair");
   assert.ok(!lines.some((l) => /Weekly ladder/.test(l)), "the rule is loaded and evaluated (no warning): " + lines.filter((l) => /warning/.test(l)).join(" | "));
   // Next 4h bar, same week: nothing new for 1w.
   mock.timers.setTime(T0 + IV);
   await rec.cycle();
   assert.equal(weeklyCalls().length, 3);
+});
+
+// ---- WP42 fix wave (review I-3, m-4): failing higher timeframes back off and are reported once; rate limits stop the step ----
+async function weeklyRuleSetup(t, weeklyResponse, extraOverride = () => undefined) {
+  const { makeAlertRule, alertDeployment } = await import("../src/engine.mjs");
+  const { resetWorkspaceWarningsForTests } = await import("../src/workspace-alerts.mjs");
+  const { writeFileSync } = await import("node:fs");
+  resetWorkspaceWarningsForTests();
+  const dir = tempDir(t);
+  const rules = { v: 1, tfs: ["4h", "1d", "1w"], root: { op: "all", items: [
+    { kind: "change", params: { bars: 1, op: "gte", x: -100 } },
+    { kind: "change", tf: 2, params: { bars: 1, op: "gte", x: -100 } },
+  ] } };
+  const rule = makeAlertRule({ kind: "rules", name: "Weekly ladder", source: "binance", tf: "4h", symbols: ["BTCUSDT"], rules, now: 0 });
+  writeFileSync(join(dir, "workspace-rules.json"), JSON.stringify(alertDeployment([rule], 0)));
+  const weeklyUrl = (url) => url.pathname === "/api/v3/klines" && url.searchParams.get("interval") === "1w";
+  const ex = mockExchange({ override: (url) => (weeklyUrl(url) ? weeklyResponse(url) : extraOverride(url)) });
+  const lines = [];
+  const rec = createRecorder(baseConfig(dir), { ...quiet, baseFetch: ex.fetch, env: {}, log: (l) => lines.push(l) });
+  t.after(rec.installFetch());
+  return { dir, ex, rec, lines, weeklyCalls: () => ex.calls.filter((c) => weeklyUrl(new URL(c.url))) };
+}
+
+test("WP42 I-3: a failing 1w series over 4 cycles is retried with back-off and adds one heartbeat error", async (t) => {
+  const { dir, rec, weeklyCalls } = await weeklyRuleSetup(t, () => new Response('{"code":-1,"msg":"upstream error"}', { status: 500 }));
+  for (let c = 0; c < 4; c++) { mock.timers.setTime(T0 + c * IV); await rec.cycle(); }
+  assert.equal(weeklyCalls().length, 3, "cycles 0, 1 and 3 (back-off 4h, then 8h): " + weeklyCalls().length);
+  const hb = JSON.parse(readFileSync(join(dir, "heartbeat.json"), "utf8"));
+  const htfErrors = hb.errors.filter((e) => /higher timeframe/.test(e.msg));
+  assert.equal(htfErrors.length, 1, JSON.stringify(hb.errors));
+});
+
+test("WP42 m-4: a 429 on the 1w request rate-limits the cycle and the next cycle sends nothing before the cooldown ends", async (t) => {
+  const { ex, rec, lines, weeklyCalls } = await weeklyRuleSetup(t, () => new Response('{"code":-1003}', { status: 429, headers: { "retry-after": "60" } }));
+  const r1 = await rec.cycle();
+  assert.equal(weeklyCalls().length, 1);
+  assert.ok(r1.rateLimitedUntil >= T0 + 60_000, String(r1.rateLimitedUntil));
+  assert.ok(lines.some((l) => /cycle ok: .*RATE LIMITED/.test(l)), lines.filter((l) => /cycle/.test(l)).join(" | "));
+  assert.ok(rec.heartbeat.rateLimitedUntil >= T0 + 60_000);
+  const before = ex.calls.length;
+  mock.timers.setTime(T0 + 30_000);
+  await rec.cycle();
+  assert.equal(ex.calls.length, before, "nothing sent inside the cooldown");
+});
+
+test("WP42 m-4: after a 429 in the scan the higher-timeframe step sends nothing in that cycle", async (t) => {
+  const { weeklyCalls, rec } = await weeklyRuleSetup(t, (url) => undefined,
+    (url) => (url.pathname === "/api/v3/klines" && url.searchParams.get("symbol") === "ETHUSDT" ? new Response("{}", { status: 429, headers: { "retry-after": "30" } }) : undefined));
+  const r = await rec.cycle();
+  assert.ok(r.rateLimitedUntil, "the scan was rate limited");
+  assert.equal(weeklyCalls().length, 0);
 });

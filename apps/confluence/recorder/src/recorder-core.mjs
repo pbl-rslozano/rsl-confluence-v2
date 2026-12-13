@@ -513,8 +513,12 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
             const plan = planHigherTimeframes(rules, { source, tf, klinesOf, ranked, daily: cachedDaily, warn: warnRule });
             htfCapped = plan.capped;
             if (plan.requests.length) {
-              const r = await htfFeed.load(source, plan.requests, Date.now(), signal);
-              result.htfRequests = r.requests;
+              // Failures back off from one base interval (review I-3); `htfRequests` = HTTP requests sent (a paging venue
+              // may need several per series), `htfSeries` = series refreshed (review m-1).
+              const sent0 = guard.stats.requests;
+              const r = await htfFeed.load(source, plan.requests, Date.now(), signal, { retryMs: intervalMs });
+              result.htfSeries = r.series;
+              result.htfRequests = guard.stats.requests - sent0;
               for (const e of r.errors.slice(0, 5)) result.warnings.push(`higher timeframe ${e.symbol} ${e.tf}: ${e.message}`);
               if (r.rateLimited) {
                 result.rateLimitedUntil = Math.max(result.rateLimitedUntil ?? 0, Date.now() + Math.max(r.rateLimited.retryAfterMs ?? 0, rateLimitCooldown(source)));
