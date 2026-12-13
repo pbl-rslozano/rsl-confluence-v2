@@ -9,7 +9,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getLanguage } from "@rsl/core-kit/core/rsl-i18n.js";
 import { useRsl } from "@/rsl/RslContext";
 import { conditionLabel } from "@/components/filter-bar";
-import { forwardTestReport, paperJournalReport, reportFileName, reportHtml, type ForwardTestReport, type JournalAccount, type PaperJournalReport } from "@/lib/report";
+import { createReportCache, forwardTestReport, paperJournalReport, reportFileName, reportHtml, type ForwardTestReport, type JournalAccount, type PaperJournalReport } from "@/lib/report";
 import { verifyReport } from "@/lib/report-hash";
 import { forwardProgress, type ForwardTest } from "@/lib/forward-test";
 import type { Trade } from "@/lib/strategy";
@@ -52,26 +52,22 @@ export function useReports(): Reports {
     }
   }, [t, lang, platform, audit, id.operator.id, say]);
 
-  // The same inputs give the same report (same time stamp, same checksum), so a JSON and an HTML saved one after the
-  // other describe one report and the checksum printed in the HTML is the one of the JSON file.
-  const last = useRef<{ key: string; report: ForwardTestReport | PaperJournalReport } | null>(null);
-  const reuse = useCallback(<R extends ForwardTestReport | PaperJournalReport>(key: string, make: () => R): R => {
-    if (last.current?.key === key) return last.current.report as R;
-    const report = make();
-    last.current = { key, report };
-    return report;
-  }, []);
+  // The same inputs within REPORT_REUSE_MS (10 min) give the same report (same time stamp, same checksum), so a JSON
+  // and an HTML saved one after the other describe one report and the HTML prints the JSON file's checksum; a later
+  // export is a new report with its own "Made" date (review M-1).
+  const cache = useRef(createReportCache()).current;
 
   const exportForward = useCallback((ft: ForwardTest, log: readonly Trade[], format: ReportFormat) => {
     const now = Date.now();
     const key = JSON.stringify(["forward-test", notes, forwardProgress(ft, log, now).status, ft, log]);
-    return save(reuse(key, () => forwardTestReport(ft, log, { now, notes })), format, ft.id);
-  }, [save, reuse, notes]);
+    return save(cache.get(key, now, () => forwardTestReport(ft, log, { now, notes })), format, ft.id);
+  }, [save, cache, notes]);
 
   const exportJournal = useCallback((journal: readonly JournalEntry[], account: JournalAccount, notesById: Record<string, string>, format: ReportFormat) => {
+    const now = Date.now();
     const key = JSON.stringify(["paper-journal", notes, journal, account.startingEquity, account.createdAt, account.settings, notes ? notesById : null]);
-    return save(reuse(key, () => paperJournalReport(journal, account, { now: Date.now(), notes, notesById })), format);
-  }, [save, reuse, notes]);
+    return save(cache.get(key, now, () => paperJournalReport(journal, account, { now, notes, notesById })), format);
+  }, [save, cache, notes]);
 
   const verify = useCallback(async () => {
     try {

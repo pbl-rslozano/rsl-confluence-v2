@@ -140,7 +140,8 @@ export function StrategyLab({ baseTf, source, sourceLabel, sourceLabelOf, rows, 
       setS(r.strategy);
       setName(r.name ?? t("rp.importedName", { id: strategyId(r.strategy).slice(0, 8) }));
       setResult(null); setWarn([]); setStep("build");
-      setNote(r.checksum === "changed" ? `${t("rp.imported")} ${t("rp.importedChanged")}` : t("rp.imported"));
+      // A changed or missing checksum is said, not refused: the strategy itself passed the strict checks (review M-5).
+      setNote(r.checksum === "changed" ? `${t("rp.imported")} ${t("rp.importedChanged")}` : r.checksum === "missing" ? `${t("rp.imported")} ${t("rp.verify.noChecksum")}` : t("rp.imported"));
     } catch (e) {
       setError(e instanceof Error && /too large/i.test(e.message) ? t("rp.err.tooLarge", { size }) : t("lab.error", { error: e instanceof Error ? e.message : String(e) }));
     }

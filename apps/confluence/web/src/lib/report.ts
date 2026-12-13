@@ -80,8 +80,9 @@ export function forwardTestReport(ft: ForwardTest, log: readonly Trade[], opts: 
       },
     },
     results: {
-      returnPct: summary ? summary.totalReturn * 100 : 0,
-      maxDrawdownPct: summary ? summary.maxDrawdown * 100 : 0,
+      // Nothing counted yet → no value (null, shown "—"), not 0 (review M-7).
+      returnPct: summary ? summary.totalReturn * 100 : null,
+      maxDrawdownPct: summary ? summary.maxDrawdown * 100 : null,
       trades: log.map((x) => ({
         pair: x.pair, side: x.side, entryTime: iso(x.entryTime), exitTime: iso(x.exitTime), entry: x.entry, exit: x.exit, stop: x.stop, target: x.target,
         reason: x.reason, open: x.open, counted: !x.open && x.exitTime < ft.decisionDate, netPct: pct100(x.net), r: num(x.r),
@@ -108,7 +109,7 @@ export function paperJournalReport(journal: readonly JournalEntry[], account: Jo
   for (const [k, v] of Object.entries(account.settings)) if (typeof v === "number" || typeof v === "boolean") settings[k] = v;
   const body = {
     ...header("paper-journal", opts.now, opts.notes),
-    units: "pnlPct, feesPct, fundingPct, notionalPct, netPct: % of starting equity; maxDrawdownPct: % of peak equity; r, mae, mfe: multiples of the planned risk",
+    units: "pnlPct, feesPct, fundingPct, notionalPct, netPct: % of starting equity; maxDrawdownPct: % of peak equity; r, mae, mfe: multiples of the planned risk; config.settings: the paper account's settings at export time (they may have changed since a trade was taken)",
     config: { settings },
     pairs: [...new Set(list.map((j) => j.pair))].sort(),
     dates: { accountStartedAt: iso(account.createdAt), firstOpenedAt: iso(list.reduce((m, j) => Math.min(m, j.openedAt), Infinity)), lastClosedAt: iso(list.reduce((m, j) => Math.max(m, j.closedAt), -Infinity)) },
@@ -136,6 +137,26 @@ export function paperJournalReport(journal: readonly JournalEntry[], account: Jo
   return withChecksum(body);
 }
 export type PaperJournalReport = ReturnType<typeof paperJournalReport>;
+
+/* ------------------------------------------------------------------------------------------------------------------ *
+ *  Reuse (one report for a JSON and an HTML saved one after the other)
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/** How long the same inputs give the same report (review M-1): a later export gets a fresh "Made" date and checksum. */
+export const REPORT_REUSE_MS = 10 * 60_000;
+
+/** The last report and when it was made; `get` returns it for the same key within `ttlMs`, else makes a new one. */
+export function createReportCache(ttlMs: number = REPORT_REUSE_MS) {
+  let last: { key: string; at: number; report: unknown } | null = null;
+  return {
+    get<R>(key: string, now: number, make: () => R): R {
+      if (last && last.key === key && now - last.at < ttlMs) return last.report as R;
+      const report = make();
+      last = { key, at: now, report };
+      return report;
+    },
+  };
+}
 
 /* ------------------------------------------------------------------------------------------------------------------ *
  *  File name
@@ -251,7 +272,7 @@ function forwardHtml(r: ForwardTestReport, o: HtmlOptions): string {
   const note = v.decided ? t("rp.decidedNote", { date: day(r.dates.decisionDate) }) : v.status === "stopped" ? t("rp.stoppedNote", { date: day(r.dates.stoppedAt) }) : t("rp.notDecided", { date: day(r.dates.decisionDate) });
   const checks = [
     { ok: v.checks.minClosedTrades.ok, text: t("rp.why.trades", { closed: v.checks.minClosedTrades.have, n: v.checks.minClosedTrades.need }) },
-    { ok: v.checks.avgNet.ok, text: t("rp.why.avg", { avg: signed(v.checks.avgNet.havePct) }) },
+    { ok: v.checks.avgNet.ok, text: t("rp.why.avg", { avg: signed(v.checks.avgNet.havePct), pct: signed(v.checks.avgNet.needAbovePct) }) },
   ];
   const s = r.strategy.rules;
   const tfs = s.entry.tfs;
@@ -274,13 +295,13 @@ function forwardHtml(r: ForwardTestReport, o: HtmlOptions): string {
   const summary = [
     row(t("rp.tradesLabel"), t("ft.trades", { closed: v.closedTrades, open: v.openTrades })),
     row(t("rp.avgLabel"), signed(v.avgNetPct)),
-    row(t("rp.returnLabel"), t("rp.return", { value: signed(r.results.returnPct), pct: fixed(s.riskPct, 1) })),
+    row(t("rp.returnLabel"), r.results.returnPct === null ? "—" : t("rp.return", { value: signed(r.results.returnPct), pct: fixed(s.riskPct, 1) })),
     row(t("rp.ddLabel"), signed(r.results.maxDrawdownPct)),
   ].join("");
   const trades = r.results.trades.map((x) => `<tr><td>${esc(day(x.entryTime))}</td><td>${esc(x.open ? "—" : day(x.exitTime))}</td><td>${esc(x.pair)}</td><td>${esc(t(x.side === "short" ? "lab.short" : "lab.long"))}</td><td>${esc(x.open ? t("lab.r.end") : t(`lab.r.${x.reason}`))}</td><td class="n">${esc(signed(x.netPct))}</td><td class="n">${esc(fixed(x.r))}</td></tr>`).join("");
   const body = [
     verdictBlock(tone, v.status, t("rp.verdict"), t(`rp.v.${v.status}`), checks, note),
-    `<section><h2>${esc(t("rp.sec.rules"))}</h2><p class="rule">${esc(t("ft.rule", { n: r.passRule.minClosedTrades }))}</p><dl>${rules}</dl></section>`,
+    `<section><h2>${esc(t("rp.sec.rules"))}</h2><p class="rule">${esc(t("rp.rule", { n: r.passRule.minClosedTrades, pct: signed(r.passRule.minAvgNetPct) }))}</p><dl>${rules}</dl></section>`,
     `<section><h2>${esc(t("rp.sec.summary"))}</h2><dl>${summary}</dl></section>`,
     `<section><h2>${esc(t("rp.sec.trades"))}</h2>${trades ? `<table><thead><tr><th>${esc(t("rp.col.opened"))}</th><th>${esc(t("rp.col.closed"))}</th><th>${esc(t("rp.col.pair"))}</th><th>${esc(t("lab.side"))}</th><th>${esc(t("rp.col.reason"))}</th><th>${esc(t("rp.col.net"))}</th><th>R</th></tr></thead><tbody>${trades}</tbody></table>` : `<p>${esc(t("ft.logEmpty"))}</p>`}</section>`,
     checksumSection(o, r.sha256),
@@ -291,7 +312,8 @@ function forwardHtml(r: ForwardTestReport, o: HtmlOptions): string {
 function journalHtml(r: PaperJournalReport, o: HtmlOptions): string {
   const { t } = o;
   const v = r.verdict;
-  const tone = v.status === "gain" ? "pass" : v.status === "loss" ? "fail" : "open";
+  // Too few trades to judge: neither the PASS nor the FAIL colour, whatever the sign (review M-2).
+  const tone = v.tooFewTrades ? "open" : v.status === "gain" ? "pass" : v.status === "loss" ? "fail" : "open";
   const checks = [{ ok: v.netPct > 0, text: t("rp.j.net", { value: signed(v.netPct) }) }];
   const note = v.tooFewTrades ? t("rp.j.few", { n: v.minTrades }) : t("rp.j.count", { n: r.summary.trades });
   const meta = [t("rp.created", { date: day(r.createdAt) }), t("rp.engine", { id: r.engine }), t(r.notesIncluded ? "rp.withNotes" : "rp.anon")].join(" · ");
@@ -314,7 +336,7 @@ function journalHtml(r: PaperJournalReport, o: HtmlOptions): string {
   const body = [
     verdictBlock(tone, v.status, t("rp.result"), t(`rp.v.${v.status}`), checks, note),
     `<section><h2>${esc(t("rp.sec.summary"))}</h2><dl>${summary}</dl></section>`,
-    `<section><h2>${esc(t("rp.sec.rules"))}</h2><dl>${settings}</dl></section>`,
+    `<section><h2>${esc(t("rp.sec.rules"))}</h2><p class="rule">${esc(t("rp.j.settingsNote"))}</p><dl>${settings}</dl></section>`,
     `<section><h2>${esc(t("rp.sec.trades"))}</h2>${trades ? `<table><thead><tr><th>${esc(t("rp.col.opened"))}</th><th>${esc(t("rp.col.closed"))}</th><th>${esc(t("rp.col.pair"))}</th><th>${esc(t("lab.side"))}</th><th>${esc(t("rp.col.reason"))}</th><th>R</th><th>${esc(t("rp.col.equity"))}</th>${notes ? `<th>${esc(t("rp.col.notes"))}</th>` : ""}</tr></thead><tbody>${trades}</tbody></table>` : `<p>—</p>`}</section>`,
     checksumSection(o, r.sha256),
   ].join("\n");

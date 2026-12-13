@@ -8,9 +8,9 @@ import { startForwardTest } from "./forward-test.ts";
 import { verifyReport, withChecksum } from "./report-hash.ts";
 import { BUILD_INFO } from "./build-info.ts";
 import {
-  REPORT_SCHEMA, REPORT_VERSION, REPORT_DISCLAIMER, forwardTestReport, paperJournalReport, reportHtml, reportFileName,
+  REPORT_SCHEMA, REPORT_VERSION, REPORT_DISCLAIMER, forwardTestReport, paperJournalReport, reportHtml, reportFileName, createReportCache, REPORT_REUSE_MS,
 } from "./report.ts";
-import { parseStrategyImport, STRATEGY_IMPORT_MAX_BYTES } from "./strategy-import.ts";
+import { parseStrategyImport, cleanStrategy, STRATEGY_IMPORT_MAX_BYTES } from "./strategy-import.ts";
 
 let passed = 0, failed = 0;
 const ok = (n, c, info = "") => { if (c) { passed++; console.log("  ok  - " + n); } else { failed++; console.log("  FAIL- " + n + (info !== "" ? "  [" + info + "]" : "")); } };
@@ -24,6 +24,7 @@ const t = (key, vars = {}) => {
   return s.replace(/\{(\w+)(?:, number)?\}/g, (_m, k) => (k in vars ? String(vars[k]) : `{${k}}`));
 };
 const html = (report) => reportHtml(report, { t, lang: "en", dir: "ltr" });
+const fail0 = () => reportHtml(forwardTestReport(ftOf(), failingLog, { now: afterDecision, notes: false }), { t, lang: "en", dir: "ltr" });
 const escHtml = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 // An identity and free text that must not leak into an anonymised report.
@@ -180,9 +181,10 @@ console.log("\n# Import strategy (P-23): strict, no side effects");
   reject("risk out of range", JSON.stringify(risk), "invalid");
   reject("oversized file", text + " ".repeat(STRATEGY_IMPORT_MAX_BYTES), "tooLarge");
   ok("size limit is 5 MB", STRATEGY_IMPORT_MAX_BYTES === 5 * 1024 * 1024);
-  const extra = JSON.parse(text); extra.strategy.rules.onLoad = "fetch('x')"; extra.strategy.rules.entry.root.items[0].onLoad = "x"; extra.strategy.rules.__proto__x = 1;
+  const extra = JSON.parse(text); extra.strategy.rules.onLoad = "fetch('x')"; extra.strategy.rules.entry.root.items[0].onLoad = "x"; extra.strategy.rules.entry.onLoad = 1;
   const rx = parseStrategyImport(JSON.stringify(extra));
-  ok("unknown fields are dropped, never kept or run", rx.ok && !("onLoad" in rx.strategy) && !("onLoad" in rx.strategy.entry.root.items[0]) && !("__proto__x" in rx.strategy));
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  ok("unknown strategy, rule-set and condition fields are dropped (never kept or run)", rx.ok && !own(rx.strategy, "onLoad") && !own(rx.strategy.entry, "onLoad") && !own(rx.strategy.entry.root.items[0], "onLoad"));
   const longName = JSON.parse(JSON.stringify(forwardTestReport(ft, failingLog, { now: afterDecision, notes: true }))); longName.name = "n".repeat(500); longName.strategy.rules.name = "n".repeat(500);
   const rl = parseStrategyImport(JSON.stringify(longName));
   ok("a long name is cut to 60 characters", rl.ok && rl.name.length === 60);
@@ -190,6 +192,61 @@ console.log("\n# Import strategy (P-23): strict, no side effects");
   ok("byte input accepted", parseStrategyImport(new TextEncoder().encode(text)).ok);
   const fresh = withChecksum({ schema: "rsl-report", version: 1, kind: "forward-test" });
   reject("a report without a strategy", JSON.stringify(fresh), "invalid");
+}
+
+console.log("\n# review fixes (I-1, M-1 … M-7)");
+{
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const text2 = JSON.stringify(failRep, null, 2);
+  ok("fixture: the condition params appear once in the file", text2.split('"x": 4').length === 2);
+  // I-1: real own keys (JSON.parse creates them), as a crafted file would carry them.
+  for (const [key, value] of [["__proto__", '{"polluted": 1}'], ["constructor", "5"], ["toString", "5"], ["valueOf", "5"]]) {
+    const r = parseStrategyImport(text2.replace('"x": 4', `"x": 4, ${JSON.stringify(key)}: ${value}`));
+    ok(`import: params key "${key}" → rejected (invalid, unknown param)`, !r.ok && r.error === "invalid" && String(r.detail).includes(`unknown param ${key}`), JSON.stringify(r).slice(0, 200));
+  }
+  ok("nothing was polluted", ({}).polluted === undefined && Object.prototype.polluted === undefined);
+  const raw = JSON.parse(`{"bars": 1, "op": "gte", "x": 4, "__proto__": {"polluted": 1}, "constructor": 5, "toString": 5, "junk": 1}`);
+  const stray = { ...strategy, entry: { ...strategy.entry, root: { op: "all", items: [{ kind: "change", params: raw }] } } };
+  const cleaned = cleanStrategy(stray);
+  const p = cleaned.entry.root.items[0].params;
+  ok("cleanStrategy rebuilds params from the kind's known keys only", Object.keys(p).sort().join() === "bars,op,x" && !own(p, "__proto__") && !own(p, "constructor") && Object.getPrototypeOf(p) === Object.prototype && p.polluted === undefined, JSON.stringify(Object.keys(p)));
+  ok("the strategy id is unchanged by stray keys", strategyId(cleaned) === strategyId(strategy) && strategyId(cleanStrategy(cleaned)) === strategyId(strategy));
+  const exported = forwardTestReport({ ...ft, strategy: stray }, failingLog, { now: afterDecision, notes: false });
+  ok("the exported strategy carries no stray key", Object.keys(exported.strategy.rules.entry.root.items[0].params).sort().join() === "bars,op,x");
+  // M-4: a deeply nested file is refused with a clear reason, not a stack overflow.
+  const deep = '{"schema":"rsl-report","version":1,"kind":"forward-test","strategy":{"rules":{"v":1,"side":"long","entry":{"v":1,"tfs":["1h"],"root":' + '{"op":"all","items":['.repeat(20000) + '{"kind":"squeeze","params":{}}' + "]}".repeat(20000) + '},"exit":null,"stopAtr":2,"takeProfitR":null,"maxBars":null,"riskPct":0.5,"maxOpen":3}}}';
+  let rd; try { rd = parseStrategyImport(deep); } catch (e) { rd = { thrown: String(e) }; }
+  ok("a 20,000-deep group → rejected as nesting too deep (no throw)", rd.ok === false && rd.error === "invalid" && /nesting/.test(rd.detail), JSON.stringify(rd).slice(0, 160));
+  // M-5: a report without a checksum is reported as such.
+  const noSum = JSON.parse(text2); delete noSum.sha256;
+  const rn = parseStrategyImport(JSON.stringify(noSum));
+  ok("import of a report without a checksum → checksum missing", rn.ok && rn.checksum === "missing");
+  // M-2: a GAIN with too few trades is not shown in the PASS (green) tone.
+  const one = paperJournalReport([journal[0]], account, { now: afterDecision, notes: false });
+  const toneOf = (page) => /<section class="(verdict [^"]+)"/.exec(page)?.[1];
+  ok("journal GAIN with too few trades → neutral tone", one.verdict.status === "gain" && one.verdict.tooFewTrades && toneOf(html(one)) === "verdict verdict-open", toneOf(html(one)));
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...journal[0], id: `P-${i}`, openedAt: T0 + i * DAY, closedAt: T0 + i * DAY + H }));
+  ok("journal GAIN with enough trades → PASS tone", toneOf(html(paperJournalReport(many, account, { now: afterDecision, notes: false }))) === "verdict verdict-pass");
+  ok("journal LOSS with too few trades → neutral tone too", toneOf(html(paperJournalReport([journal[1]], account, { now: afterDecision, notes: false }))) === "verdict verdict-open");
+  // M-3: the average check and the rule state the test's own threshold.
+  const strict = ftOf({ rule: { minAvgNet: 0.001, minTrades: 30 } });
+  const sp = html(forwardTestReport(strict, failingLog, { now: afterDecision, notes: false }));
+  ok("avg check names the rule's own threshold (+0.10 %)", sp.includes(escHtml(t("rp.why.avg", { avg: "−0.40 %", pct: "+0.10 %" }))), "");
+  ok("the pass rule paragraph names it too", sp.includes(escHtml(t("rp.rule", { n: 30, pct: "+0.10 %" }))) && fail0().includes(escHtml(t("rp.rule", { n: 30, pct: "0.00 %" }))));
+  // M-6: the journal's settings are those at export time.
+  ok("journal units say the settings are those at export time", /settings at export time/.test(jr.units) && html(jr).includes(escHtml(t("rp.j.settingsNote"))));
+  // M-7: nothing closed → no value, not 0.
+  const none = forwardTestReport(ft, [], { now: afterDecision, notes: false });
+  ok("no counted trade → returnPct and maxDrawdownPct null", none.results.returnPct === null && none.results.maxDrawdownPct === null);
+  ok("… shown as —", html(none).includes(`<dt>${escHtml(t("rp.returnLabel"))}</dt><dd>—</dd>`) && html(none).includes(`<dt>${escHtml(t("rp.ddLabel"))}</dt><dd>—</dd>`));
+  // M-1: reuse only within REPORT_REUSE_MS, so a later export never carries a stale "Made" date.
+  const cache = createReportCache(REPORT_REUSE_MS);
+  let made = 0; const mk = () => ({ n: ++made });
+  const a = cache.get("k", 1_000, mk), b = cache.get("k", 1_000 + REPORT_REUSE_MS - 1, mk);
+  const c2 = cache.get("k", 1_000 + REPORT_REUSE_MS + 1, mk), d2 = cache.get("other", 1_000 + REPORT_REUSE_MS + 2, mk);
+  ok("same inputs within the window → the same report", a === b);
+  ok("after the window → a fresh report; other inputs → a fresh report", a === b && c2 !== a && d2 !== c2 && made === 3, String(made));
+  ok("the window is 10 minutes", REPORT_REUSE_MS === 10 * 60_000);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
