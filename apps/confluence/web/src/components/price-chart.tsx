@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { Kline } from "@/lib/indicators";
 import { ema, macdHistogram, sma, rollingStdDev } from "@/lib/indicators";
 import {
-  type ChartView, type ViewLink, clampHover, clampView, initialView, linkedView, panView, pinchZoomFactor, viewLinkOf, wheelZoomFactor, zoomView,
+  type ChartView, type ViewLink, clampHover, clampView, initialView, linkedView, panView, pinchZoomFactor, viewLinkOf, viewMoved, wheelZoomFactor, zoomView,
 } from "@/lib/chart-view";
 import { shellFullscreen } from "@/lib/shell-fullscreen";
 import { formatAxisTicks } from "@/lib/money";
@@ -107,11 +107,12 @@ interface Props {
    */
   fill?: boolean;
   /**
-   * v2.10 (WP42, D8): synced zoom with other panes. `endTime` / `factor` (a ViewLink from another pane, see chart-view.ts)
-   * put this pane's right edge on the candle containing that time and divide its own starting count by the factor;
-   * a new `resetKey` resets it to the starting window. Without it the chart behaves exactly as before.
+   * v2.10 (WP42, D8): synced zoom with other panes. `link` (a ViewLink from another pane, see chart-view.ts; null = none
+   * yet) puts this pane's right edge on the candle containing its time — or on the newest candle while the link is
+   * "following" (endTime null) — and divides its own starting count by the factor; a new `resetKey` resets it to the
+   * starting window. Without it the chart behaves exactly as before.
    */
-  viewSync?: { endTime: number | null; factor: number; resetKey: number } | null;
+  viewSync?: { link: ViewLink | null; resetKey: number } | null;
   /** v2.10 (WP42): the owner panned or zoomed this pane (not called for synced or data-driven changes). */
   onViewChange?: (link: ViewLink) => void;
   /** v2.10 (WP42): the owner reset this pane's view (Reset, 0, double click / double tap). */
@@ -267,15 +268,17 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
   }
 
   // v2.10 (WP42): synced zoom from linked panes, applied while rendering like the data update above (also on mount, so a
-  // pane that appears later joins the shared view). A new resetKey resets to the starting window.
+  // pane that appears later joins the shared view). A new resetKey resets to the starting window. New candles re-apply
+  // the link: a following link (endTime null, review I-1) keeps every pane on its newest candle; a fixed time stays put.
   const times = useMemo(() => klines.map((c) => c.time), [klines]);
   const linkInterval = useMemo(() => detectInterval(times), [times]);
-  const syncSig = viewSync ? `${viewSync.resetKey}|${viewSync.endTime}|${viewSync.factor}|${total}|${firstTime}|${visible}` : "";
+  const syncLink = viewSync?.link ?? null;
+  const syncSig = viewSync ? `${viewSync.resetKey}|${syncLink ? `${syncLink.endTime}|${syncLink.factor}` : "-"}|${total}|${firstTime}|${visible}` : "";
   const [seenSync, setSeenSync] = useState(() => ({ sig: "", resetKey: viewSync?.resetKey ?? 0 }));
   if (seenSync.sig !== syncSig) {
     if (viewSync) {
       if (viewSync.resetKey !== seenSync.resetKey) { setView(initialView(total, visible)); setHoverIdx(null); }
-      else if (viewSync.endTime !== null) setView(linkedView(times, { endTime: viewSync.endTime, factor: viewSync.factor }, visible));
+      else if (syncLink) setView(linkedView(times, syncLink, visible));
     }
     setSeenSync({ sig: syncSig, resetKey: viewSync?.resetKey ?? seenSync.resetKey });
   }
@@ -910,17 +913,21 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     const scale = rect.width / viewW;
     return plotFrac((clientX - rect.left) / scale - PAD_L, span);
   }, [viewW, span]);
-  // v2.10 (WP42): view changes made by the owner (pan, zoom) are reported to linked panes; synced and data-driven ones are not.
-  const userMoved = useRef(false);
-  const setUserView = useCallback((next: ChartView | ((cur: ChartView) => ChartView)) => { userMoved.current = true; setView(next); }, []);
+  // v2.10 (WP42): view changes made by the owner (pan, zoom) are reported to linked panes from the gesture itself, and
+  // only when the clamped view changed (review I-2: a no-op gesture must not mark the next synced change as the owner's).
+  // Synced and data-driven changes are never reported.
+  const setUserView = useCallback((next: ChartView | ((cur: ChartView) => ChartView)) => {
+    const cur = viewRef.current;
+    const target = clampView(typeof next === "function" ? next(cur) : next, total);
+    viewRef.current = target; // the next event of the same gesture chains from here, before the re-render
+    setView(target);
+    if (onViewChange && viewMoved(cur, target, total)) {
+      const link = viewLinkOf(times, linkInterval, target, visible);
+      if (link) onViewChange(link);
+    }
+  }, [total, onViewChange, times, linkInterval, visible]);
   const zoomBy = useCallback((factor: number, frac = 1) => setUserView((cur) => zoomView(cur, total, factor, frac)), [total, setUserView]);
   const resetView = useCallback(() => { setView(initialView(total, visible)); setHoverIdx(null); onViewReset?.(); }, [total, visible, onViewReset]);
-  useEffect(() => {
-    if (!userMoved.current) return;
-    userMoved.current = false;
-    const link = onViewChange ? viewLinkOf(times, linkInterval, { end: v.end, count: v.count }, visible) : null;
-    if (link) onViewChange?.(link);
-  }, [v.end, v.count, times, linkInterval, visible, onViewChange]);
 
   // Wheel needs a non-passive listener so Ctrl+wheel / pinch does not zoom the page.
   useEffect(() => {

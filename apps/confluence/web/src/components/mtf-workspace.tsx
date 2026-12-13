@@ -93,19 +93,27 @@ export function MtfWorkspace(p: {
   const [tab, setTab] = useState<Role>("bias");
   const [syncOn, setSyncOnState] = useState<boolean>(readSync);
   // The pane the owner moved last sets the link; every pane maps it to its own candles (chart-view linkedView).
-  const [sync, setSync] = useState<{ endTime: number | null; factor: number; resetKey: number }>({ endTime: null, factor: 1, resetKey: 0 });
+  const [sync, setSync] = useState<{ link: ViewLink | null; resetKey: number }>({ link: null, resetKey: 0 });
   const setSyncOn = (on: boolean) => {
     setSyncOnState(on);
-    setSync((cur) => ({ ...cur, endTime: null, factor: 1 }));
+    setSync((cur) => ({ ...cur, link: null }));
     try { localStorage.setItem(SYNC_KEY, on ? "1" : "0"); } catch { /* remembered for this session only */ }
   };
-  const onLink = useCallback((l: ViewLink) => setSync((cur) => ({ endTime: l.endTime, factor: l.factor, resetKey: cur.resetKey })), []);
-  const onResetAll = useCallback(() => setSync((cur) => ({ endTime: null, factor: 1, resetKey: cur.resetKey + 1 })), []);
+  const onLink = useCallback((l: ViewLink) => setSync((cur) => ({ link: l, resetKey: cur.resetKey })), []);
+  const onResetAll = useCallback(() => setSync((cur) => ({ link: null, resetKey: cur.resetKey + 1 })), []);
   const [hover, setHover] = useState<{ close: number; ms: number } | null>(null);
 
   // v2.10 (WP42 M8): the selected asset, or nothing when the venue's scan does not list it (said below), never the top row.
   const picked = pickMtfRow(rows, p.selected);
   const row = picked.row;
+  // WP42 fix wave (review m-3): another asset or ladder starts every pane at its starting window (the link of the
+  // previous asset is not carried over).
+  const syncScope = `${row?.src ?? ""}|${row?.pair ?? ""}|${ladder}`;
+  const [seenScope, setSeenScope] = useState(syncScope);
+  if (seenScope !== syncScope) {
+    setSeenScope(syncScope);
+    setSync((cur) => ({ link: null, resetKey: cur.resetKey + 1 }));
+  }
   const asset = useMemo(() => (row ? { pair: row.pair, src: row.src, assetClass: row.assetClass } : null), [row?.pair, row?.src, row?.assetClass]);
   const scanRow = useMemo(() => (row ? { tf: row.tf, klines: row.klines, confluence: row.confluence } : null), [row?.tf, row?.klines, row?.confluence]);
   const view = useMtfView({ asset, ladder, cache: p.cache, scanRow, profile: p.profile });

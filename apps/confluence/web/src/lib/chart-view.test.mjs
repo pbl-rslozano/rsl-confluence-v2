@@ -2,7 +2,7 @@
 // Run: node --experimental-strip-types --no-warnings --test src/lib/chart-view.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MIN_BARS, clampView, initialView, zoomView, panView, wheelZoomFactor, pinchZoomFactor, clampHover, viewLinkOf, linkedView } from "./chart-view.ts";
+import { MIN_BARS, clampView, initialView, zoomView, panView, wheelZoomFactor, pinchZoomFactor, clampHover, viewLinkOf, linkedView, viewMoved } from "./chart-view.ts";
 
 test("initial view shows the newest depth bars, or all when fewer", () => {
   assert.deepEqual(initialView(1000, 60), { end: 1000, count: 60 });
@@ -67,7 +67,7 @@ const opens = (n, ms, lastClose = Math.floor(NEWEST / ms) * ms) => Array.from({ 
 
 test("WP42: a pane's link is the close time of its newest visible candle and its zoom factor against its own starting window", () => {
   const t15 = opens(1000, M15);
-  assert.deepEqual(viewLinkOf(t15, M15, initialView(1000, 300), 300), { endTime: NEWEST, factor: 1 });
+  assert.deepEqual(viewLinkOf(t15, M15, initialView(1000, 300), 300), { endTime: null, factor: 1 }, "at the newest candle: following (I-1)");
   const v = { end: 928, count: 240 };
   assert.deepEqual(viewLinkOf(t15, M15, v, 300), { endTime: t15[927] + M15, factor: 1.25 });
   assert.equal(viewLinkOf([], M15, { end: 0, count: 0 }, 300), null);
@@ -99,4 +99,28 @@ test("WP42: synced views are clamped like any view (min 20 candles, inside the s
   assert.deepEqual(linkedView(t1h, { endTime: NEWEST + 5 * H1, factor: 1 }, 300), { end: 1000, count: 300 });
   assert.deepEqual(linkedView(t1h, { endTime: t1h[0] - H1, factor: 1 }, 300), { end: 300, count: 300 });
   assert.deepEqual(linkedView([], { endTime: NEWEST, factor: 1 }, 300), { end: 0, count: 0 });
+});
+
+// WP42 fix wave (review I-1): a pane at its newest candle links as "following" (endTime null), so new candles keep
+// appearing on every pane instead of all panes being pinned to the time of the owner's last gesture.
+test("WP42 I-1: a view at the right edge links as following; a following link puts every pane at its own newest candle", () => {
+  const t15 = opens(1000, M15), t1h = opens(1000, H1);
+  const zoomed = zoomView(initialView(1000, 300), 1000, 1.25, 1); // = at the right edge
+  assert.deepEqual(viewLinkOf(t15, M15, zoomed, 300), { endTime: null, factor: 1.25 });
+  assert.deepEqual(linkedView(t1h, { endTime: null, factor: 1.25 }, 300), { end: 1000, count: 240 });
+  // A new 15m candle arrives (1001 candles): the following link still maps to the newest one.
+  const t15b = opens(1001, M15, Math.floor(NEWEST / M15) * M15 + M15);
+  assert.deepEqual(linkedView(t15b, { endTime: null, factor: 1.25 }, 300), { end: 1001, count: 240 });
+  // Panned back: a fixed time, as before.
+  assert.equal(viewLinkOf(t15, M15, { end: 990, count: 240 }, 300).endTime, t15[989] + M15);
+});
+
+// WP42 fix wave (review I-2): only a gesture that changes the (clamped) view is the owner's move.
+test("WP42 I-2: viewMoved — a no-op pan or zoom (clamped) is not a move", () => {
+  const v = { end: 1000, count: MIN_BARS };
+  assert.equal(viewMoved(v, zoomView(v, 1000, 1.25, 1), 1000), false, "zoom in at MIN_BARS");
+  assert.equal(viewMoved({ end: 1000, count: 300 }, panView({ end: 1000, count: 300 }, 1000, 30), 1000), false, "pan right at the right edge");
+  assert.equal(viewMoved({ end: 1000, count: 1000 }, zoomView({ end: 1000, count: 1000 }, 1000, 0.8, 1), 1000), false, "zoom out with every bar shown");
+  assert.equal(viewMoved({ end: 1000, count: 300 }, panView({ end: 1000, count: 300 }, 1000, -30), 1000), true);
+  assert.equal(viewMoved({ end: 1000, count: 300 }, zoomView({ end: 1000, count: 300 }, 1000, 1.25, 1), 1000), true);
 });

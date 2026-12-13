@@ -79,15 +79,17 @@ export function clampHover(idx: number | null, count: number): number | null {
  * in). Another pane maps the link to its own candles: its right edge goes to the candle containing `endTime − 1 ms` and
  * it shows its own starting count divided by `factor` (min MIN_BARS). A time-locked window would leave a 1d pane about
  * 3 candles when a 15m pane shows 300; the shared factor keeps every pane readable. `times` are ascending open times.
+ * WP42 fix wave (review I-1): `endTime: null` = the pane is at its newest candle ("following"): every pane then shows
+ * its own newest candle and keeps following as new candles arrive, instead of being pinned to the gesture's time.
  */
-export interface ViewLink { endTime: number; factor: number }
+export interface ViewLink { endTime: number | null; factor: number }
 
 /** The link of a pane's current view, or null when it has no candles. `depth` = the starting window (initialView). */
 export function viewLinkOf(times: readonly number[], intervalMs: number, view: ChartView, depth: number): ViewLink | null {
   const total = times.length;
   const v = clampView(view, total);
   if (total === 0 || v.count === 0) return null;
-  return { endTime: times[v.end - 1] + intervalMs, factor: initialView(total, depth).count / v.count };
+  return { endTime: v.end === total ? null : times[v.end - 1] + intervalMs, factor: initialView(total, depth).count / v.count };
 }
 
 /** A pane's view for a link from another pane (see ViewLink). */
@@ -96,6 +98,7 @@ export function linkedView(times: readonly number[], link: ViewLink, depth: numb
   if (total === 0) return { end: 0, count: 0 };
   const factor = link.factor > 0 && Number.isFinite(link.factor) ? link.factor : 1;
   const count = initialView(total, depth).count / factor;
+  if (link.endTime === null) return clampView({ end: total, count }, total);
   // Last candle opened at or before the moment just before endTime (binary search): the one containing it, or the
   // newest one before a gap / after the series ends.
   const t = link.endTime - 1;
@@ -105,4 +108,10 @@ export function linkedView(times: readonly number[], link: ViewLink, depth: numb
     if (times[mid] <= t) { at = mid; lo = mid + 1; } else hi = mid - 1;
   }
   return clampView({ end: at + 1, count }, total);
+}
+
+/** WP42 fix wave (review I-2): true when a gesture changed the (clamped) view — only then is it the owner's move. */
+export function viewMoved(prev: ChartView, next: ChartView, total: number): boolean {
+  const a = clampView(prev, total), b = clampView(next, total);
+  return a.end !== b.end || a.count !== b.count;
 }
