@@ -27,8 +27,13 @@
   verdict, no trial, nothing saved. A 60–90 s WebM of the page with captions from its own text and no voice is recorded by
   `tools/video/how-scoring-works.mjs` (pinned Playwright, the acceptance run's exchange mock — moved to
   `tools/e2e/exchange-mock.cjs` — every other request refused) as an optional release-run step; it is a release asset,
-  not in the app bundle or in git (docs/github-platform-releases.md). Acceptance HSW-1 … HSW-6 (HSW-4 extends TOUR-3's
-  seeded no-side-effect comparison); 43 new keys in all 18 catalogs (Arabic drafts pending review). It links to
+  not in the app bundle or in git (docs/github-platform-releases.md). The score rule names the engine's volatility cap
+  (ATR 14 in the bottom 10 % of its range caps STRONG at MODERATE, not for FX; values read from the engine) and the
+  evidence floor of the voters in use; a pair with no score shows the engine's reason (too few candles, a split, too few
+  valid voters, no weighted bloc) and agrees with a NO DATA row. R22 treats video files (.webm, .mp4, .mkv, .mov) as
+  binary; .vtt captions stay scanned. Acceptance HSW-1 … HSW-7 (HSW-4 extends TOUR-3's seeded no-side-effect comparison;
+  HSW-6 holds the mocked candles until it releases them: `holdKlines`); 51 new keys in all 18 catalogs (Arabic drafts
+  pending review). It links to
   **Scoring maths** (WP38) and Scoring maths links back (HSW-1).
 - **Guided first run (WP40):** after the first-run wizard (finished or skipped) the app offers an optional five-step
   tour, also under **About → Help → Take the tour**; Esc, Close or Skip ends it at any step and a declined or closed

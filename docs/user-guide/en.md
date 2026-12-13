@@ -249,7 +249,9 @@ use. It explains, in order:
 2. **The 18 voting indicators in 4 blocs** — trend (9), mean reversion (4), breakout (2), flow (3) — and how they are
    weighed: every bloc counts equally, except mean reversion, which is scaled by (1 − g), where *g* is the trend gate
    worked out from the efficiency ratio (see *From votes to score* below).
-3. **The 3 informational indicators** (ATR 14, Std Dev 20, fair-value gaps): shown, never voting.
+3. **The 3 informational indicators** (ATR 14, Std Dev 20, fair-value gaps): shown, never voting. ATR 14 can only cap
+   the label: while volatility is compressed (ATR 14 in the bottom 10 % of its own range) a STRONG score is shown as
+   MODERATE — not for currencies — and the score itself does not change (the worked example says when this applies).
 4. **Which engine:** its version and id (for example `5c30b5c39f5ba3f2`, the id every ledger row carries; a custom
    scoring profile shows its own id too), and **Confluence v2** (`cv2-1.0.0`) named as a separate, second score that never
    changes this one. **Scoring maths** opens the formula reference for every indicator (section 9, *Scoring maths*),
@@ -259,7 +261,9 @@ use. It explains, in order:
    counted"**, the 18 votes grouped by bloc, each bloc's score, weight and the points it adds, *g*, and the final score —
    which is the same as the score the list shows for that pair (the page says so, or says why not). It is worked out on
    the candles the scan already holds, with the scan's own scoring: no extra download. Before the first scan has loaded,
-   the page says there is no real candle yet and offers **Run the scan** — it never shows made-up numbers.
+   the page says there is no real candle yet and offers **Run the scan** — it never shows made-up numbers. For a pair the
+   list shows as **NO DATA**, the page agrees and gives the engine's reason (for example "has 40 closed candles here; the
+   engine scores from 80"). A row from an earlier scan says that newer candles have closed since.
 6. **A strategy, replayed.** **Run the replay** shows the guided tour's replay (step 4 of the tour): the tour's two
    strategies replayed on the last 90 days of past candles of the scan's first 20 pairs, labelled **replay, not a forward
    test**, judged by the forward tests' own pass rule, with the real verdict — **PASS**, **FAIL** or **NOT DECIDED**.
@@ -270,8 +274,8 @@ Like the tour, the page saves, paper-trades and alerts nothing, registers no Str
 network host. It is keyboard-operable (Esc closes it and focus returns where you were), fits a phone screen and reads
 right to left in Arabic.
 
-**Video.** A 60–90 s silent video of this page with captions taken from its text is made for each release and attached
-to the release as a separate file (WebM, with a WebVTT caption file); it is not part of the app.
+**Video.** A 60–90 s silent video of this page, with captions taken from its text, can be recorded for a release and
+attached to it by hand as a separate file (WebM, with a WebVTT caption file); it is not part of the app.
 
 ### The 18 voting indicators
 Each indicator casts one vote — bull, bear or neutral — on the last closed bar. They are grouped into four families ("blocs").
