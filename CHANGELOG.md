@@ -12,8 +12,9 @@
   mean reversion) backtested after costs, the forward-test rule replayed on past candles — labelled "replay, not a
   forward test", judged by the forward tests' own pass rule and showing its real verdict, pass or fail — and Paper &
   Alerts ("the bot stays off", ADR-0025). Nothing is saved, paper-traded or alerted, the tour's backtests register no
-  Strategy Lab trial, and no new network host is used. Acceptance TOUR-1 … TOUR-5; 53 new keys in all 18 catalogs
-  (Arabic drafts pending review).
+  Strategy Lab trial, and no new network host is used; closing the tour stops its backtest. On a Monthly scan (which rule
+  sets do not support) the scan, Lab and replay steps say they are not available. Acceptance TOUR-1 … TOUR-7; 56 new keys
+  in all 18 catalogs (Arabic drafts pending review).
 - **Conditions on four timeframes and the swing-level condition (ADR-0028):** a rule set (scanner filters, Strategy
   Lab, in-app alerts) can now use up to four timeframes, so a whole ladder such as 15m · 1h · 4h · 1d is one rule. New
   condition **Reclaimed a swing low / Rejected at a swing high** (`swingLevel`) on the candle's own or a higher
