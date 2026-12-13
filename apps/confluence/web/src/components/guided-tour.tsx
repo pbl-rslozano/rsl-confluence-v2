@@ -33,11 +33,14 @@ import { replayForwardRule, runTourLab, tourHigherTf, tourScanRuleSet, tourStrat
 import { onTourRequest, readTourState, writeTourState } from "@/lib/tour-state";
 import { useRuleScan } from "@/lib/use-rule-scan";
 import type { DataSource } from "@/lib/market-client";
+import { FT_MIN_TRADES } from "@/lib/forward-test";
+import { PREREG_MIN_DAYS } from "@/lib/signal-ledger";
+import { LAB_MAX_ASSETS } from "@/components/strategy-lab";
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
-/** Pairs the tour's Lab and replay use: the scan's first rows by rank (as the Strategy Lab's LAB_MAX_ASSETS). */
-const TOUR_MAX_ASSETS = 20;
+/** Pairs the tour's Lab and replay use: the scan's first rows by rank, as many as the Strategy Lab tests. */
+const TOUR_MAX_ASSETS = LAB_MAX_ASSETS;
 const STEPS = 5;
 
 export interface TourRow { pair: string; rank: number; klines: Kline[]; confluence: EngineView; assetClass: AssetClass }
@@ -246,8 +249,8 @@ function TourDialog({ rows, source, sourceLabel, tf, cache, profile, venueState,
         {step === 4 && (
           <section className="grid gap-2" data-testid="tour-replay">
             <p><span data-testid="tour-replay-label" className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200">{t("tour.s4.label")}</span></p>
-            <p className="text-zinc-300">{t("tour.s4.intro", { days: replay?.[0]?.v.days ?? 90 })}</p>
-            <p className="text-xs text-zinc-400" data-testid="tour-replay-rule">{t("tour.s4.rule", { n: replay?.[0]?.v.rule.minTrades ?? 30, days: replay?.[0]?.v.days ?? 90 })}</p>
+            <p className="text-zinc-300">{t("tour.s4.intro", { days: replay?.[0]?.v.days ?? PREREG_MIN_DAYS })}</p>
+            <p className="text-xs text-zinc-400" data-testid="tour-replay-rule">{t("tour.s4.rule", { n: replay?.[0]?.v.rule.minTrades ?? FT_MIN_TRADES, days: replay?.[0]?.v.days ?? PREREG_MIN_DAYS })}</p>
             {noRows ?? (!replay ? <p role="status" className="text-xs text-zinc-400">{t("tour.s3.running")}</p> : replay.map(({ kind, v }) => (
               <div key={kind} className={box} data-testid={`tour-replay-${kind}`} data-verdict={v.status}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
