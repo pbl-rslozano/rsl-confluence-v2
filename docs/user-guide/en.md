@@ -237,6 +237,41 @@ The list no longer starts empty and appears all at once at the end of a scan:
 The footer shows **Online/Offline**, where your data is stored, the reminder *Signals computed on closed bars · analysis tool, not financial advice*, the source status (section 14), the colour legend, and the build stamp.
 
 ## 5. How a signal is made
+<!-- wp:WP37 -->
+### How scoring works (v2.10)
+**About → Help → How scoring works** (next to *Take the tour*), or the **How scoring works** button in the **Scoring
+profile** panel, opens a plain-language page about the score. Nothing on it is typed in by hand: the lists, groups,
+weights and identifiers are read from the scoring engine running in the app, so the page always matches the engine you
+use. It explains, in order:
+
+1. **Only closed candles vote.** A pair is scored on its last 1,000 closed candles; the candle still forming is dropped
+   before scoring and never votes.
+2. **The 18 voting indicators in 4 blocs** — trend (9), mean reversion (4), breakout (2), flow (3) — and how they are
+   weighed: every bloc counts equally, except mean reversion, which is scaled by (1 − g), where *g* is the trend gate
+   worked out from the efficiency ratio (see *From votes to score* below).
+3. **The 3 informational indicators** (ATR 14, Std Dev 20, fair-value gaps): shown, never voting.
+4. **Which engine:** its version and id (for example `5c30b5c39f5ba3f2`, the id every ledger row carries; a custom
+   scoring profile shows its own id too), and **Confluence v2** (`cv2-1.0.0`) named as a separate, second score that never
+   changes this one.
+5. **A worked example on a real candle.** The scan's top pair (or any pair you choose from the list) on its last closed
+   candle: the candle's prices, the last closed candles drawn with the **forming candle greyed out and marked "not
+   counted"**, the 18 votes grouped by bloc, each bloc's score, weight and the points it adds, *g*, and the final score —
+   which is the same as the score the list shows for that pair (the page says so, or says why not). It is worked out on
+   the candles the scan already holds, with the scan's own scoring: no extra download. Before the first scan has loaded,
+   the page says there is no real candle yet and offers **Run the scan** — it never shows made-up numbers.
+6. **A strategy, replayed.** **Run the replay** shows the guided tour's replay (step 4 of the tour): the tour's two
+   strategies replayed on the last 90 days of past candles of the scan's first 20 pairs, labelled **replay, not a forward
+   test**, judged by the forward tests' own pass rule, with the real verdict — **PASS**, **FAIL** or **NOT DECIDED**.
+7. **Never a vote, never an order.** Scanner rules, chart studies, the chart read, Pattern and Confluence v2 never vote in
+   the score, and nothing in the app places an order: trading is on paper only, with your approval.
+
+Like the tour, the page saves, paper-trades and alerts nothing, registers no Strategy Lab trial and contacts no new
+network host. It is keyboard-operable (Esc closes it and focus returns where you were), fits a phone screen and reads
+right to left in Arabic.
+
+**Video.** A 60–90 s silent video of this page with captions taken from its text is made for each release and attached
+to the release as a separate file (WebM, with a WebVTT caption file); it is not part of the app.
+
 ### The 18 voting indicators
 Each indicator casts one vote — bull, bear or neutral — on the last closed bar. They are grouped into four families ("blocs").
 
