@@ -8,6 +8,7 @@ import { PRESETS, MTF_PRESETS, mtfPresetRuleSet } from "./conditions-presets.ts"
 import { validateStrategy } from "./strategy.ts";
 import { PREREG_MIN_DAYS } from "./signal-ledger.ts";
 import { FT_MIN_TRADES, forwardProgress, mergeShadow, shadowTrades, startForwardTest } from "./forward-test.ts";
+import { TOUR_KEY, markTourOffer, readTourState, writeTourState } from "./tour-state.ts";
 import { TOUR_REPLAY_WARMUP_BARS, replayForwardRule, runTourLab, tourHigherTf, tourScanRuleSet, tourStrategies } from "./tour.ts";
 
 let passed = 0, failed = 0;
@@ -97,6 +98,26 @@ console.log("\n# the tour's Lab runner registers no trial (M-5, P-32)");
   ok("each run is labelled tour", seen.every((r) => /^Tour · /.test(r.strategy.name)));
   const src = readFileSync(fileURLToPath(new URL("./tour.ts", import.meta.url)), "utf8");
   ok("the tour library never registers a trial", !/registerTrial|\.trials\(/.test(src));
+}
+
+console.log("\n# offer once, remembered per browser");
+{
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); } };
+  ok("nothing stored: no state (an existing install is not offered the tour)", readTourState() === null);
+  markTourOffer();
+  ok("after the first-run wizard the tour is offered", readTourState() === "offer" && mem.get(TOUR_KEY) === "offer");
+  writeTourState("dismissed");
+  markTourOffer();
+  ok("once dismissed it is not offered again (a later wizard run does not re-offer)", readTourState() === "dismissed");
+  writeTourState("done");
+  ok("finished is remembered", readTourState() === "done");
+  mem.set(TOUR_KEY, "garbage");
+  ok("an unknown stored value reads as dismissed (never re-offered)", readTourState() === "dismissed");
+  globalThis.localStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  let threw = false; try { markTourOffer(); writeTourState("done"); } catch { threw = true; }
+  ok("blocked storage never throws (and offers nothing)", !threw && readTourState() === null);
+  delete globalThis.localStorage;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
