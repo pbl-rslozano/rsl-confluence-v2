@@ -807,9 +807,12 @@ export function venueTypeOf(source: DataSource, symbol: string): string | undefi
 
 export class StaleFeedError extends Error {
   readonly reason: FetchErrorReason = "STALE";
+  /** v2.10 (WP42): "empty" = no closed candle at all (a young listing), "old" = the newest closed candle is too old. */
+  readonly kind: "empty" | "old";
   constructor(message: string) {
     super(message);
     this.name = "StaleFeedError";
+    this.kind = /no closed candles returned/.test(message) ? "empty" : "old";
   }
 }
 

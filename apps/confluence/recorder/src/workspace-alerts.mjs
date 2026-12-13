@@ -195,3 +195,15 @@ export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = n
   writeJsonAtomic(path, { version: 1, revision: deployment.revision ?? null, cursors, events: events.slice(-5000) });
   return added;
 }
+
+/**
+ * v2.10 (WP42 fix round 2, N-1): the heartbeat lines for this cycle's higher-timeframe failures — at most `max`, plus
+ * one line saying how many more there are. `logged` are the failures actually written: only those are marked as
+ * reported in the feed (`markReported`), so the rest are offered again the next time they fail.
+ */
+export function htfFailureLines(errors, max = 5) {
+  const logged = errors.slice(0, max);
+  const lines = logged.map((e) => `higher timeframe ${e.symbol} ${e.tf}: ${e.message}`);
+  if (errors.length > max) lines.push(`higher timeframes: ${errors.length - max} more higher-timeframe failures this cycle (logged when they fail again)`);
+  return { lines, logged };
+}

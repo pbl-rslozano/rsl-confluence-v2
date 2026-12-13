@@ -7,13 +7,16 @@
  *
  * - through the same exchange path the scan uses (`fetchSeries`: same hosts, same venue pacing), closed candles only
  *   (`dropUnclosed`), kept in memory per `source:tf:pair`: HTF_FETCH_BARS on the first load, then (review m-1) only the
- *   new candles as a delta from the cached series where the venue supports it (`mergeDelta`; a revised overlap candle
- *   falls back to the full window), so a refresh is about one HTTP request even on paging venues;
+ *   new candles as a delta from the cached series where the venue supports it (`deltaSupported`; a revised overlap
+ *   candle falls back to the full window), about one HTTP request. Series a venue builds from shorter candles have no
+ *   delta and are fetched in full on every refresh: Coinbase 4h and 1w (up to 16 requests each), Gate.io 1w;
  * - again only after a new candle of that timeframe has closed (`due`), so a 4h series is refreshed once per 4 hours;
  * - never on a venue in its rate-limit cooldown (`assertNotCoolingDown`); the first RateLimitError halts the batch;
- * - (review I-3) a series that comes back with no closed candle (a young listing) is asked again only after the next
- *   close of that timeframe; one that fails is retried after `retryMs` (the recorder's base interval), doubling up to
- *   4 × `retryMs`; each failure is reported once until the series loads.
+ * - (review I-3, fix round 2) a pair with no closed candle of that timeframe yet (the venue fetchers throw
+ *   StaleFeedError "no closed candles returned") is asked again only after the next close of that timeframe; other
+ *   failures, and a load still missing the newest candle, back off from `retryMs` (doubling, at most 4 × `retryMs`);
+ *   each kind of failure is offered to the caller until it logs it (`markReported`), then not again until the series
+ *   is current.
  *
  * A series whose refresh failed is kept as it was: the condition engine answers its missing candle "stale"
  * (unavailable), never an old value. The caller caps the pairs per rule at HTF_PAIR_CAP. No new host; paper only;
@@ -21,7 +24,7 @@
  */
 import type { Kline } from "./indicators";
 import {
-  assertNotCoolingDown, barCloseTime, contiguousTail, dropUnclosed, fetchSeries, noteVenueRateLimit, RateLimitError, venueOf, type DataSource,
+  assertNotCoolingDown, barCloseTime, contiguousTail, dropUnclosed, fetchSeries, noteVenueRateLimit, RateLimitError, StaleFeedError, venueOf, type DataSource,
 } from "./market-client";
 import { tfMs, WEEK_ANCHOR_MS } from "./conditions-tf";
 import { mergeDelta } from "./history-store";
@@ -40,8 +43,11 @@ export interface HtfLoadResult {
   series: number;
   /** Series not requested because the batch was halted by a rate limit. */
   skipped: number;
-  /** Failures not reported before (each series' failure is reported once until it loads). */
-  errors: { symbol: string; tf: string; message: string }[];
+  /**
+   * Failures not reported before. Each kind of failure of a series is offered until the caller logs it
+   * (`markReported`), then not again until the series is current (fix round 2, N-1 / N-2).
+   */
+  errors: { symbol: string; tf: string; message: string; key: string; kind: string }[];
   /** The rate limit that halted the batch (a cooling venue counts), or null. */
   rateLimited: RateLimitError | null;
 }
@@ -56,8 +62,9 @@ const formingClose = (now: number, ms: number) => {
 export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
   const memory = new Map<string, Kline[]>();
   const retry = new Map<string, { at: number; fails: number }>();
-  const reported = new Map<string, string>(); // key → message already reported
+  const reported = new Map<string, string>(); // key → kind of failure already logged by the caller
   const keyOf = (source: string, tf: string, symbol: string) => `${source}:${tf}:${symbol.toUpperCase()}`;
+  const nextCloseAfter = (openTime: number, ms: number) => barCloseTime(barCloseTime(openTime, ms), ms);
 
   /** True when the series is missing or a newer candle than its newest one has closed by `now` (and no retry is pending). */
   function due(source: string, tf: string, symbol: string, now: number): boolean {
@@ -67,7 +74,7 @@ export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
     if (r && now < r.at) return false;
     const k = memory.get(key);
     if (ms === null || !k?.length) return true;
-    return barCloseTime(barCloseTime(k[k.length - 1].time, ms), ms) <= now;
+    return nextCloseAfter(k[k.length - 1].time, ms) <= now;
   }
 
   /** Closed candles held for this series (newest last), or undefined when none has been loaded. */
@@ -75,15 +82,30 @@ export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
     return memory.get(keyOf(source, tf, symbol));
   }
 
-  /** Refresh the series that are due, in order; halts on the first rate limit. `retryMs`: back-off after a failure. */
+  /** The caller logged these failures: they are not offered again until their series is current (N-1). */
+  function markReported(errors: readonly { key: string; kind: string }[]): void {
+    for (const e of errors) reported.set(e.key, e.kind);
+  }
+
+  /**
+   * Refresh the series that are due, in order; halts on the first rate limit. `retryMs`: back-off after a failure.
+   * Failure kinds (fix round 2): "empty" — no closed candle at all (the real fetchers throw StaleFeedError for it,
+   * `assertFresh`): with nothing held, a young listing, asked again only after the next close of the timeframe; with a
+   * series held, a venue glitch, normal back-off. "behind" — the venue's newest closed candle is too old (StaleFeedError)
+   * or a load is still missing the newest candle: back-off, reported once it stays behind one full candle of the
+   * timeframe. Anything else: back-off (retryMs, doubling, at most 4 × retryMs), keyed by its message without digits.
+   */
   async function load(source: DataSource, requests: readonly HtfRequest[], now: number, signal?: AbortSignal,
     opts: { retryMs?: number } = {}): Promise<HtfLoadResult> {
     const retryMs = opts.retryMs && opts.retryMs > 0 ? opts.retryMs : HTF_RETRY_MS;
     const out: HtfLoadResult = { series: 0, skipped: 0, errors: [], rateLimited: null };
     const seen = new Set<string>();
-    const fail = (key: string, symbol: string, tf: string, message: string, at: number) => {
-      retry.set(key, { at, fails: (retry.get(key)?.fails ?? 0) + 1 });
-      if (reported.get(key) !== message) { reported.set(key, message); out.errors.push({ symbol, tf, message }); }
+    const backoff = (key: string) => {
+      const fails = retry.get(key)?.fails ?? 0;
+      return { at: now + Math.min(retryMs * 2 ** fails, 4 * retryMs), fails: fails + 1 };
+    };
+    const offer = (key: string, symbol: string, tf: string, kind: string, message: string) => {
+      if (reported.get(key) !== kind) out.errors.push({ symbol, tf, message, key, kind });
     };
     for (const { symbol, tf } of requests) {
       if (signal?.aborted) throw abortError();
@@ -91,13 +113,15 @@ export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
       if (seen.has(key)) continue;
       seen.add(key);
       const ms = tfMs(tf);
-      if (ms === null) {
-        if (reported.get(key) !== "length") { reported.set(key, "length"); out.errors.push({ symbol, tf, message: `${tf} has no fixed candle length` }); }
-        continue;
-      }
+      if (ms === null) { offer(key, symbol, tf, "length", `${tf} has no fixed candle length`); continue; }
       if (!due(source, tf, symbol, now)) continue;
       if (out.rateLimited) { out.skipped++; continue; }
       const cached = memory.get(key) ?? [];
+      const empty = () => {
+        // Nothing held: a young listing with no closed candle of this timeframe yet — nothing to ask before the next close.
+        retry.set(key, cached.length ? backoff(key) : { at: formingClose(now, ms), fails: (retry.get(key)?.fails ?? 0) + 1 });
+        offer(key, symbol, tf, "empty", "no closed candles returned");
+      };
       try {
         assertNotCoolingDown(source);
         out.series++;
@@ -110,16 +134,16 @@ export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
         const fetched = await deps.fetchSeries(source, tf, symbol, HTF_FETCH_BARS, signal, plan, merge);
         if (signal?.aborted) throw abortError();
         const bars = contiguousTail(dropUnclosed(fetched, ms, now), ms).slice(-HTF_FETCH_BARS);
-        if (!bars.length) {
-          // A young listing with no closed candle of this timeframe yet: nothing to ask before the next close.
-          fail(key, symbol, tf, "no closed candles returned", formingClose(now, ms));
-          continue;
-        }
+        if (!bars.length) { empty(); continue; }
         memory.set(key, bars);
-        reported.delete(key);
-        // The venue has not published the newest closed candle yet: look again after one retry interval, quietly.
-        if (due(source, tf, symbol, now)) retry.set(key, { at: now + retryMs, fails: 0 });
-        else retry.delete(key);
+        const firstMissingClose = nextCloseAfter(bars[bars.length - 1].time, ms);
+        if (firstMissingClose > now) { retry.delete(key); reported.delete(key); continue; } // current
+        // N-3: loaded, but the venue has not published the newest closed candle yet: back off; name it once it stays
+        // behind for one full candle of this timeframe.
+        retry.set(key, backoff(key));
+        if (now - firstMissingClose >= ms) {
+          offer(key, symbol, tf, "behind", `the venue has not published the ${tf} candle closing ${new Date(firstMissingClose).toISOString()}`);
+        }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") throw e;
         if (e instanceof RateLimitError) {
@@ -128,12 +152,15 @@ export function createHtfFeed(deps: HtfFeedDeps = { fetchSeries }) {
           out.rateLimited = e;
           continue;
         }
-        const fails = retry.get(key)?.fails ?? 0;
-        fail(key, symbol, tf, e instanceof Error ? e.message : String(e), now + Math.min(retryMs * 2 ** fails, 4 * retryMs));
+        if (e instanceof StaleFeedError && e.kind === "empty") { empty(); continue; }
+        retry.set(key, backoff(key));
+        const message = e instanceof Error ? e.message : String(e);
+        // N-2: a stable kind — the age in a StaleFeedError message changes on every attempt.
+        offer(key, symbol, tf, e instanceof StaleFeedError ? "behind" : `${e instanceof Error ? e.name : "Error"}:${message.replace(/\d+/g, "#")}`, message);
       }
     }
     return out;
   }
 
-  return { due, get, load, clear: () => { memory.clear(); retry.clear(); reported.clear(); } };
+  return { due, get, load, markReported, clear: () => { memory.clear(); retry.clear(); reported.clear(); } };
 }

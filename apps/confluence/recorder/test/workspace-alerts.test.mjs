@@ -301,3 +301,14 @@ test("v2.10 (WP42): a timeframe the recorder can never load (no fixed candle len
     assert.match(warnings[0], /Monthly/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("fix round 2 (N-1): at most 5 higher-timeframe failures are logged per cycle, plus one line naming how many more", async () => {
+  const { htfFailureLines } = await import("../src/workspace-alerts.mjs");
+  const errors = Array.from({ length: 8 }, (_, i) => ({ symbol: `S${i}USDT`, tf: "4h", message: "HTTP 503", key: `binance:4h:S${i}USDT`, kind: "Error:HTTP #" }));
+  const { lines, logged } = htfFailureLines(errors);
+  assert.equal(lines.length, 6);
+  assert.match(lines[0], /^higher timeframe S0USDT 4h: HTTP 503$/);
+  assert.match(lines[5], /3 more higher-timeframe failures/);
+  assert.deepEqual(logged.map((e) => e.symbol), ["S0USDT", "S1USDT", "S2USDT", "S3USDT", "S4USDT"], "only the logged ones are marked");
+  assert.deepEqual(htfFailureLines(errors.slice(0, 2)).lines.length, 2);
+});

@@ -28,7 +28,7 @@
  * Row assembly is shared with the app through web/src/lib/scan-record.ts
  * (v2.3), so app and recorder rows cannot drift apart.
  */
-import { evaluateWorkspaceAlerts, makeHtfOf, planHigherTimeframes, readWorkspaceRules } from "./workspace-alerts.mjs";
+import { evaluateWorkspaceAlerts, htfFailureLines, makeHtfOf, planHigherTimeframes, readWorkspaceRules } from "./workspace-alerts.mjs";
 import { join } from "node:path";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readSync, renameSync, statSync } from "node:fs";
 import {
@@ -519,7 +519,9 @@ export function createRecorder(config, { env = process.env, baseFetch = globalTh
               const r = await htfFeed.load(source, plan.requests, Date.now(), signal, { retryMs: intervalMs });
               result.htfSeries = r.series;
               result.htfRequests = guard.stats.requests - sent0;
-              for (const e of r.errors.slice(0, 5)) result.warnings.push(`higher timeframe ${e.symbol} ${e.tf}: ${e.message}`);
+              const failures = htfFailureLines(r.errors);
+              result.warnings.push(...failures.lines);
+              htfFeed.markReported(failures.logged);
               if (r.rateLimited) {
                 result.rateLimitedUntil = Math.max(result.rateLimitedUntil ?? 0, Date.now() + Math.max(r.rateLimited.retryAfterMs ?? 0, rateLimitCooldown(source)));
                 pauseUntil = Math.max(pauseUntil, result.rateLimitedUntil);
