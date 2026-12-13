@@ -33,7 +33,11 @@ function IndicatorCard({ r, t }: { r: IndicatorMaths; t: T }) {
   );
 }
 
-export function ScoringMathsDialog({ open, onOpenChange, t }: { open: boolean; onOpenChange: (v: boolean) => void; t: T }) {
+export function ScoringMathsDialog({ open, onOpenChange, t, activeId }: {
+  open: boolean; onOpenChange: (v: boolean) => void; t: T;
+  /** Active engine id (differs from the default id under a custom scoring profile). */
+  activeId?: string;
+}) {
   // Built only while open: v2ConfigId() runs the v2 fingerprint once.
   const m = useMemo(() => (open ? scoringMathsModel() : null), [open]);
   return (
@@ -45,6 +49,9 @@ export function ScoringMathsDialog({ open, onOpenChange, t }: { open: boolean; o
             {m ? t("sm.intro", { version: m.engineVersion, id: m.configId }) : ""}
           </DialogDescription>
         </DialogHeader>
+        {m && activeId && activeId !== m.configId && (
+          <p data-testid="sm-active" className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200">{t("sm.active", { id: activeId })}</p>
+        )}
         {m && (
           <div className="grid min-w-0 gap-4 text-xs">
             <section aria-labelledby="sm-how" className="grid gap-1">

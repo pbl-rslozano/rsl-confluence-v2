@@ -133,7 +133,7 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
           {message && <p role="status">{message}</p>}
         </section>
       )}
-      <ScoringMathsDialog open={mathsOpen} onOpenChange={setMathsOpen} t={t} />
+      <ScoringMathsDialog open={mathsOpen} onOpenChange={setMathsOpen} t={t} activeId={configId} />
     </div>
   );
 }

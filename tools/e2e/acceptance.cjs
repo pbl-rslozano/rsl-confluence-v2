@@ -6374,7 +6374,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
   /* ===== v2.10 WP38 step 1: "Scoring maths" page, rendered from the live engine constants (display only) ===== */
-  /* acceptance-ids: SM-1, SM-2 */
+  /* acceptance-ids: SM-1, SM-2, SM-3 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     const SM_VOTING = ["sma", "ema", "macd", "adx", "psar", "ichimoku", "supertrend", "rsi", "stochastic", "cci", "williams", "ao", "mfi", "bollinger", "keltner", "vwap", "obv", "cmf"];
     const SM_INFO = ["atr", "stddev", "fvg"];
@@ -6435,6 +6435,23 @@ async function hdPinnedBoxes(w, h, lang) {
         && JSON.stringify(listBefore) === JSON.stringify(listAfter) && listBefore.length >= 3 && pageErrors.length === 0;
       record("SM-1", "Scoring profile → Scoring maths: the 18 voting indicators (blocs 9/4/2/3) and 3 informational ones with parameters and vote rules from the live engine, trend gate 0.3–0.6 over 40 bars, bands 55/70, 13 of 18 valid, engine 2.4.0 id 5c30b5c39f5ba3f2 (= the active engine), Confluence v2 cv2-1.0.0 named separately, link to docs/scoring-maths.md; no serious axe violation; Escape closes; list rows unchanged",
         ok, s ? { rows: s.rows.length, blocs: s.blocs, title: s.title, activeId, rsi, gate: s.gate, bands: s.bands, v2: s.v2, doc: s.doc, axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", closed, listSame: JSON.stringify(listBefore) === JSON.stringify(listAfter) || [listBefore.slice(0, 2), listAfter.slice(0, 2)], pageErrors: pageErrors.slice(0, 2) } : { openerCount, activeId });
+      /* SM-3: with a custom scoring profile the page names the profile's own engine id next to the default one */
+      const defaultActive = s ? await p.locator('[data-testid="sm-active"]').count() : -1;
+      const editor = p.getByRole("region", { name: "Scoring profile editor" });
+      if (!(await editor.count())) await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      await editor.getByRole("checkbox", { name: "SMA 20/50", exact: true }).uncheck();
+      await editor.getByRole("button", { name: "Apply scoring profile" }).click();
+      await editor.getByText("Scoring profile applied.", { exact: true }).waitFor().catch(() => null);
+      const customId = ((await editor.locator("code").first().textContent().catch(() => "")) || "").trim();
+      await p.locator('[data-testid="scoring-maths-open"]').click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s3 = await smRead(p).catch(() => null);
+      const activeText = ((await p.locator('[data-testid="sm-active"]').textContent().catch(() => "")) || "").trim();
+      await p.keyboard.press("Escape");
+      const sm3 = defaultActive === 0 && /^[a-f0-9]{16}$/.test(customId) && customId !== "5c30b5c39f5ba3f2" && activeText.includes(customId)
+        && !!s3 && smShapeOk(s3) && s3.text.includes("5c30b5c39f5ba3f2") && !unrendered(s3.text);
+      record("SM-3", "Scoring maths with a custom scoring profile: the indicator list and the default engine id 5c30b5c39f5ba3f2 stay, and a line names the active custom engine id (none with the default profile)",
+        sm3, { defaultActive, customId, activeText, rows: s3?.rows.length ?? null });
       await c.close();
     }
 
@@ -6457,10 +6474,12 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
       const s = openerText ? await smRead(p).catch(() => null) : null;
       if (s) await p.screenshot({ path: path.join(OUT, "sm-2-scoring-maths-390-ar.png") });
-      const ok = !!s && smShapeOk(s) && s.dir === "rtl" && s.title !== "" && s.title !== "Scoring maths" && openerText !== "Scoring maths"
+      await p.addScriptTag({ content: AXE });
+      const axe = s ? await p.evaluate(async () => (await window.axe.run('[data-testid="scoring-maths"]', { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }))) : [];
+      const ok = !!s && !axe.some((v) => v.impact === "critical" || v.impact === "serious") && smShapeOk(s) && s.dir === "rtl" && s.title !== "" && s.title !== "Scoring maths" && openerText !== "Scoring maths"
         && /[؀-ۿ]/.test(s.title) && s.formulasLtr && s.overflowX <= 1 && s.pageOverflowX <= 1 && s.text.includes("5c30b5c39f5ba3f2") && !unrendered(s.text);
-      record("SM-2", "390 px, Arabic (RTL): Scoring maths opens from More controls → Scoring profile with translated labels, all 21 indicators, formulas and rules left to right, no horizontal overflow",
-        ok, s ? { title: s.title, openerText, dir: s.dir, rows: s.rows.length, blocs: s.blocs, formulasLtr: s.formulasLtr, overflowX: s.overflowX, pageOverflowX: s.pageOverflowX } : { openerText });
+      record("SM-2", "390 px, Arabic (RTL): Scoring maths opens from More controls → Scoring profile with translated labels, all 21 indicators, formulas and rules left to right, no horizontal overflow, no serious axe violation",
+        ok, s ? { axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", title: s.title, openerText, dir: s.dir, rows: s.rows.length, blocs: s.blocs, formulasLtr: s.formulasLtr, overflowX: s.overflowX, pageOverflowX: s.pageOverflowX } : { openerText });
       await c.close();
     }
   }
