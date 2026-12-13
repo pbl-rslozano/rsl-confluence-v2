@@ -14,6 +14,8 @@ apps/confluence/mobile/android/
 apps/confluence/mobile/ios/
 *.tsbuildinfo
 .turbo/
+# v2.10 (WP37): the "How scoring works" video (tools/video/how-scoring-works.mjs) is a release asset, never committed
+tools/video/out/
 # Recorder / replay output (market data, not source)
 recorder-data/
 replay-out/
