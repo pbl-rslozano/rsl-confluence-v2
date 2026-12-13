@@ -252,7 +252,8 @@ use. It explains, in order:
 3. **The 3 informational indicators** (ATR 14, Std Dev 20, fair-value gaps): shown, never voting.
 4. **Which engine:** its version and id (for example `5c30b5c39f5ba3f2`, the id every ledger row carries; a custom
    scoring profile shows its own id too), and **Confluence v2** (`cv2-1.0.0`) named as a separate, second score that never
-   changes this one.
+   changes this one. **Scoring maths** opens the formula reference for every indicator (section 9, *Scoring maths*),
+   and that page links back here.
 5. **A worked example on a real candle.** The scan's top pair (or any pair you choose from the list) on its last closed
    candle: the candle's prices, the last closed candles drawn with the **forming candle greyed out and marked "not
    counted"**, the 18 votes grouped by bloc, each bloc's score, weight and the points it adds, *g*, and the final score —

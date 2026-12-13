@@ -28,7 +28,8 @@
   `tools/video/how-scoring-works.mjs` (pinned Playwright, the acceptance run's exchange mock — moved to
   `tools/e2e/exchange-mock.cjs` — every other request refused) as an optional release-run step; it is a release asset,
   not in the app bundle or in git (docs/github-platform-releases.md). Acceptance HSW-1 … HSW-6 (HSW-4 extends TOUR-3's
-  seeded no-side-effect comparison); 43 new keys in all 18 catalogs (Arabic drafts pending review).
+  seeded no-side-effect comparison); 43 new keys in all 18 catalogs (Arabic drafts pending review). It links to
+  **Scoring maths** (WP38) and Scoring maths links back (HSW-1).
 - **Guided first run (WP40):** after the first-run wizard (finished or skipped) the app offers an optional five-step
   tour, also under **About → Help → Take the tour**; Esc, Close or Skip ends it at any step and a declined or closed
   tour is not offered again in that browser. Each step uses the data loaded now, never a script: a multi-timeframe scan
