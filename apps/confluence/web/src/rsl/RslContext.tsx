@@ -15,6 +15,7 @@ import { FirstRunWizard } from "./components/FirstRunWizard";
 import { UpdateProvider } from "./UpdateContext";
 import { CATALOGS } from "./i18n/catalogs";
 import { effectiveLanguage, languageShown, readShowDrafts, writeShowDrafts } from "@/lib/language-gate";
+import { markTourOffer } from "@/lib/tour-state";
 
 interface RslValue extends BootResult {
   t: (key: string, vars?: Record<string, unknown>) => string;
@@ -168,6 +169,7 @@ export function RslProvider({ children }: { children: ReactNode }) {
     if (!state) return;
     await state.port.put("meta", "first-run", { pending: false, completedAt: new Date().toISOString() });
     await state.audit.append({ actorId: state.identity.get().operator.id || "local", event: "identity.first-run", record: "identity", reason: "First-run setup completed" });
+    markTourOffer(); // v2.10 (WP40): the guided tour is offered once, after the wizard (finished or skipped)
     setWizard(false);
   }, [state]);
 
