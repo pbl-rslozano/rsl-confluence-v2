@@ -244,6 +244,24 @@ test("v2.10 (WP42 e): 10 pairs per rule — the 11th pair is reported once and g
     });
     assert.equal(added, 1);
     assert.deepEqual(evalWarnings, []);
+    // m-2 (review): a capped pair is not evaluated even when current higher series exist (e.g. it was in the top 10 before).
+    const { dir: dir2 } = await ladderSetup("Eleven pairs", pairs);
+    const added2 = evaluateWorkspaceAlerts(dir2, [], [liveRow("P10USDT", k)], undefined, {
+      klinesOf: () => k, intervalMs: M15, profile: null, route: () => true, warn: () => {},
+      htfOf: (pair, tf) => (tf === "4h" ? h4 : tf === "1d" ? d1 : undefined),
+      htfCapped: (id, pair) => plan.capped.has(`${id}|${pair}`),
+    });
+    assert.equal(added2, 0, "capped pair with current 4h and 1d: not evaluated");
+    rmSync(dir2, { recursive: true, force: true });
+    // m-9 (review): a rule with no pairs of its own on a 300-pair venue: one short warning with the count.
+    resetWorkspaceWarningsForTests();
+    const many = [];
+    const big = Array.from({ length: 300 }, (_, i) => `Q${String(i).padStart(3, "0")}USDT`);
+    planHigherTimeframes([all], { ...args, ranked: big, warn: (m) => many.push(m) });
+    assert.equal(many.length, 1);
+    assert.ok(many[0].length < 300, `${many[0].length} characters`);
+    assert.match(many[0], /290 pairs/);
+    assert.match(many[0], /Q010USDT/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

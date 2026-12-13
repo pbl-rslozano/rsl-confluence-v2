@@ -90,7 +90,9 @@ export function planHigherTimeframes(rules, { source, tf, klinesOf, ranked, dail
     const fresh = over.filter((pair) => !reported.has(`${rule.id}|cap|${pair}`));
     if (fresh.length) {
       fresh.forEach((pair) => reported.add(`${rule.id}|cap|${pair}`));
-      warn(`${label(rule)}: higher timeframes are loaded for ${cap} pairs per rule; not evaluated (no request sent) for ${fresh.join(", ")}`);
+      // Bounded (review m-9): a rule without pairs of its own on a 300-pair venue names the count and the first few.
+      const named = fresh.length > 5 ? `${fresh.length} pairs (first: ${fresh.slice(0, 5).join(", ")} …)` : fresh.join(", ");
+      warn(`${label(rule)}: higher timeframes are loaded for ${cap} pairs per rule; not evaluated (no request sent) for ${named}`);
     }
   }
   return { requests: [...needs.values()], capped };
@@ -170,15 +172,14 @@ export function evaluateWorkspaceAlerts(outDir, catchUp, live, ranking, opts = n
         if (row.src !== rule.source || row.tf !== rule.tf || (only && !only.has(row.pair)) || row.sup) continue;
         const k = opts.klinesOf(row.pair);
         if (!k?.length || k[k.length - 1].time !== row.t) continue;
+        // Beyond the rule's cap (review m-2): not evaluated, even if series from an earlier cycle are still held.
+        if (opts.htfCapped?.(rule.id, row.pair)) continue;
         // v2.10 (WP42): higher timeframes not built from the base come from `htfOf` (fetched or the daily feed's bars).
         const series = alertSeries(rule, k, opts.intervalMs, row.ac ?? "crypto", opts.profile ?? null, (tf) => opts.htfOf?.(row.pair, tf) ?? undefined);
         const tfs = ruleTfs(rule);
         const gaps = tfs.filter((_, j) => j > 0 && !series[j]);
         if (gaps.length) {
-          // A pair beyond the cap was reported by the plan; anything else is said once per rule and set of timeframes.
-          if (!opts.htfCapped?.(rule.id, row.pair)) {
-            reportOnce(`${rule.id}|gap|${gaps.join(",")}`, `${label(rule)}: no ${gaps.join(", ")} candles for ${row.pair} this cycle (not loaded yet, or the venue did not answer): not evaluated until they load`, warn);
-          }
+          reportOnce(`${rule.id}|gap|${gaps.join(",")}`, `${label(rule)}: no ${gaps.join(", ")} candles for ${row.pair} this cycle (not loaded yet, or the venue did not answer): not evaluated until they load`, warn);
           continue;
         }
         const e = alertEdge(rule, row.pair, series, { score: row.sc, cfg: row.cfg, intervalMs: opts.intervalMs });
