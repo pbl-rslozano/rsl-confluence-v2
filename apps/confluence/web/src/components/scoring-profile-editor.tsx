@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { VOTING_INDICATORS, normalizeScoringProfile, type ScoringProfile, type VotingIndicatorId } from "@/lib/scoring-profile";
 import { LIQUIDITY_FLOOR_CHOICES } from "@/lib/market-client";
 import { floorLabel } from "@/lib/scan-pipeline";
 import type { FundPulse } from "@/lib/preferences-store";
+import { requestHowScoring } from "@/lib/how-scoring-request";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -33,6 +34,7 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
   const [enabled, setEnabled] = useState<VotingIndicatorId[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const toggle = useRef<HTMLButtonElement | null>(null);
   const draft = () => normalizeScoringProfile({ version: 1, enabled });
 
   async function apply() {
@@ -59,7 +61,7 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
 
   return (
     <div className="relative">
-      <button type="button" disabled={disabled} aria-expanded={open}
+      <button type="button" ref={toggle} disabled={disabled} aria-expanded={open}
         className="h-8 rounded border border-zinc-700 px-2 text-xs"
         onClick={() => {
           if (!open) {
@@ -71,6 +73,9 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
       {open && (
         <section aria-label="Scoring profile editor" className="absolute start-0 top-full z-30 mt-1 grid w-72 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs">
           <p>Active engine <code>{configId}</code></p>
+          {/* v2.10 (WP37): the plain-language page about the engine, built from it; focus comes back to this toggle. */}
+          <button type="button" data-testid="hsw-open-profile" className="h-8 justify-self-start rounded border border-zinc-700 px-2"
+            onClick={() => { setOpen(false); requestHowScoring(toggle.current); }}>{t("hsw.title")}</button>
           <label className="grid gap-1" title={t("liq.help")}>
             <span>{t("liq.floor")}</span>
             <select data-testid="liquidity-floor" value={String(liquidityFloorUsd)} disabled={disabled}

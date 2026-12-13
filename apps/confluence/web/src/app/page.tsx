@@ -68,6 +68,7 @@ import { makeAlertRule } from "@/lib/alert-rules";
 import { forwardProgress, type ForwardTest } from "@/lib/forward-test";
 import { PaperAlerts } from "@/components/paper-alerts";
 import { GuidedTour } from "@/components/guided-tour";
+import { HowScoringWorks } from "@/components/how-scoring-works";
 import { createIndexedDBAdapter } from "@rsl/core-kit/core/rsl-storage.js";
 import { emptyReversal, floorLabel, suppressedConfluence, thinNote, type SeriesScore } from "@/lib/scan-pipeline";
 import { emptySignal, patternAbstainKey } from "@/lib/pattern-signal";
@@ -2498,6 +2499,9 @@ export default function Home() {
       {/* v2.10 (WP40): the guided tour — offered once after the first-run wizard, and from About → Take the tour. */}
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}
         venueState={health && health.source === scanSrc ? health.state : null} alertRules={alertRules.rules.length} forwardTests={forward.tests.length} t={t} formatDate={rsl.i18n.formatDate} />
+      {/* v2.10 (WP37): How scoring works — from About → Help and the scoring profile editor; built from the live engine. */}
+      <HowScoringWorks rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} profile={scoringProfile}
+        scanning={loading} onRunScan={() => loadRef.current()} t={t} formatDate={rsl.i18n.formatDate} />
       <LedgerDialog
         open={ledgerOpen}
         onOpenChange={setLedgerOpen}
