@@ -14,7 +14,7 @@ const out = [
 test("a timeout says so, with the limit, the signal and the suite that was running", () => {
   const d = r10Detail({ code: "ETIMEDOUT", signal: "SIGTERM", stdout: Buffer.from(out) }, 600_000);
   assert.match(d, /^timed out after 600 s \(SIGTERM\)/);
-  assert.match(d, /last suite started: test:scenario-ledger/);
+  assert.match(d, /last npm script banner: test:scenario-ledger/);
 });
 
 test("a killed run without ETIMEDOUT is still reported as a timeout or kill", () => {

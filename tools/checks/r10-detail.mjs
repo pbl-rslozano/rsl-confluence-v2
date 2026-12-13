@@ -14,7 +14,7 @@ export function r10Detail(error, limitMs) {
   const suite = lines.map((l) => /^> \S+@\S+ (test(?::[\w-]+)?)\s*$/.exec(l.trim())?.[1]).filter(Boolean).pop();
   const where = suite ? ` in ${suite}` : "";
   if (error?.code === "ETIMEDOUT" || error?.signal) {
-    return `timed out after ${Math.round(limitMs / 1000)} s (${error.signal ?? error.code})${suite ? `; last suite started: ${suite}` : ""}`;
+    return `timed out after ${Math.round(limitMs / 1000)} s (${error.signal ?? error.code})${suite ? `; last npm script banner: ${suite} (later steps run without banners)` : ""}`;
   }
   const failing = lines.map((l) => l.trim()).filter((l) => FAILING.test(l)).slice(0, 4);
   return `failed${where}: ${failing.length ? failing.join(" | ") : `exit status ${error?.status ?? "?"} (${String(error?.message ?? "").split("\n")[0]})`}`;
