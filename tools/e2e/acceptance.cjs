@@ -6075,7 +6075,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
   /* ===== v2.10 (WP40): guided first run — an optional tour after the wizard, real results, no side effects ===== */
-  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5 */
+  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5, TOUR-6, TOUR-7 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     // Every record of one object store as [key, value] (any key layout).
     const idbPairs = (p, db, store) => p.evaluate(([name, st]) => new Promise((resolve) => {
@@ -6117,7 +6117,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const guard = async (ids, fn) => {
       const n0 = results.length, open = [];
       try { await fn(open); } catch (e) {
-        for (const id of ids) if (!results.slice(n0).some((r) => r.id === id)) record(id, "Guided tour check could not finish", false, String(e).split("\n")[0].slice(0, 300));
+        for (const id of ids) if (!results.slice(n0).some((r) => r.id === id)) record(id, "Guided tour check could not finish", false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
       } finally { for (const c of open) await c.close().catch(() => null); }
     };
 
@@ -6161,30 +6161,19 @@ async function hdPinnedBoxes(w, h, lang) {
           && skipOffered && skipGone && skipState === "dismissed", t1);
     });
 
-    // TOUR-2 … TOUR-4: one session — the full walk-through, the side-effect snapshot, the About entry, skip mid-way.
-    await guard(["TOUR-2", "TOUR-4", "TOUR-3"], async (open) => {
+    // TOUR-2, TOUR-4: one session — the full walk-through from the offer, the About entry, keyboard and focus.
+    await guard(["TOUR-2", "TOUR-4"], async (open) => {
       const c = await newContext(browser);
       open.push(c);
       await mockExchanges(c);
-      // Auto-refresh off (imported once from browser storage), so no background scan writes the ledger while TOUR-3
-      // compares the stores: any change would be the tour's.
-      await c.addInitScript(() => { try { if (!localStorage.getItem("ct-preferences-v1")) localStorage.setItem("ct-preferences-v1", JSON.stringify({ timeframe: "4h", dataSource: "binance", universeLimit: 100, background: "dark", monitorAssets: [], sortKey: "rank", sortDir: "asc", autoRefresh: false, chartDepth: "250" })); } catch { /* storage blocked */ } });
-      const hosts = { before: new Set(), during: new Set() };
-      let phase = "before";
-      c.on("request", (r) => { const u = new URL(r.url()); if (u.protocol.startsWith("http")) hosts[phase].add(u.host); });
       const p = await c.newPage();
       const errors = [];
       p.on("pageerror", (e) => errors.push(String(e)));
       await p.goto(BASE, { waitUntil: "domcontentloaded" });
       await completeFirstRun(p, { operator: "R", tour: "keep" });
       await p.getByTestId("tour-offer").waitFor({ timeout: 10000 });
-      // The snapshot is taken while the offer is up (the scan's own writes settle first).
       await waitRows(p);
       await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
-      await p.waitForTimeout(1500);
-      const snap0 = await sideState(p);
-      const manual = await p.locator('header button[aria-label="Manual"]').count(); // the offer is modal: the page is aria-hidden behind it
-      phase = "during";
       await p.getByRole("button", { name: "Start the tour", exact: true }).click();
       const tour = p.getByTestId("tour");
       await tour.waitFor({ timeout: 10000 });
@@ -6225,8 +6214,6 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByTestId("tour-finish").click();
       const closed = await tour.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
       const done = await tourState(p);
-      await p.waitForTimeout(1000);
-      const snap1 = await sideState(p);
 
       const verdictOk = (x) => {
         const m = /^(\d+) closed trades · mean net (—|[+−-]?[\d.]+ %) after costs · (\d+) pairs · .+ to .+$/.exec(x.stats);
@@ -6270,26 +6257,201 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 }).catch(() => null);
       await p.getByTestId("tour-skip").click();
       const skipClosed = await tour.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
-      await p.waitForTimeout(1000);
-      const snap2 = await sideState(p);
       await p.reload({ waitUntil: "domcontentloaded" });
       await waitRows(p);
       await p.waitForTimeout(1500);
       const offerAfter = await p.getByTestId("tour-offer").count();
-      record("TOUR-4", "About → Help → \"Take the tour\" closes About and opens the tour at Step 1 of 5 with focus on its heading; Tab stays inside the tour, Esc closes it and focus returns to the page (not lost); Skip tour closes it mid-way; no offer after a reload",
-        fromAbout.step === "Step 1 of 5" && fromAbout.focus === "tour-title" && fromAbout.aboutOpen === 0 && tabInside && escClosed && !returned.inDialog && !returned.body
+      record("TOUR-4", "About → Help → \"Take the tour\" closes About and opens the tour at Step 1 of 5 with focus on its heading; Tab stays inside the tour, Esc closes it and focus returns to the About button; Skip tour closes it mid-way; no offer after a reload",
+        fromAbout.step === "Step 1 of 5" && fromAbout.focus === "tour-title" && fromAbout.aboutOpen === 0 && tabInside && escClosed && !returned.inDialog && !returned.body && returned.label === "About"
           && escState === "dismissed" && skipClosed && offerAfter === 0,
         { fromAbout, tabInside, escClosed, returned, escState, skipClosed, offerAfter });
 
-      // TOUR-3: nothing saved, paper-traded or alerted; no Strategy Lab trial; no new network host.
+    });
+
+    const legacyPrefs = (tf) => `try { if (!localStorage.getItem("ct-preferences-v1")) localStorage.setItem("ct-preferences-v1", JSON.stringify({ timeframe: "${tf}", dataSource: "binance", universeLimit: 100, background: "dark", monitorAssets: [], sortKey: "rank", sortDir: "asc", autoRefresh: false, chartDepth: "250" })); } catch { /* storage blocked */ }`;
+    const openTourFromAbout = async (p) => {
+      await p.getByRole("button", { name: "About" }).click();
+      await p.getByTestId("tour-open").click();
+      await p.getByTestId("tour").waitFor({ timeout: 10000 });
+    };
+
+    // TOUR-3, TOUR-6: the user already has data, made through the app, and the tour must leave every record as it was —
+    // after a finished tour, after one skipped at step 4, and after one closed while its Lab is still calculating.
+    await guard(["TOUR-3", "TOUR-6"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c);
+      // Auto-refresh off (imported once from browser storage), so no background scan writes while the stores are compared.
+      await c.addInitScript(legacyPrefs("4h"));
+      const hosts = { before: new Set(), during: new Set() };
+      let phase = "before";
+      c.on("request", (r) => { const u = new URL(r.url()); if (u.protocol.startsWith("http")) hosts[phase].add(u.host); });
+      const p = await c.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+      // Strategy Lab: a saved strategy, a backtest (one trial), a forward test from it, and an alert rule on that test.
+      await p.getByTestId("ws-lab").click();
+      const lab = p.getByTestId("strategy-lab");
+      await lab.waitFor({ timeout: 10000 });
+      await p.getByTestId("lab-entry").getByRole("button", { name: "+ Condition", exact: true }).click();
+      const ed = p.getByTestId("lab-entry").getByTestId("rule-editor");
+      await ed.getByLabel("Condition").selectOption("stFlipUp");
+      await ed.getByRole("button", { name: "Add", exact: true }).click();
+      await lab.getByLabel("Strategy name").fill("Seeded flips");
+      await lab.getByRole("button", { name: "Save strategy", exact: true }).click();
+      await lab.getByRole("status").filter({ hasText: "Saved." }).waitFor({ timeout: 10000 });
+      await lab.getByRole("button", { name: "Run backtest", exact: true }).click();
+      await p.getByTestId("lab-stats").waitFor({ timeout: 60000 });
+      await p.getByTestId("lab-ft-start").click();
+      await p.getByTestId("lab-forward").getByTestId("ft-item").first().waitFor({ timeout: 10000 });
+      // Paper & Alerts: allow alerts early (confirmed) and Alert me on the running test.
+      await p.getByTestId("ws-alerts").click();
+      const ftItem = p.getByTestId("paper-alerts").getByTestId("ft-item").first();
+      await ftItem.waitFor({ timeout: 10000 });
+      await ftItem.getByTestId("ft-alerts-early").click();
+      await ftItem.getByTestId("ft-alerts-early-yes").click();
+      await ftItem.getByTestId("ft-alert").click();
+      await p.waitForFunction(() => document.querySelectorAll('[data-testid="al-rule"][data-kind="strategy"]').length === 1, null, { timeout: 10000 });
+      await p.getByTestId("ws-scanner").click();
+      // A saved scan.
+      await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+      await p.getByRole("textbox", { name: "Scan name" }).fill("Seeded scan");
+      await p.getByRole("button", { name: "Save current scan" }).click();
+      await p.getByTestId("saved-notice").waitFor({ timeout: 10000 }).catch(() => null);
+      await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+      // A closed paper trade in the journal, written into the paper store as the P-* checks do (no UI makes a past trade).
+      await p.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open("rsl-conf-paper");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("paper_journal", "readwrite");
+          const now = Date.now();
+          tx.objectStore("paper_journal").put({
+            id: "tour-fixture", openedAt: now - 3600000, closedAt: now, pair: "BTCUSDT", src: "binance", tf: "4h", side: "long", size: 1, entry: 100, exit: 102, stop: 99,
+            target: 102, fees: 0.2, funding: 0, pnl: 1.8, r: 1.8, reason: "target", configId: "fixture", proposalId: "fixture", approvedAt: now - 3600000, approvedBy: "owner",
+          }, "tour-fixture");
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => { db.close(); reject(tx.error); };
+        };
+      }));
+      // A second forward test, started 20 days ago (as FT-3 seeds one), so a forward-test log exists too: the reload's scan
+      // logs its trades since then.
+      await p.evaluate(() => new Promise((resolve, reject) => {
+        const rq = indexedDB.open("rsl-conf");
+        rq.onerror = () => reject(rq.error);
+        rq.onsuccess = () => {
+          const db = rq.result;
+          const store = db.transaction("preferences", "readwrite").objectStore("preferences");
+          const g = store.get("forward-tests-v1");
+          g.onsuccess = () => {
+            const doc = g.result, base = doc.items[0], DAY = 86400000, start = Date.now() - 20 * DAY;
+            const always = { ...base, id: "00000000000000e5", name: "Seeded always", startedAt: start, decisionDate: start + base.minDays * DAY, paper: false, alertOverrideAt: null,
+              strategy: { ...base.strategy, name: "Seeded always", entry: { v: 1, tfs: base.strategy.entry.tfs, root: { op: "all", items: [{ kind: "change", params: { bars: 1, op: "gte", x: -100 } }] } }, exit: null, maxBars: 2 } };
+            store.put({ version: 1, items: [...doc.items, always] }, "forward-tests-v1");
+          };
+          g.transaction.oncomplete = () => { db.close(); resolve(); };
+          g.transaction.onerror = () => { db.close(); reject(g.transaction.error); };
+        };
+      }));
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+      await p.waitForTimeout(2000);
+      const s0 = await sideState(p);
+      const manual = await p.getByRole("button", { name: "Manual", exact: true }).count();
+      const keys = s0.prefs.map(([k]) => k);
+      const seeded = {
+        trials: s0.trials.length, keys, journal: (s0.paper.paper_journal || []).length, ledger: s0.ledger.length,
+        logged: s0.prefs.filter(([k]) => k.startsWith("forward-log-v1|")).map(([, v]) => (v && v.trades ? v.trades.length : 0)),
+        strategy: JSON.stringify(s0.prefs).includes("Seeded flips"), scan: JSON.stringify(s0.prefs).includes("Seeded scan"),
+      };
+      const hasSeeds = seeded.trials >= 1 && ["lab-strategies-v1", "saved-scans", "forward-tests-v1", "alert-rules-v1"].every((k) => keys.includes(k))
+        && seeded.logged.some((n) => n > 0) && seeded.journal >= 1 && seeded.strategy && seeded.scan;
+      phase = "during";
+      // Pass 1: the whole tour, finished.
+      await openTourFromAbout(p);
+      for (let i = 0; i < 2; i++) await p.getByTestId("tour-next").click();
+      await p.getByTestId("tour-lab-meanReversion").waitFor({ timeout: 90000 });
+      await p.getByTestId("tour-next").click();
+      await p.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 });
+      await p.getByTestId("tour-next").click();
+      await p.getByTestId("tour-finish").click();
+      await p.getByTestId("tour").waitFor({ state: "detached", timeout: 5000 });
+      await p.waitForTimeout(1000);
+      const s1 = await sideState(p);
+      // Pass 2: skipped at step 4, after the Lab and the replay ran.
+      await openTourFromAbout(p);
+      for (let i = 0; i < 2; i++) await p.getByTestId("tour-next").click();
+      await p.getByTestId("tour-lab-meanReversion").waitFor({ timeout: 90000 });
+      await p.getByTestId("tour-next").click();
+      await p.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 });
+      await p.getByTestId("tour-skip").click();
+      await p.getByTestId("tour").waitFor({ state: "detached", timeout: 5000 });
+      await p.waitForTimeout(1000);
+      const s2 = await sideState(p);
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-      const newHosts = [...hosts.during].filter((h) => !hosts.before.has(h));
-      const sizes = (s) => ({ trials: s.trials.length, prefs: s.prefs.map(([k]) => k), paper: Object.fromEntries(Object.entries(s.paper).map(([k, v]) => [k, v.length])), ledger: s.ledger.length });
       const flat = (s) => new Map([...["trials", "prefs", "ledger"].flatMap((sec) => s[sec].map(([k, v]) => [`${sec}:${k}`, JSON.stringify(v)])), ...Object.entries(s.paper).flatMap(([st, rows]) => rows.map(([k, v]) => [`paper.${st}:${k}`, JSON.stringify(v)]))]);
       const changed = (x, y) => { const a = flat(x), b = flat(y); return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)); };
-      record("TOUR-3", "No side effects: after the finished tour and after a tour skipped at step 4, Strategy Lab trials, saved strategies, saved scans and scanner rules, forward tests, alert rules and the inbox, the paper book and the signal ledger are unchanged; the tour used no network host the app had not already used",
-        manual === 1 && same(snap0, snap1) && same(snap0, snap2) && newHosts.length === 0,
-        { manualRefresh: manual === 1, before: sizes(snap0), afterFinish: sizes(snap1), afterSkip: sizes(snap2), changedByFinish: changed(snap0, snap1), changedBySkip: changed(snap0, snap2), newHosts, during: [...hosts.during] });
+      const newHosts = [...hosts.during].filter((h) => !hosts.before.has(h));
+      record("TOUR-3", "No side effects on existing data: with a saved strategy, a Strategy Lab trial, a saved scan, a forward test with its log, an alert rule and a closed paper trade made beforehand, every record (trials, saved strategies and scans, scanner rules, forward tests, alert rules and inbox, the paper book, the signal ledger) is identical after a finished tour and after a tour skipped at step 4; the tour used no network host the app had not already used",
+        hasSeeds && manual === 1 && same(s0, s1) && same(s0, s2) && newHosts.length === 0,
+        { seeded, manualRefresh: manual === 1, changedByFinish: changed(s0, s1), changedBySkip: changed(s0, s2), newHosts, during: [...hosts.during] });
+
+      // TOUR-6: closed while the Lab is calculating — its worker stops and nothing is written then or later.
+      const before = p.workers().length;
+      await openTourFromAbout(p);
+      await p.getByTestId("tour-next").click();
+      const started = p.waitForEvent("worker", { timeout: 10000 }).catch(() => null);
+      await p.getByTestId("tour-next").click();
+      const w = await started;
+      const calculating = await p.getByTestId("tour-calculating").count();
+      await p.getByTestId("tour-skip").click();
+      const closed = await p.getByTestId("tour").waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+      const stopped = w ? await new Promise((ok) => { if (!p.workers().includes(w)) return ok(true); w.once("close", () => ok(true)); setTimeout(() => ok(false), 5000); }) : false;
+      await p.waitForTimeout(3000);
+      const s3 = await sideState(p);
+      const after = p.workers().length;
+      await p.waitForTimeout(3000);
+      const s4 = await sideState(p);
+      const leftovers = await p.locator('[data-testid="tour"], [data-testid^="tour-lab-"], [data-testid="tour-calculating"]').count();
+      record("TOUR-6", "Closing the tour while its Lab is still calculating stops the work: the tour's own backtest worker is terminated, nothing of the tour is left on screen, and every record is unchanged 3 s and 6 s later (no late write)",
+        !!w && calculating === 1 && closed && stopped && after === before && leftovers === 0 && same(s0, s3) && same(s0, s4) && errors.length === 0,
+        { workerStarted: !!w, calculating, closed, stopped, workers: { before, after }, leftovers, changed3s: changed(s0, s3), changed6s: changed(s0, s4), errors });
+    });
+
+    // TOUR-7: Monthly scan — rule sets know no calendar month: the steps that need them say so and nothing hangs or throws.
+    await guard(["TOUR-7"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c);
+      await c.addInitScript(legacyPrefs("1M"));
+      const p = await c.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await p.waitForTimeout(3000);
+      await openTourFromAbout(p);
+      const steps = [];
+      for (let i = 1; i <= 5; i++) {
+        if (i === 3 || i === 4) await p.waitForTimeout(2000);
+        steps.push({
+          step: await text(p.getByTestId("tour-step")), unsupported: await text(p.getByTestId("tour-unsupported")).catch(() => ""),
+          calculating: await p.getByTestId("tour-calculating").count(), labCards: await p.locator('[data-testid^="tour-lab-"]').count(),
+          verdicts: await p.getByTestId("tour-verdict").count(), label: await text(p.getByTestId("tour-replay-label")).catch(() => ""),
+        });
+        await p.getByTestId(i < 5 ? "tour-next" : "tour-finish").click();
+      }
+      const finished = await p.getByTestId("tour").waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+      const na = (s) => /^Not available on 1M: rule sets/.test(s.unsupported) && s.calculating === 0 && s.labCards === 0 && s.verdicts === 0;
+      record("TOUR-7", "Monthly scan: steps 1, 3 and 4 say plainly that they are not available on 1M (rule sets do not support it) instead of a scan, \"0 trades\" or a verdict; nothing stays on \"Calculating…\", the label \"replay, not a forward test\" stays, Next and Finish work and no page error occurs",
+        steps.length === 5 && na(steps[0]) && na(steps[2]) && na(steps[3]) && steps[3].label === "replay, not a forward test" && finished && errors.length === 0,
+        { steps, finished, errors });
     });
 
     // TOUR-5: phone width (390 px) and Arabic (right to left): the tour fits the screen and reads right to left.
