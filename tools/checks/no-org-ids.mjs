@@ -42,7 +42,8 @@ export function findGuarded(text) {
 }
 
 const SKIP = new Set(["node_modules", ".git", ".next", "target", "gen", ".turbo", "android", "ios", "confluence-terminal-2.01", "evidence"]);
-const BINARY = /\.(png|ico|icns|jpe?g|gif|webp|woff2?|ttf|otf|zip|gz|tgz|jar|keystore|jks|aab|apk|ipa|dmg|msi|exe|db|sqlite|wasm)$/i;
+// WP37 review m-7: video files (the "How scoring works" WebM) are binary too; their .vtt captions stay scanned as text.
+const BINARY = /\.(png|ico|icns|jpe?g|gif|webp|woff2?|ttf|otf|zip|gz|tgz|jar|keystore|jks|aab|apk|ipa|dmg|msi|exe|db|sqlite|wasm|webm|mp4|mkv|mov)$/i;
 
 function* walk(dir) {
   for (const e of readdirSync(dir)) {
