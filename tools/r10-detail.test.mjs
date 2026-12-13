@@ -32,3 +32,15 @@ test("a failure without a recognised line falls back to the exit status and the 
   const d = r10Detail({ status: 2, stdout: Buffer.from("> @rsl/confluence-web@2.9.0 test:fx\nsomething broke"), message: "Command failed" }, 600_000);
   assert.match(d, /^failed in test:fx: exit status 2/);
 });
+
+test("release check R10 is wired to r10Detail with the same limit as its execSync (review N-3)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(process.env.R10_RELEASE_CHECK || new URL("./release-check.mjs", import.meta.url), "utf8");
+  assert.match(src, /^import \{ r10Detail \} from "\.\/checks\/r10-detail\.mjs";$/m);
+  const start = src.indexOf("/* R10 — tests */");
+  const block = src.slice(start, src.indexOf('check("R10"', start));
+  assert.ok(start >= 0 && block.length > 0, "R10 block not found");
+  const limit = /execSync\("pnpm -s test", \{[^}]*timeout: ([\d_]+)/.exec(block)?.[1];
+  assert.ok(limit, "R10 execSync timeout not found");
+  assert.match(block, new RegExp(`catch \\(e\\) \\{ ok = false; detail = r10Detail\\(e, ${limit}\\);`));
+});
