@@ -334,16 +334,22 @@ async function completeFirstRun(page, { name = "rsLozano — Personal trading de
   await page.getByRole("button", { name: /^Next$/ }).click();
   await page.locator("section input").first().fill(operator);
   await page.getByRole("button", { name: /^Finish$/ }).click();
-  await page.waitForSelector(".rsl-brand-host .rsl-brand", { timeout: 15000 });
+  // The wizard shows a brand block of its own, so ".rsl-brand-host .rsl-brand" alone matched before the first run had
+  // ended (CI run 49146928619). Wait for the wizard to go and the terminal's header brand to show.
+  await page.waitForSelector("#wiz-title", { state: "detached", timeout: 60000 });
+  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60000 });
   // v2.10 (WP40): the wizard is now followed by the guided-tour offer (TOUR-1). The checks written before the tour
   // answer it "Not now" so they start from the same screen as before; TOUR-* pass { tour: "keep" } to test it.
   if (tour !== "keep") await dismissTourOffer(page);
 }
+/** Answers the tour offer "Not now" when the app has one pending (its own state, not a guess); throws if it never shows. */
 async function dismissTourOffer(page) {
+  const state = await page.evaluate(() => { try { return localStorage.getItem("ct-tour-v1"); } catch { return null; } });
+  if (state !== "offer") return;
   const offer = page.getByTestId("tour-offer");
-  if (!(await offer.waitFor({ timeout: 5000 }).then(() => true, () => false))) return;
+  await offer.waitFor({ timeout: 60000 });
   await page.getByTestId("tour-offer-later").click();
-  await offer.waitFor({ state: "detached", timeout: 5000 });
+  await offer.waitFor({ state: "detached", timeout: 30000 });
 }
 // v2.8 header (owner decision 16 Nov 2026, spec §3 item 9): at ≥ 1280 px the System / Light / Dark radios are one button
 // that cycles System → Light → Dark ([data-testid=theme-cycle], data-theme-current = the current choice); below 1280 px
@@ -6383,7 +6389,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await c.close();
   }
   /* ===== v2.10 (WP40): guided first run — an optional tour after the wizard, real results, no side effects ===== */
-  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5, TOUR-6, TOUR-7 */
+  /* acceptance-ids: TOUR-1, TOUR-2, TOUR-3, TOUR-4, TOUR-5, TOUR-6, TOUR-7, TOUR-8 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     // Every record of one object store as [key, value] (any key layout).
     const idbPairs = (p, db, store) => p.evaluate(([name, st]) => new Promise((resolve) => {
@@ -6760,6 +6766,39 @@ async function hdPinnedBoxes(w, h, lang) {
       record("TOUR-7", "Monthly scan: steps 1, 3 and 4 say plainly that they are not available on 1M (rule sets do not support it) instead of a scan, \"0 trades\" or a verdict; nothing stays on \"Calculating…\", the label \"replay, not a forward test\" stays, Next and Finish work and no page error occurs",
         steps.length === 5 && na(steps[0]) && na(steps[2]) && na(steps[3]) && steps[3].label === "replay, not a forward test" && finished && errors.length === 0,
         { steps, finished, errors });
+    });
+
+    // TOUR-8: on a slow device (CPU throttled 20×) the offer comes with the terminal itself — there is no moment when the
+    // page is shown while the offer is pending — and once it is answered the page takes clicks (CI run 49146928619).
+    await guard(["TOUR-8"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c);
+      await c.addInitScript(() => {
+        window.__tour8 = { gaps: 0, header: null, offer: null };
+        const pending = () => { try { return localStorage.getItem("ct-tour-v1") === "offer"; } catch { return false; } };
+        new MutationObserver(() => {
+          const t = window.__tour8, header = !!document.querySelector("header .rsl-brand-host"), offer = !!document.querySelector('[data-testid="tour-offer"]');
+          if (header && t.header === null) t.header = performance.now();
+          if (offer && t.offer === null) t.offer = performance.now();
+          if (header && !offer && pending()) t.gaps++;
+        }).observe(document, { subtree: true, childList: true });
+      });
+      const p = await c.newPage();
+      const cdp = await c.newCDPSession(p);
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await p.waitForSelector("#wiz-title", { timeout: 30000 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+      await completeFirstRun(p, { operator: "R" });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const t = await p.evaluate(() => window.__tour8);
+      const state = await tourState(p);
+      await p.getByRole("button", { name: "About" }).click({ timeout: 15000 });
+      const about = await p.getByTestId("tour-open").waitFor({ timeout: 10000 }).then(() => true, () => false);
+      const offers = await p.getByTestId("tour-offer").count();
+      record("TOUR-8", "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
+        t.gaps === 0 && t.header !== null && t.offer !== null && t.offer <= t.header && state === "dismissed" && offers === 0 && about,
+        { gaps: t.gaps, offerVsHeaderMs: t.header !== null && t.offer !== null ? Math.round(t.offer - t.header) : null, state, offers, about });
     });
 
     // TOUR-5: phone width (390 px) and Arabic (right to left): the tour fits the screen and reads right to left.
