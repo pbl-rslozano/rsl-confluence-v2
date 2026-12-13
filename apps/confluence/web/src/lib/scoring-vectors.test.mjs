@@ -10,7 +10,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ENGINE_VERSION, engineConfigId } from "./engine-config.ts";
-import { VECTOR_CASES, caseBars, computeCase, buildVectors, VECTORS_FORMAT } from "./scoring-vectors.mjs";
+import { VECTOR_CASES, caseBars, computeCase, buildVectors, VECTORS_FORMAT, stateTrace } from "./scoring-vectors.mjs";
+import { engineSource } from "./engine-source.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -67,9 +68,42 @@ ok("low-volatility cap: a STRONG score (|score| ≥ 70) shown as MODERATE", Math
 ok("strong trend: gate g = 1 (mean reversion weight 0) and a STRONG BUY", out["trend-up"]?.g === 1 && out["trend-up"]?.master === "BULLISH" && out["trend-up"]?.strength === "STRONG",
   JSON.stringify([out["trend-up"]?.g, out["trend-up"]?.master, out["trend-up"]?.strength]));
 ok("range: gate g = 0 (mean reversion at full weight)", out["range"]?.g === 0, String(out["range"]?.g));
-ok("gap: an open fair-value gap is counted", (out["gap-up"]?.indicators.find((i) => i.id === "fvg")?.value ?? 0) > 0);
+{
+  // The planted gap must add an open gap: compare with the same seed and path without it (gap 0 keeps the RNG in step).
+  const gapDef = VECTOR_CASES.find((c) => c.id === "gap-up");
+  const plain = { ...gapDef, gap: 0 };
+  const plainBars = caseBars(plain);
+  const plainOut = computeCase(plain, { t0: plainBars[0].time, intervalMs: plain.intervalMs, bars: plainBars.map((b) => [b.open, b.high, b.low, b.close, b.volume]) });
+  const withGap = out["gap-up"]?.indicators.find((i) => i.id === "fvg")?.value ?? 0;
+  const without = plainOut.indicators.find((i) => i.id === "fvg")?.value ?? 0;
+  ok("gap: the planted 6 % gap adds an open fair-value gap (vs the same series without it)", withGap > without, `${withGap} vs ${without}`);
+}
 ok("no volume: the four volume voters are excluded", ["vwap", "obv", "cmf", "mfi"].every((id) => out["no-volume"]?.indicators.find((i) => i.id === id)?.valid === false));
 ok("long series: scored on exactly ENGINE_BARS = 1000 bars", out["window-1100"]?.warmBars === 1000);
+
+console.log("\n# State trace: every indicator's state on every bar of the engine's fingerprint series");
+// Pinned per engine id. A threshold change that flips any indicator on any of the 1,021 bars fails here even when the
+// config id and the last-bar vectors do not move (the config id samples only a few aggregate outputs).
+const trace = stateTrace();
+ok("vectors carry a state trace for this engine", !!stored.stateTrace && stored.stateTrace.configId === liveId, stored.stateTrace?.configId);
+if (stored.stateTrace) {
+  ok("state trace covers the same bars", stored.stateTrace.from === trace.from && stored.stateTrace.to === trace.to && stored.stateTrace.window === trace.window,
+    JSON.stringify([stored.stateTrace.from, stored.stateTrace.to, stored.stateTrace.window]));
+  const changed = trace.perIndicator.filter((p, i) => JSON.stringify(p) !== JSON.stringify(stored.stateTrace.perIndicator[i])).map((p) => p.id);
+  ok("state trace hash unchanged (no indicator flipped on any bar)", stored.stateTrace.hash === trace.hash,
+    `stored ${stored.stateTrace.hash}, live ${trace.hash}; indicators whose counts differ: ${changed.join(", ") || "none (an exact-boundary change)"}`);
+}
+
+console.log("\n# Engine-source guard (comments and whitespace ignored)");
+const src = engineSource();
+ok("vectors carry the engine-source hash", !!stored.engineSource?.hash, "");
+if (stored.engineSource?.hash) {
+  const changedParts = src.parts.filter((p) => stored.engineSource.parts?.find((q) => q.name === p.name)?.hash !== p.hash).map((p) => p.name);
+  ok("engine source unchanged for ENGINE_VERSION " + ENGINE_VERSION, stored.engineVersion !== ENGINE_VERSION || stored.engineSource.hash === src.hash,
+    `engine code changed in ${changedParts.join(", ")} while ENGINE_VERSION is still ${ENGINE_VERSION}. Bump ENGINE_VERSION in engine-config.ts `
+      + "(new config id = new ledger cohort; owner decision) and run node scripts/gen-scoring-vectors.mjs; a refactor that keeps every vector and the "
+      + "state trace identical can be re-pinned with node scripts/gen-scoring-vectors.mjs --refactor");
+}
 
 console.log("\n# Rebuild is deterministic");
 const a = JSON.stringify(buildVectors());

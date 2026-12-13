@@ -9,12 +9,13 @@
 //
 // Every bar of an input is closed: the engine scores the last element as the newest closed candle (the
 // data layer has already dropped the forming one, market-client.ts dropUnclosed).
-import { writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { runConfluence } from "./indicators.ts";
 import { scoreSeries } from "./scan-pipeline.ts";
-import { ENGINE_VERSION, ENGINE_BARS, engineConfigId } from "./engine-config.ts";
+import { ENGINE_VERSION, ENGINE_BARS, MIN_ENGINE_BARS, engineConfigId, fingerprintSeries, hash64 } from "./engine-config.ts";
 import { SCORING_MATHS } from "./scoring-maths.ts";
+import { engineSource } from "./engine-source.mjs";
 
 export const VECTORS_FORMAT = 1;
 const H = 3_600_000;
@@ -113,6 +114,34 @@ export function computeCase(def, input) {
   };
 }
 
+/**
+ * State trace (WP38 fix wave): every indicator's state (B bull, S bear, N neutral, x invalid) on every bar of the
+ * engine's own fingerprint series (engine-config.ts fingerprintSeries, 1,100 hourly bars), scoring bars
+ * MIN_ENGINE_BARS … 1,100 on a window of at most ENGINE_BARS — 1,021 evaluations. A threshold change that flips
+ * any indicator on any of those bars changes the hash, even when the config id does not.
+ */
+export function stateTrace() {
+  const series = fingerprintSeries();
+  const code = { BULLISH: "B", BEARISH: "S", NEUTRAL: "N" };
+  const per = SCORING_MATHS.map((r) => ({ id: r.id, bull: 0, bear: 0, neutral: 0, invalid: 0, flips: 0 }));
+  const prev = [];
+  const rows = [];
+  for (let n = MIN_ENGINE_BARS; n <= series.length; n++) {
+    const c = runConfluence(series.slice(Math.max(0, n - ENGINE_BARS), n), { volumeAvailable: true, intervalMs: H });
+    let row = "";
+    c.indicators.forEach((ind, i) => {
+      const ch = ind.valid ? code[ind.state] : "x";
+      const p = per[i];
+      if (ch === "B") p.bull++; else if (ch === "S") p.bear++; else if (ch === "N") p.neutral++; else p.invalid++;
+      if (prev[i] !== undefined && prev[i] !== ch) p.flips++;
+      prev[i] = ch;
+      row += ch;
+    });
+    rows.push(row);
+  }
+  return { series: "fingerprintSeries", from: MIN_ENGINE_BARS, to: series.length, window: ENGINE_BARS, configId: engineConfigId(), hash: hash64(rows.join("\n")), perIndicator: per };
+}
+
 /** The whole vectors document. */
 export function buildVectors() {
   return {
@@ -123,6 +152,8 @@ export function buildVectors() {
     note: "Golden vectors for the Classic engine. Each input is a list of closed bars [open, high, low, close, volume]; bar i opens at t0 + i × intervalMs (UTC ms). "
       + "output is the engine's result on the last bar: per-indicator value, state and vote (+1, −1, 0; null = invalid or informational), the four voting blocs, "
       + "the efficiency ratio er and gate g, the score and its label. See docs/scoring-maths.md.",
+    engineSource: engineSource(),
+    stateTrace: stateTrace(),
     cases: VECTOR_CASES.map((def) => {
       const bars = caseBars(def);
       const input = { t0: bars[0].time, intervalMs: def.intervalMs, path: def.path, bars: bars.map((b) => [b.open, b.high, b.low, b.close, b.volume]) };
@@ -145,6 +176,19 @@ if (outIdx > 0) {
   const target = process.argv[outIdx + 1];
   if (!target) throw new Error("--write needs a path");
   const doc = buildVectors();
+  const old = existsSync(target) ? JSON.parse(readFileSync(target, "utf8")) : null;
+  // Engine-source guard: the same ENGINE_VERSION must mean the same scoring code. Only a refactor proven to keep
+  // every vector and the state trace identical may be re-pinned without a version bump.
+  if (old && old.engineVersion === doc.engineVersion && old.engineSource?.hash && old.engineSource.hash !== doc.engineSource.hash) {
+    const same = JSON.stringify(old.cases) === JSON.stringify(doc.cases) && old.stateTrace?.hash === doc.stateTrace.hash;
+    if (!process.argv.includes("--refactor") || !same) {
+      console.error(`Engine code changed but ENGINE_VERSION is still ${doc.engineVersion}. `
+        + (process.argv.includes("--refactor") ? "--refactor refused: the vectors or the state trace changed, so behaviour changed. " : "")
+        + "Bump ENGINE_VERSION in engine-config.ts (a new config id starts a new ledger cohort: owner decision) and run this again. "
+        + "A refactor that keeps every output identical: run with --refactor.");
+      process.exit(1);
+    }
+  }
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, formatVectors(doc));
   console.log(`wrote ${doc.cases.length} cases for engine ${doc.engineVersion} (${doc.configId}) to ${target}`);
