@@ -30,7 +30,8 @@ export type HowScoringRow = TourRow;
 const BLOC_KEY: Record<string, string> = { trend: "detail.blocTrend", meanReversion: "detail.blocMeanReversion", breakout: "detail.blocBreakout", flow: "detail.blocFlow" };
 const VOTE_KEY: Record<Vote, string> = { bull: "hsw.v.bull", bear: "hsw.v.bear", neutral: "hsw.v.neutral", invalid: "hsw.v.invalid", off: "hsw.v.off" };
 const VOTE_TONE: Record<Vote, string> = { bull: "text-emerald-300", bear: "text-rose-300", neutral: "text-zinc-300", invalid: "text-zinc-500", off: "text-zinc-500" };
-const signed = (x: number, d: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(d)}`;
+// Signs as the list shows scores ("+76", "-76").
+const signed = (x: number, d: number) => `${x > 0 ? "+" : x < 0 ? "-" : ""}${Math.abs(x).toFixed(d)}`;
 const scoreText = (s: number) => `${s > 0 ? "+" : ""}${s}`;
 function fmtPx(p: number): string {
   if (!Number.isFinite(p)) return "—";
@@ -101,7 +102,7 @@ function HowScoringDialog({ rows, source, sourceLabel, tf, profile, scanning, on
           <ul className="grid gap-2 sm:grid-cols-2" data-testid="hsw-blocs">
             {model.blocs.map((b) => (
               <li key={b.bloc} data-testid="hsw-bloc" data-bloc={b.bloc} data-size={b.members.length} data-weight={b.weight} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
-                <p className="font-semibold">{t(BLOC_KEY[b.bloc] ?? b.bloc)} · {b.members.length} · <span className="font-normal text-zinc-300">{weightText(b.weight)}</span></p>
+                <p className="font-semibold">{t(BLOC_KEY[b.bloc] ?? b.bloc)} · {b.members.length} · <span className="whitespace-nowrap font-normal text-zinc-300">{weightText(b.weight)}</span></p>
                 <ul className="mt-1 flex flex-wrap gap-1 text-xs">
                   {model.voting.filter((v) => v.bloc === b.bloc).map((v) => (
                     <li key={v.id} data-testid="hsw-voter" data-id={v.id} className="rounded border border-zinc-700 px-1.5 py-0.5"><bdi>{v.name}</bdi></li>

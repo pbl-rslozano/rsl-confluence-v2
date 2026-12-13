@@ -6585,7 +6585,8 @@ async function hdPinnedBoxes(w, h, lang) {
 
     // TOUR-3, TOUR-6: the user already has data, made through the app, and the tour must leave every record as it was —
     // after a finished tour, after one skipped at step 4, and after one closed while its Lab is still calculating.
-    await guard(["TOUR-3", "TOUR-6"], async (open) => {
+    // v2.10 (WP37): HSW-4 extends this seeded comparison to the "How scoring works" page (its worked example and replay).
+    await guard(["TOUR-3", "TOUR-6", "HSW-4"], async (open) => {
       const c = await newContext(browser);
       open.push(c);
       await mockExchanges(c);
@@ -6730,6 +6731,35 @@ async function hdPinnedBoxes(w, h, lang) {
       record("TOUR-6", "Closing the tour while its Lab is still calculating stops the work: the tour's own backtest worker is terminated, nothing of the tour is left on screen, and every record is unchanged 3 s and 6 s later (no late write)",
         !!w && calculating === 1 && closed && stopped && after === before && leftovers === 0 && same(s0, s3) && same(s0, s4) && errors.length === 0,
         { workerStarted: !!w, calculating, closed, stopped, workers: { before, after }, leftovers, changed3s: changed(s0, s3), changed6s: changed(s0, s4), errors });
+
+      // HSW-4 (v2.10 WP37): How scoring works — the worked example and the replay leave every record as it was (same
+      // seeded comparison), request no candles and use no new host.
+      let candleReq = 0;
+      const countCandles = (r) => { const u = new URL(r.url()); if (/(^|\.)(binance\.vision|bybit\.com|bitget\.com)$/.test(u.hostname) && !/ticker|depth/.test(u.pathname)) candleReq++; };
+      c.on("request", countCandles);
+      await p.getByRole("button", { name: "About", exact: true }).click();
+      await p.getByTestId("hsw-open").click();
+      const hsw = p.getByTestId("hsw");
+      await hsw.waitFor({ timeout: 10000 });
+      await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
+      const exMatch = await hsw.getByTestId("hsw-ex-scan").getAttribute("data-match");
+      await hsw.getByTestId("hsw-replay-run").click();
+      await hsw.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 });
+      const hswReplay = {
+        label: await text(hsw.getByTestId("tour-replay-label")),
+        verdicts: await hsw.locator("[data-verdict]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-verdict"), e.querySelector('[data-testid="tour-verdict"]')?.textContent ?? ""])),
+      };
+      await hsw.getByTestId("hsw-close").click();
+      const hswClosed = await hsw.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+      await p.waitForTimeout(3000);
+      c.off("request", countCandles);
+      const s5 = await sideState(p);
+      const verdictName = { passed: "PASS", failed: "FAIL", short: "NOT DECIDED" };
+      const newHosts5 = [...hosts.during].filter((h) => !hosts.before.has(h));
+      record("HSW-4", "How scoring works leaves no trace: with the same seeded records as TOUR-3, opening it, its worked example and its strategy replay (labelled \"replay, not a forward test\", a real verdict PASS / FAIL / NOT DECIDED for each of the 2 strategies) leave every record identical (trials, strategies, scans, forward tests, alert rules, paper book, signal ledger), load no candles and use no new host",
+        hasSeeds && same(s0, s5) && candleReq === 0 && newHosts5.length === 0 && exMatch === "1" && hswClosed
+          && hswReplay.label === "replay, not a forward test" && hswReplay.verdicts.length === 2 && hswReplay.verdicts.every(([v, l]) => verdictName[v] === l.trim()) && errors.length === 0,
+        { changed: changed(s0, s5), candleReq, newHosts: newHosts5, exMatch, hswReplay, hswClosed, errors });
     });
 
     // TOUR-7: Monthly scan — rule sets know no calendar month: the steps that need them say so and nothing hangs or throws.
@@ -6797,6 +6827,191 @@ async function hdPinnedBoxes(w, h, lang) {
       record("TOUR-5", "Phone (390 px) in Arabic: each of the 5 tour steps fits the screen with no sideways scrolling, lays out right to left with Arabic text, and axe finds no critical/serious violation",
         steps.length === 5 && steps.every((s) => s.left >= 0 && s.right <= s.vw && s.overflowX <= 0 && s.dir === "rtl" && /[؀-ۿ]/.test(s.title)) && ax.length === 0,
         { steps, ax, label });
+    });
+  }
+  /* ===== v2.10 (WP37): How scoring works — built from the live engine, a worked example on a real closed candle ===== */
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
+    const text = async (loc) => ((await loc.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+    const focusedId = (p) => p.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? null);
+    const hswGuard = async (ids, fn) => {
+      const n0 = results.length, open = [];
+      try { await fn(open); } catch (e) {
+        for (const id of ids) if (!results.slice(n0).some((r) => r.id === id)) record(id, "How scoring works check could not finish", false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
+      } finally { for (const c of open) await c.close().catch(() => null); }
+    };
+    const axeOn = (p) => p.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="hsw"]'), { resultTypes: ["violations"] })).violations.filter((v) => v.impact === "critical" || v.impact === "serious").map((v) => v.id));
+    // The score the scan's table shows for a pair (its ScorePill), read from the list itself.
+    const tableScore = (p, pair) => p.evaluate((pr) => {
+      const tr = [...document.querySelectorAll("main tbody tr")].find((r) => [...r.querySelectorAll("span")].some((s) => s.textContent.trim() === pr));
+      return tr ? (tr.querySelector('span[class*="min-w-[52px]"]')?.textContent ?? "").trim() : null;
+    }, pair);
+    // The worked example as shown: its pair, the votes, each bloc's contribution, the final score, the forming candle.
+    const exampleOf = (p) => p.evaluate(() => {
+      const ex = document.querySelector('[data-testid="hsw-example"]');
+      if (!ex) return null;
+      const blocs = [...ex.querySelectorAll('[data-testid="hsw-ex-bloc"]')].map((b) => ({ bloc: b.getAttribute("data-bloc"), c: Number(b.getAttribute("data-contribution")), votes: b.querySelectorAll("ul > li").length }));
+      const forming = ex.querySelector('[data-testid="hsw-forming"]');
+      const fc = ex.querySelector('[data-testid="hsw-forming-candle"]');
+      return {
+        pair: ex.getAttribute("data-pair"), blocs, score: Number(ex.querySelector('[data-testid="hsw-ex-score"]')?.getAttribute("data-score")),
+        scoreText: ex.querySelector('[data-testid="hsw-ex-score"]')?.textContent ?? "", match: ex.querySelector('[data-testid="hsw-ex-scan"]')?.getAttribute("data-match"),
+        forming: forming ? { counted: forming.getAttribute("data-counted"), text: forming.textContent } : null,
+        formingCandle: fc ? { opacity: Number(getComputedStyle(fc).opacity), dashed: !!(fc.getAttribute("stroke-dasharray") || fc.querySelector("[stroke-dasharray]")) } : null,
+        candles: ex.querySelectorAll('[data-testid="hsw-candles"] > g').length,
+      };
+    });
+
+    // HSW-1, HSW-2, HSW-3, HSW-5 (desktop): one session after a normal first run and scan.
+    await hswGuard(["HSW-1", "HSW-2", "HSW-3", "HSW-5"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c);
+      const p = await c.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+      const hsw = p.getByTestId("hsw");
+      // HSW-1: from About → Help (next to Take the tour), and from the scoring profile editor; focus and keyboard.
+      const aboutBtn = p.getByRole("button", { name: "About", exact: true });
+      await aboutBtn.click();
+      const helpButtons = await p.getByTestId("about-help").getByRole("button").allTextContents();
+      await p.getByTestId("hsw-open").click();
+      await hsw.waitFor({ timeout: 10000 });
+      await p.waitForTimeout(300);
+      const fromAbout = { focus: await focusedId(p), title: await text(p.getByTestId("hsw-title")), aboutOpen: await p.getByRole("dialog", { name: "About" }).count(), role: await hsw.getAttribute("role") };
+      for (let i = 0; i < 8; i++) await p.keyboard.press("Tab");
+      const tabInside = await p.evaluate(() => !!document.activeElement?.closest('[data-testid="hsw"]'));
+      await p.keyboard.press("Escape");
+      const escClosed = await hsw.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+      await p.waitForTimeout(300);
+      const backToAbout = await p.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? null);
+      const profileBtn = p.getByRole("button", { name: /^Scoring profile · / });
+      await profileBtn.click();
+      await p.getByTestId("hsw-open-profile").click();
+      await hsw.waitFor({ timeout: 10000 });
+      await p.waitForTimeout(300);
+      const fromProfile = { focus: await focusedId(p), editorOpen: await p.locator('section[aria-label="Scoring profile editor"]').count() };
+      record("HSW-1", "\"How scoring works\" opens from About → Help (next to \"Take the tour\"; About closes) and from the scoring profile editor, as a dialog with focus on its heading; Tab stays inside, Esc closes it and focus returns to the control that opened it",
+        helpButtons.includes("Take the tour") && helpButtons.includes("How scoring works") && fromAbout.focus === "hsw-title" && fromAbout.title === "How scoring works" && fromAbout.aboutOpen === 0 && fromAbout.role === "dialog"
+          && tabInside && escClosed && /^About$/.test(backToAbout ?? "") && fromProfile.focus === "hsw-title" && fromProfile.editorOpen === 0,
+        { helpButtons, fromAbout, tabInside, escClosed, backToAbout, fromProfile });
+
+      // HSW-2: what the page states is the live engine — 18 voting + 3 informational indicators, 4 blocs, engine id, v2.
+      await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
+      const engine = await p.evaluate(() => {
+        const d = document.querySelector('[data-testid="hsw"]');
+        return {
+          voters: [...d.querySelectorAll('[data-testid="hsw-voter"]')].map((e) => e.getAttribute("data-id")),
+          info: [...d.querySelectorAll('[data-testid="hsw-info-ind"]')].map((e) => e.textContent.trim()),
+          blocs: [...d.querySelectorAll('[data-testid="hsw-bloc"]')].map((e) => [e.getAttribute("data-bloc"), Number(e.getAttribute("data-size")), e.getAttribute("data-weight")]),
+          id: d.querySelector('[data-testid="hsw-engine-id"]')?.textContent ?? "",
+          v2: d.querySelector('[data-testid="hsw-v2"]')?.textContent ?? "",
+          closed: d.querySelector('[data-section="closed"]')?.textContent ?? "",
+          never: d.querySelector('[data-testid="hsw-never"]')?.textContent ?? "",
+          sections: [...d.querySelectorAll('[data-testid="hsw-section"] h3')].map((h) => h.textContent),
+          last: [...d.children].filter((e) => e.offsetParent !== null || e.getClientRects().length).at(-1)?.textContent ?? "",
+        };
+      });
+      await hsw.getByTestId("hsw-close").click();
+      await hsw.waitFor({ state: "detached", timeout: 5000 });
+      await profileBtn.click();
+      const editorId = await text(p.locator('section[aria-label="Scoring profile editor"] code').first());
+      await profileBtn.click();
+      record("HSW-2", "The page is the live engine: 18 voting indicators in 4 blocs (trend 9, mean reversion 4, breakout 2, flow 3; every bloc weight 1, mean reversion 1 − g), 3 informational indicators, the closed-candle rule over 1,000 candles, the engine id equal to the one the scoring profile shows (5c30b5c39f5ba3f2), Confluence v2 cv2-1.0.0 named as a separate score, \"never a vote, never an order\", the credit last",
+        engine.voters.length === 18 && new Set(engine.voters).size === 18 && engine.info.length === 3 && engine.info.some((x) => /^ATR/.test(x))
+          && JSON.stringify(engine.blocs) === JSON.stringify([["trend", 9, "equal"], ["meanReversion", 4, "gated"], ["breakout", 2, "equal"], ["flow", 3, "equal"]])
+          && /1000 closed candles/.test(engine.closed) && /forming never votes/.test(engine.closed)
+          && engine.id === editorId && engine.id === "5c30b5c39f5ba3f2" && /^Confluence v2 \(cv2-1\.0\.0, id [0-9a-f]{16}\) is a separate, second score/.test(engine.v2)
+          && /never vote in this score/.test(engine.never) && /trading is on paper only/.test(engine.never) && engine.sections.length === 7 && engine.last === "Created by rsLozano",
+        { ...engine, editorId });
+
+      // HSW-3: the worked example — the scan's top row, then another pair: its score equals the list's, the bloc
+      // contributions add up to it, 18 votes, and the forming candle greyed out and not counted.
+      await aboutBtn.click();
+      await p.getByTestId("hsw-open").click();
+      await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
+      const ex1 = await exampleOf(p);
+      const list1 = await tableScore(p, ex1?.pair ?? "");
+      const other = await hsw.getByTestId("hsw-ex-pair").evaluate((s, cur) => [...s.options].map((o) => o.value).find((v) => v !== cur) ?? null, ex1?.pair ?? "");
+      if (other) await hsw.getByTestId("hsw-ex-pair").selectOption(other);
+      await p.waitForFunction((pr) => document.querySelector('[data-testid="hsw-example"]')?.getAttribute("data-pair") === pr, other, { timeout: 5000 }).catch(() => null);
+      const ex2 = await exampleOf(p);
+      const list2 = await tableScore(p, ex2?.pair ?? "");
+      const exOk = (ex, list) => !!ex && ex.blocs.length === 4 && ex.blocs.reduce((n, b) => n + b.votes, 0) === 18 && Math.round(ex.blocs.reduce((s, b) => s + b.c, 0)) === ex.score
+        && list === `${ex.score > 0 ? "+" : ""}${ex.score}` && ex.match === "1" && new RegExp(`→ ${list.replace("+", "\\+")} · `).test(ex.scoreText)
+        && ex.forming?.counted === "false" && /not counted/.test(ex.forming.text) && !!ex.formingCandle && ex.formingCandle.opacity < 1 && ex.formingCandle.dashed && ex.candles >= 2;
+      const top = await p.evaluate(() => [...document.querySelectorAll("main tbody tr")][0]?.querySelectorAll("span.block")[1]?.textContent?.trim() ?? null);
+      await p.screenshot({ path: path.join(OUT, "hsw-example-1366.png") });
+      record("HSW-3", "Worked example on a real closed candle: the scan's top row by default, and another pair when chosen — its 18 votes grouped by bloc, each bloc's contribution adding up to the final score, the final score equal to the score the list shows for that pair, and the forming candle drawn greyed out (dashed) and labelled \"not counted\"",
+        exOk(ex1, list1) && exOk(ex2, list2) && ex1.pair === top && !!other && ex2.pair === other,
+        { ex1, list1, ex2, list2, top });
+
+      // HSW-5 (desktop): axe on the whole page, the replay included.
+      await hsw.getByTestId("hsw-replay-run").click();
+      await hsw.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 }).catch(() => null);
+      await p.addScriptTag({ content: AXE });
+      const axDesk = await axeOn(p);
+      await hsw.getByTestId("hsw-close").click();
+      // Phone width (390 px) in Arabic, right to left.
+      const c2 = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      open.push(c2);
+      await mockExchanges(c2);
+      const p2 = await c2.newPage();
+      p2.on("pageerror", (e) => errors.push(String(e)));
+      await p2.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p2, { operator: "R" });
+      await waitRows(p2);
+      await p2.getByRole("button", { name: /^Language:/ }).click();
+      await p2.locator("#rsl-lang-ar").click();
+      await p2.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl", null, { timeout: 10000 });
+      await p2.getByTestId("more-controls").click();
+      await p2.getByRole("button", { name: "حول", exact: true }).click();
+      await p2.getByTestId("hsw-open").click();
+      const h2 = p2.getByTestId("hsw");
+      await h2.waitFor({ timeout: 10000 });
+      await h2.getByTestId("hsw-example").waitFor({ timeout: 15000 }).catch(() => null);
+      await h2.getByTestId("hsw-replay-run").click();
+      await h2.getByTestId("tour-replay-meanReversion").waitFor({ timeout: 60000 }).catch(() => null);
+      const phone = await h2.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const wide = [...el.querySelectorAll("*")].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.left < r.left - 1 || b.right > r.right + 1); }).length;
+        return { left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth, overflowX: el.scrollWidth - el.clientWidth, wide, dir: getComputedStyle(el).direction, title: el.querySelector('[data-testid="hsw-title"]')?.textContent ?? "", credit: el.querySelector('[data-testid="hsw-credit"]')?.textContent ?? "", pageX: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      await h2.getByTestId("hsw-example").scrollIntoViewIfNeeded().catch(() => null);
+      await p2.screenshot({ path: path.join(OUT, "hsw-example-390-ar.png") });
+      await p2.addScriptTag({ content: AXE });
+      const axPhone = await axeOn(p2);
+      record("HSW-5", "Accessible on desktop and on a phone in Arabic: axe finds no critical/serious violation on the whole page (worked example and replay shown) at 1366 px and at 390 px right to left; at 390 px the page fits the screen with no sideways scrolling, reads right to left with Arabic text, and the credit stays untranslated",
+        axDesk.length === 0 && axPhone.length === 0 && phone.left >= 0 && phone.right <= phone.vw && phone.overflowX <= 0 && phone.wide === 0 && phone.pageX <= 0
+          && phone.dir === "rtl" && /[؀-ۿ]/.test(phone.title) && phone.credit === "Created by rsLozano" && errors.length === 0,
+        { axDesk, axPhone, phone, errors });
+    });
+
+    // HSW-6: no scan data yet — the page says so and offers the scan; never a made-up number; the example appears with the rows.
+    await hswGuard(["HSW-6"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      await mockExchanges(c, null, { klineDelayMs: 6000 });
+      const p = await c.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      const rowsBefore = await p.locator("main tbody tr button").count();
+      await p.getByRole("button", { name: "About", exact: true }).click();
+      await p.getByTestId("hsw-open").click();
+      const hsw = p.getByTestId("hsw");
+      await hsw.waitFor({ timeout: 10000 });
+      const none = { shown: await hsw.getByTestId("hsw-ex-none").count(), text: await text(hsw.getByTestId("hsw-ex-none")), example: await hsw.getByTestId("hsw-example").count(), button: await text(hsw.getByTestId("hsw-ex-run")) };
+      const appeared = await hsw.getByTestId("hsw-example").waitFor({ timeout: 60000 }).then(() => true, () => false);
+      const ex = appeared ? await exampleOf(p) : null;
+      record("HSW-6", "Before any scan data is loaded the worked example says so (\"No scan data … this page never shows made-up numbers\") with a Run the scan button (Scanning… while the scan runs) and shows no votes or score; when the scan's rows arrive the example shows a real candle whose score matches the list",
+        rowsBefore === 0 && none.shown === 1 && none.example === 0 && /never shows made-up numbers/.test(none.text) && /^(Run the scan|Scanning…)$/.test(none.button)
+          && appeared && ex?.match === "1" && errors.length === 0,
+        { rowsBefore, none, appeared, ex: ex && { pair: ex.pair, score: ex.score, match: ex.match }, errors });
     });
   }
   /* acceptance-ids: HD-1 — two-line header control ribbon at ≥ 1280 px (owner decision 16 Nov 2026, spec §3 item 9) */
