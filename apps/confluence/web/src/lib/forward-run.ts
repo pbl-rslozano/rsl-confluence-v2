@@ -8,7 +8,7 @@
 import type { Kline } from "./indicators";
 import type { TfSeries } from "./conditions";
 import { tfMs } from "./conditions-tf";
-import { costsFor, type AssetClass } from "./ledger-metrics";
+import { costsForPair, type AssetClass } from "./ledger-metrics";
 import { htfFromBase } from "./rule-scan";
 import { engineSeries } from "./strategy-run";
 import type { ScoringProfile } from "./scoring-profile";
@@ -61,14 +61,14 @@ export function forwardHeartbeat(
       if (!row || row.klines.length < 2) continue;
       const s = strategySeries(ft, row, opts.htf, opts.profile);
       series.set(pair, s);
-      log = mergeShadow(log, shadowTrades(ft, pair, s, costsFor(ft.source, row.assetClass), log), ft);
+      log = mergeShadow(log, shadowTrades(ft, pair, s, costsForPair(ft.source, row.assetClass, pair), log), ft);
     }
     if (JSON.stringify(log) !== JSON.stringify(before)) { out[key] = log; changed.push(key); }
     const status = forwardProgress(ft, log, opts.now).status;
     if (!ft.paper || status === "failed" || status === "stopped") continue;
     for (const [pair, s] of series) {
       const row = byPair.get(pair)!;
-      if (entryOnLastBar(ft, pair, s, costsFor(ft.source, row.assetClass), log)) {
+      if (entryOnLastBar(ft, pair, s, costsForPair(ft.source, row.assetClass, pair), log)) {
         entries.push({ key, name: ft.name, pair, side: ft.strategy.side, barTime: row.klines[row.klines.length - 1].time });
       }
     }

@@ -8,6 +8,7 @@ import {
   STOP_ATR_PERIOD, WF_PERIODS, defaultStrategy,
 } from "./strategy.ts";
 import { runBacktestRequest } from "./strategy-run.ts";
+import { costsForPair as labCosts } from "./ledger-metrics.ts";
 import { handleWorkerRequest } from "./report-handlers.ts";
 
 let passed = 0, failed = 0;
@@ -153,6 +154,11 @@ console.log("\n# worker request: engine-backed entry on the scan's fixed window"
   ok("the report worker's backtest message returns the same result", viaWorker.id === 7 && JSON.stringify(viaWorker.backtest) === JSON.stringify(direct));
   ok("trials count reaches the deflated Sharpe", direct.summary.trials === 2);
 }
+
+console.log("\n# costs per pair (F2, K-Dense MTF audit)");
+ok("Upbit KRW pair uses the KRW fee (5 bp), not the 25 bp default", labCosts("upbit", "crypto", "BTCKRW").feeBps === 5, String(labCosts("upbit", "crypto", "BTCKRW").feeBps));
+ok("Upbit BTC-quoted pair keeps the default fee", labCosts("upbit", "crypto", "SOLBTC").feeBps === 25);
+ok("other venues unchanged", labCosts("binance", "crypto", "BTCUSDT").feeBps === 10 && labCosts("binance", "crypto", "BTCUSDT").slipBps === 5);
 
 console.log("\n# engine untouched");
 ok("engine config id is still 5c30b5c39f5ba3f2", engineConfigId() === "5c30b5c39f5ba3f2");

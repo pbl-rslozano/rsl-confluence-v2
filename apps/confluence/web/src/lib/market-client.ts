@@ -128,6 +128,7 @@ import { normalizePublicTrades, type PublicTrade } from "./order-flow";
  * ----------------------------------------------------------------------------
  */
 import { macdHistogram, type Kline, type MacdHistogramPoint } from "./indicators";
+import { weekAligned } from "./week-edge";
 import { priorityOrder, runTiers } from "./progressive-scan";
 import { createRateGate, monotonicClock, type RateClock, type RateGate } from "./rate-gate";
 import { classifySymbol, inClass, type AssetClassFilter } from "./asset-classes";
@@ -1099,7 +1100,7 @@ async function fetchBinanceKlines(symbol: string, interval: string, signal?: Abo
     ? aggregateKlines(closed, syntheticDays, baseMs).slice(-clampLimit(bars))
     : closed;
   assertFresh(finalSeries, INTERVAL_MS[interval] ?? baseMs, symbol);
-  return finalSeries;
+  return weekAligned(finalSeries, interval); // v2.10 (F3): native weeks open Monday 00:00 UTC
 }
 
 function bybitInterval(interval: string): { interval: string; aggregate?: number; baseMs: number } {
@@ -1188,7 +1189,7 @@ async function fetchBybitKlines(
     ? aggregateKlines(closed, mapped.aggregate, mapped.baseMs).slice(-clampLimit(bars))
     : closed;
   assertFresh(finalSeries, INTERVAL_MS[interval] ?? mapped.baseMs, symbol);
-  return finalSeries;
+  return weekAligned(finalSeries, interval); // v2.10 (F3): native weeks open Monday 00:00 UTC
 }
 
 function bitgetGranularity(interval: string): { granularity: string; aggregate?: number; baseMs: number } {
@@ -1303,7 +1304,7 @@ async function fetchBitgetKlines(symbol: string, interval: string, signal?: Abor
     ? aggregateKlines(closed, mapped.aggregate, mapped.baseMs).slice(-clampLimit(bars))
     : closed;
   assertFresh(finalSeries, INTERVAL_MS[interval] ?? mapped.baseMs, symbol);
-  return finalSeries;
+  return weekAligned(finalSeries, interval); // v2.10 (F3): native weeks open Monday 00:00 UTC
 }
 
 /* ---------------------------------------------------------------------------
@@ -1357,7 +1358,7 @@ async function fetchCoinsphKlines(symbol: string, interval: string, signal?: Abo
   const closed = dropUnclosed(parsed, baseMs);
   const finalSeries = syntheticDays ? aggregateKlines(closed, syntheticDays, baseMs).slice(-clampLimit(bars)) : closed;
   assertFresh(finalSeries, INTERVAL_MS[interval] ?? baseMs, symbol);
-  return finalSeries;
+  return weekAligned(finalSeries, interval); // v2.10 (F3): native weeks open Monday 00:00 UTC
 }
 
 /**

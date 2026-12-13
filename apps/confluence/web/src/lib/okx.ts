@@ -26,6 +26,7 @@ import type { Kline } from "./indicators";
 import { inClass, type AssetClassFilter } from "./asset-classes";
 import { DEFAULT_QUOTE, rememberPairs, type QuoteMode } from "./quotes";
 import { venueIdOf, venueSymbol } from "./venue-ids";
+import { weekAligned } from "./week-edge";
 import { createRateGate, realClock, type RateClock } from "./rate-gate";
 import {
   INSTRUMENT_TTL_MS, INTERVAL_MS, OKX_BASE, RateLimitError, SYNTHETIC_DAY_INTERVALS, aggregateKlines, assertFresh,
@@ -177,7 +178,7 @@ export async function fetchOkxKlines(
     ? aggregateKlines(closed, mapped.aggregate, mapped.baseMs).slice(-clampLimit(bars))
     : closed.slice(-want);
   assertFresh(finalSeries, INTERVAL_MS[interval] ?? mapped.baseMs, symbol);
-  return finalSeries;
+  return weekAligned(finalSeries, interval); // v2.10 (F3): native weeks open Monday 00:00 UTC
 }
 
 /**
