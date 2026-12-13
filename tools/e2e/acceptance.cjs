@@ -6373,6 +6373,116 @@ async function hdPinnedBoxes(w, h, lang) {
       { lineText, listRows: listBefore.length, listSame: JSON.stringify(listBefore) === JSON.stringify(listAfter), miniBefore, miniAfter, persisted, stillChecked, goneLines, storedOff });
     await c.close();
   }
+  /* ===== v2.10 WP38 step 1: "Scoring maths" page, rendered from the live engine constants (display only) ===== */
+  /* acceptance-ids: SM-1, SM-2, SM-3 */
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
+    const SM_VOTING = ["sma", "ema", "macd", "adx", "psar", "ichimoku", "supertrend", "rsi", "stochastic", "cci", "williams", "ao", "mfi", "bollinger", "keltner", "vwap", "obv", "cmf"];
+    const SM_INFO = ["atr", "stddev", "fvg"];
+    const smRead = (p) => p.locator('[data-testid="scoring-maths"]').evaluate((d) => ({
+      rows: [...d.querySelectorAll('[data-testid="sm-row"]')].map((r) => ({ id: r.dataset.id, voting: r.dataset.voting === "1", bull: r.querySelector('[data-testid="sm-bull"]')?.textContent ?? null, bear: r.querySelector('[data-testid="sm-bear"]')?.textContent ?? null })),
+      blocs: [...d.querySelectorAll('[data-testid="sm-bloc"]')].map((b) => `${b.dataset.bloc}:${b.querySelectorAll('[data-testid="sm-row"]').length}`).join(","),
+      title: d.querySelector("h2")?.textContent ?? "",
+      text: d.innerText,
+      gate: d.querySelector('[data-testid="sm-gate"]')?.textContent ?? "",
+      bands: d.querySelector('[data-testid="sm-bands"]')?.textContent ?? "",
+      v2: d.querySelector('[data-testid="sm-v2"]')?.textContent ?? "",
+      doc: d.querySelector('[data-testid="sm-doc"]')?.getAttribute("href") ?? "",
+      docTarget: d.querySelector('[data-testid="sm-doc"]')?.getAttribute("target") ?? "",
+      formulasLtr: [...d.querySelectorAll('[data-testid="sm-row"] dd')].every((x) => x.getAttribute("dir") === "ltr"),
+      overflowX: d.scrollWidth - d.clientWidth,
+      pageOverflowX: document.documentElement.scrollWidth - window.innerWidth,
+      dir: document.documentElement.dir,
+    }));
+    const smShapeOk = (s) => s.rows.length === 21 && JSON.stringify(s.rows.filter((r) => r.voting).map((r) => r.id).sort()) === JSON.stringify([...SM_VOTING].sort())
+      && JSON.stringify(s.rows.filter((r) => !r.voting).map((r) => r.id)) === JSON.stringify(SM_INFO)
+      && s.blocs === "trend:9,meanReversion:4,breakout:2,flow:3" && s.rows.filter((r) => r.voting).every((r) => r.bull && r.bear)
+      && s.rows.filter((r) => !r.voting).every((r) => r.bull === null && r.bear === null);
+    const rowsText = (p) => p.evaluate(() => [...document.querySelectorAll("tbody tr")].slice(0, 10).map((r) => r.innerText));
+    const unrendered = (text) => /\{(version|id|bars|min|first|last|n|total|pct)\}/.test(text);
+
+    /* SM-1: desktop, English */
+    {
+      const c = await newContext(browser, { reducedMotion: "reduce", serviceWorkers: "block", deviceScaleFactor: 1 });
+      await rdMock(c);
+      const p = await c.newPage();
+      const pageErrors = [];
+      p.on("pageerror", (e) => pageErrors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector("header .animate-spin"), null, { timeout: 30000 }).catch(() => null);
+      const listBefore = await rowsText(p);
+      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      const activeId = ((await p.locator('section[aria-label="Scoring profile editor"] code').first().textContent().catch(() => "")) || "").trim();
+      const opener = p.locator('[data-testid="scoring-maths-open"]');
+      const openerCount = await opener.count();
+      if (openerCount) await opener.click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s = openerCount ? await smRead(p).catch(() => null) : null;
+      await p.addScriptTag({ content: AXE });
+      const axe = s ? await p.evaluate(async () => (await window.axe.run('[data-testid="scoring-maths"]', { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }))) : [];
+      if (s) await p.screenshot({ path: path.join(OUT, "sm-1-scoring-maths-1366-en.png") });
+      await p.keyboard.press("Escape");
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scoring-maths"]'), null, { timeout: 10000 }).catch(() => null);
+      const closed = await p.locator('[data-testid="scoring-maths"]').count();
+      const listAfter = await rowsText(p);
+      const rsi = s?.rows.find((r) => r.id === "rsi");
+      const ok = !!s && smShapeOk(s) && s.title === "Scoring maths" && s.text.includes("5c30b5c39f5ba3f2") && s.text.includes("2.4.0") && activeId === "5c30b5c39f5ba3f2"
+        && rsi?.bull === "RSI ≤ 30" && rsi?.bear === "RSI ≥ 70" && /0\.3\b/.test(s.gate) && /0\.6\b/.test(s.gate) && /\b40\b/.test(s.gate)
+        && /\b55\b/.test(s.bands) && /\b70\b/.test(s.bands) && /\b13\b/.test(s.bands) && s.v2.includes("cv2-1.0.0") && s.v2.includes("f5c94871f16f6673")
+        && s.doc.startsWith("https://") && s.doc.endsWith("/docs/scoring-maths.md") && s.docTarget === "_blank" && !unrendered(s.text)
+        && !axe.some((v) => v.impact === "critical" || v.impact === "serious") && closed === 0
+        && JSON.stringify(listBefore) === JSON.stringify(listAfter) && listBefore.length >= 3 && pageErrors.length === 0;
+      record("SM-1", "Scoring profile → Scoring maths: the 18 voting indicators (blocs 9/4/2/3) and 3 informational ones with parameters and vote rules from the live engine, trend gate 0.3–0.6 over 40 bars, bands 55/70, 13 of 18 valid, engine 2.4.0 id 5c30b5c39f5ba3f2 (= the active engine), Confluence v2 cv2-1.0.0 named separately, link to docs/scoring-maths.md; no serious axe violation; Escape closes; list rows unchanged",
+        ok, s ? { rows: s.rows.length, blocs: s.blocs, title: s.title, activeId, rsi, gate: s.gate, bands: s.bands, v2: s.v2, doc: s.doc, axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", closed, listSame: JSON.stringify(listBefore) === JSON.stringify(listAfter) || [listBefore.slice(0, 2), listAfter.slice(0, 2)], pageErrors: pageErrors.slice(0, 2) } : { openerCount, activeId });
+      /* SM-3: with a custom scoring profile the page names the profile's own engine id next to the default one */
+      const defaultActive = s ? await p.locator('[data-testid="sm-active"]').count() : -1;
+      const editor = p.getByRole("region", { name: "Scoring profile editor" });
+      if (!(await editor.count())) await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      await editor.getByRole("checkbox", { name: "SMA 20/50", exact: true }).uncheck();
+      await editor.getByRole("button", { name: "Apply scoring profile" }).click();
+      await editor.getByText("Scoring profile applied.", { exact: true }).waitFor().catch(() => null);
+      const customId = ((await editor.locator("code").first().textContent().catch(() => "")) || "").trim();
+      await p.locator('[data-testid="scoring-maths-open"]').click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s3 = await smRead(p).catch(() => null);
+      const activeText = ((await p.locator('[data-testid="sm-active"]').textContent().catch(() => "")) || "").trim();
+      await p.keyboard.press("Escape");
+      const sm3 = defaultActive === 0 && /^[a-f0-9]{16}$/.test(customId) && customId !== "5c30b5c39f5ba3f2" && activeText.includes(customId)
+        && !!s3 && smShapeOk(s3) && s3.text.includes("5c30b5c39f5ba3f2") && !unrendered(s3.text);
+      record("SM-3", "Scoring maths with a custom scoring profile: the indicator list and the default engine id 5c30b5c39f5ba3f2 stay, and a line names the active custom engine id (none with the default profile)",
+        sm3, { defaultActive, customId, activeText, rows: s3?.rows.length ?? null });
+      await c.close();
+    }
+
+    /* SM-2: phone width, Arabic (right to left) */
+    {
+      const c = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce", serviceWorkers: "block" });
+      await rdMock(c);
+      const p = await c.newPage();
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await p.getByRole("button", { name: /^Language:/ }).click();
+      await p.locator("#rsl-lang-ar").click();
+      await p.waitForFunction(() => document.documentElement.lang === "ar", null, { timeout: 10000 });
+      await waitRows(p);
+      await p.getByTestId("more-controls").click();
+      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      const opener = p.locator('[data-testid="scoring-maths-open"]');
+      const openerText = (await opener.count()) ? ((await opener.textContent()) || "").trim() : "";
+      if (openerText) await opener.click();
+      await p.waitForSelector('[data-testid="scoring-maths"] [data-testid="sm-row"]', { timeout: 10000 }).catch(() => null);
+      const s = openerText ? await smRead(p).catch(() => null) : null;
+      if (s) await p.screenshot({ path: path.join(OUT, "sm-2-scoring-maths-390-ar.png") });
+      await p.addScriptTag({ content: AXE });
+      const axe = s ? await p.evaluate(async () => (await window.axe.run('[data-testid="scoring-maths"]', { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }))) : [];
+      const ok = !!s && !axe.some((v) => v.impact === "critical" || v.impact === "serious") && smShapeOk(s) && s.dir === "rtl" && s.title !== "" && s.title !== "Scoring maths" && openerText !== "Scoring maths"
+        && /[؀-ۿ]/.test(s.title) && s.formulasLtr && s.overflowX <= 1 && s.pageOverflowX <= 1 && s.text.includes("5c30b5c39f5ba3f2") && !unrendered(s.text);
+      record("SM-2", "390 px, Arabic (RTL): Scoring maths opens from More controls → Scoring profile with translated labels, all 21 indicators, formulas and rules left to right, no horizontal overflow, no serious axe violation",
+        ok, s ? { axe: axe.map((v) => `${v.id}:${v.impact}`).join(" ") || "none", title: s.title, openerText, dir: s.dir, rows: s.rows.length, blocs: s.blocs, formulasLtr: s.formulasLtr, overflowX: s.overflowX, pageOverflowX: s.pageOverflowX } : { openerText });
+      await c.close();
+    }
+  }
   /* acceptance-ids: HD-1 — two-line header control ribbon at ≥ 1280 px (owner decision 16 Nov 2026, spec §3 item 9) */
   if (!DS_ONLY && !BK_ONLY) {
     const ev = {}; const bad = []; let more = null;

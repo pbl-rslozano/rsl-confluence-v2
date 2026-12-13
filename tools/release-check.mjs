@@ -46,6 +46,7 @@ import { createHash } from "node:crypto";
 import { execSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { r10Detail } from "./checks/r10-detail.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP = new Set(["node_modules", ".next", "out", "target", "gen", "dist", ".turbo", "android", "ios", "confluence-terminal-2.01", "evidence"]);
@@ -169,7 +170,7 @@ const sbom = join(ROOT, "dist", `rsL-Confluence-${ver}-sbom.cdx.json`);
 if (process.argv.includes("--with-tests")) {
   let ok = true, detail = "";
   try { execSync("pnpm -s test", { cwd: ROOT, stdio: "pipe", timeout: 600_000 }); detail = "kit + engine + measurement (v2.2 + v2.3) + paper + FVG + catalogs + gateway + recorder + MCP + archive tool + egress"; }
-  catch (e) { ok = false; detail = String(e.stdout || e.message).split("\n").filter((l) => /fail|✗|Error/i.test(l)).slice(0, 4).join(" | "); }
+  catch (e) { ok = false; detail = r10Detail(e, 600_000); } // v2.10 (WP38 M-12): name the cause (timeout or failing check)
   check("R10", "All unit, regression and catalog tests pass", ok, detail);
 }
 
