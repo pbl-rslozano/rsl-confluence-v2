@@ -1100,7 +1100,6 @@
   "rp.setup": "Exchange · timeframe",
   "rp.pairsLabel": "Pairs",
   "rp.decisionLabel": "Decision date",
-  "rp.passRule": "Pass rule",
   "rp.tradesLabel": "Trades",
   "rp.avgLabel": "Mean net",
   "rp.returnLabel": "Strategy return",

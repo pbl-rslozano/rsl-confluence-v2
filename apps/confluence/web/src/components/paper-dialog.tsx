@@ -776,19 +776,21 @@ export function PaperDialog({ open, onOpenChange, store, rows, source, timeframe
             <section aria-labelledby="paper-journal" className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 id="paper-journal" className="text-sm font-semibold text-zinc-200">{t("paper.journal")}</h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="outline" className="h-8" data-testid="paper-report-json" disabled={!book.journal.length} onClick={() => void exportReport("json")}>
+                <Button size="sm" className="h-8 bg-cyan-800 text-white hover:bg-cyan-700" disabled={!book.journal.length} onClick={() => void exportCsv()}>
+                  <Download className="h-3.5 w-3.5" />{t("paper.exportCsv")}
+                </Button>
+              </div>
+              {/* v2.10 (WP39): shown once the journal has trades, so the dialog at rest keeps its layout (DS-2). */}
+              {book.journal.length > 0 && (
+                <ReportBar reports={reports} testid="paper-report-bar">
+                  <Button size="sm" variant="outline" className="h-7" data-testid="paper-report-json" onClick={() => void exportReport("json")}>
                     <Download className="h-3.5 w-3.5" />{t("rp.json")}
                   </Button>
-                  <Button size="sm" variant="outline" className="h-8" data-testid="paper-report-html" disabled={!book.journal.length} onClick={() => void exportReport("html")}>
+                  <Button size="sm" variant="outline" className="h-7" data-testid="paper-report-html" onClick={() => void exportReport("html")}>
                     <Download className="h-3.5 w-3.5" />{t("rp.html")}
                   </Button>
-                  <Button size="sm" className="h-8 bg-cyan-800 text-white hover:bg-cyan-700" disabled={!book.journal.length} onClick={() => void exportCsv()}>
-                    <Download className="h-3.5 w-3.5" />{t("paper.exportCsv")}
-                  </Button>
-                </div>
-              </div>
-              <ReportBar reports={reports} testid="paper-report-bar" />
+                </ReportBar>
+              )}
               <dl className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 text-xs sm:grid-cols-6">
                 <div><dt className="text-zinc-400">{t("paper.trades")}</dt><dd className="font-mono tabular-nums">{view.stats.trades}</dd></div>
                 <div><dt className="text-zinc-400">{t("paper.winRate")}</dt><dd className="font-mono tabular-nums">{fmtPct(view.stats.winRate)}</dd></div>

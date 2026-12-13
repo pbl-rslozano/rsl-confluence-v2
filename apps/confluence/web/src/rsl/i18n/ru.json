@@ -1100,7 +1100,6 @@
   "rp.setup": "Биржа · таймфрейм",
   "rp.pairsLabel": "Пары",
   "rp.decisionLabel": "Дата решения",
-  "rp.passRule": "Правило прохождения",
   "rp.tradesLabel": "Сделки",
   "rp.avgLabel": "Среднее чистое",
   "rp.returnLabel": "Доходность стратегии",

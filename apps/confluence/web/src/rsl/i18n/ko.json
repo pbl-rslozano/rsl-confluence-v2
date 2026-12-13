@@ -1100,7 +1100,6 @@
   "rp.setup": "거래소 · 시간 프레임",
   "rp.pairsLabel": "페어",
   "rp.decisionLabel": "판정일",
-  "rp.passRule": "통과 규칙",
   "rp.tradesLabel": "거래",
   "rp.avgLabel": "평균 순손익",
   "rp.returnLabel": "전략 수익률",

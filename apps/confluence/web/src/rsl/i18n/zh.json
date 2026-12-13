@@ -1100,7 +1100,6 @@
   "rp.setup": "交易所 · 周期",
   "rp.pairsLabel": "交易对",
   "rp.decisionLabel": "判定日",
-  "rp.passRule": "通过规则",
   "rp.tradesLabel": "交易",
   "rp.avgLabel": "平均净收益",
   "rp.returnLabel": "策略收益",

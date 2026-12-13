@@ -1100,7 +1100,6 @@
   "rp.setup": "取引所 · 時間足",
   "rp.pairsLabel": "ペア",
   "rp.decisionLabel": "判定日",
-  "rp.passRule": "合格ルール",
   "rp.tradesLabel": "取引",
   "rp.avgLabel": "平均純損益",
   "rp.returnLabel": "戦略リターン",

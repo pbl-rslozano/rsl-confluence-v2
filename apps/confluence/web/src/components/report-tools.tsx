@@ -5,13 +5,13 @@
  * the platform's saveOrShare (desktop save dialog, mobile share sheet, browser download), so no shell API is used here.
  * The checksum check says whether the file changed since it was made — an integrity check, not proof (report-hash.ts).
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getLanguage } from "@rsl/core-kit/core/rsl-i18n.js";
 import { useRsl } from "@/rsl/RslContext";
 import { conditionLabel } from "@/components/filter-bar";
 import { forwardTestReport, paperJournalReport, reportFileName, reportHtml, type ForwardTestReport, type JournalAccount, type PaperJournalReport } from "@/lib/report";
 import { verifyReport } from "@/lib/report-hash";
-import type { ForwardTest } from "@/lib/forward-test";
+import { forwardProgress, type ForwardTest } from "@/lib/forward-test";
 import type { Trade } from "@/lib/strategy";
 import type { JournalEntry } from "@/lib/paper-broker";
 
@@ -52,11 +52,26 @@ export function useReports(): Reports {
     }
   }, [t, lang, platform, audit, id.operator.id, say]);
 
-  const exportForward = useCallback((ft: ForwardTest, log: readonly Trade[], format: ReportFormat) =>
-    save(forwardTestReport(ft, log, { now: Date.now(), notes }), format, ft.id), [save, notes]);
+  // The same inputs give the same report (same time stamp, same checksum), so a JSON and an HTML saved one after the
+  // other describe one report and the checksum printed in the HTML is the one of the JSON file.
+  const last = useRef<{ key: string; report: ForwardTestReport | PaperJournalReport } | null>(null);
+  const reuse = useCallback(<R extends ForwardTestReport | PaperJournalReport>(key: string, make: () => R): R => {
+    if (last.current?.key === key) return last.current.report as R;
+    const report = make();
+    last.current = { key, report };
+    return report;
+  }, []);
 
-  const exportJournal = useCallback((journal: readonly JournalEntry[], account: JournalAccount, notesById: Record<string, string>, format: ReportFormat) =>
-    save(paperJournalReport(journal, account, { now: Date.now(), notes, notesById }), format), [save, notes]);
+  const exportForward = useCallback((ft: ForwardTest, log: readonly Trade[], format: ReportFormat) => {
+    const now = Date.now();
+    const key = JSON.stringify(["forward-test", notes, forwardProgress(ft, log, now).status, ft, log]);
+    return save(reuse(key, () => forwardTestReport(ft, log, { now, notes })), format, ft.id);
+  }, [save, reuse, notes]);
+
+  const exportJournal = useCallback((journal: readonly JournalEntry[], account: JournalAccount, notesById: Record<string, string>, format: ReportFormat) => {
+    const key = JSON.stringify(["paper-journal", notes, journal, account.startingEquity, account.createdAt, account.settings, notes ? notesById : null]);
+    return save(reuse(key, () => paperJournalReport(journal, account, { now: Date.now(), notes, notesById })), format);
+  }, [save, reuse, notes]);
 
   const verify = useCallback(async () => {
     try {
@@ -75,14 +90,15 @@ export function useReports(): Reports {
   return { notes, setNotes, message, exportForward, exportJournal, verify };
 }
 
-/** "Include my notes" (off by default), "Verify a report" and the last report message. */
-export function ReportBar({ reports, testid }: { reports: Reports; testid: string }) {
+/** "Include my notes" (off by default), "Verify a report", optional export buttons and the last report message. */
+export function ReportBar({ reports, testid, children }: { reports: Reports; testid: string; children?: ReactNode }) {
   const { t } = useRsl();
   const tone = reports.message?.tone === "ok" ? "text-emerald-300" : reports.message?.tone === "warn" ? "text-amber-300" : "text-rose-300";
   return (
     <div className="grid gap-1 rounded-lg border border-zinc-800 bg-zinc-950/40 p-2 text-xs" data-testid={testid}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-zinc-300">{t("rp.reports")}</span>
+        {children}
         <label className="flex items-center gap-1">
           <input type="checkbox" data-testid="rp-notes" checked={reports.notes} onChange={(e) => reports.setNotes(e.target.checked)} /> {t("rp.includeNotes")}
         </label>

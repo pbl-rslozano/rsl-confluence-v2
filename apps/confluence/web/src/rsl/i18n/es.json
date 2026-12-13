@@ -1100,7 +1100,6 @@
   "rp.setup": "Exchange · temporalidad",
   "rp.pairsLabel": "Pares",
   "rp.decisionLabel": "Fecha de decisión",
-  "rp.passRule": "Regla de aprobación",
   "rp.tradesLabel": "Operaciones",
   "rp.avgLabel": "Neto medio",
   "rp.returnLabel": "Rendimiento de la estrategia",

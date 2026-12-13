@@ -1100,7 +1100,6 @@
   "rp.setup": "Exchange · timeframe",
   "rp.pairsLabel": "Coppie",
   "rp.decisionLabel": "Data di decisione",
-  "rp.passRule": "Regola di superamento",
   "rp.tradesLabel": "Operazioni",
   "rp.avgLabel": "Netto medio",
   "rp.returnLabel": "Rendimento della strategia",

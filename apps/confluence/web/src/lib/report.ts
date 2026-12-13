@@ -176,6 +176,7 @@ body { margin: 0; background: #fff; color: #111; font: 10.5pt/1.45 system-ui, -a
 h1 { margin: 0 0 1mm; font-size: 17pt; }
 h2 { margin: 6mm 0 2mm; font-size: 12pt; border-bottom: 1px solid #d4d4d8; padding-bottom: 1mm; }
 .meta { margin: 0 0 4mm; color: #3f3f46; font-size: 9pt; }
+.rule { margin: 0 0 2mm; font-weight: 600; }
 .verdict { margin: 4mm 0; padding: 4mm 5mm; border: 3px solid; border-radius: 3mm; break-inside: avoid; }
 .verdict-pass { color: #14532d; border-color: #15803d; background: #f0fdf4; }
 .verdict-fail { color: #7f1d1d; border-color: #b91c1c; background: #fef2f2; }
@@ -261,7 +262,6 @@ function forwardHtml(r: ForwardTestReport, o: HtmlOptions): string {
     row(t("rp.setup"), t("ft.where", { source: r.config.source, tf: r.config.tf, n: r.pairs.length, date: day(r.dates.startedAt) })),
     row(t("rp.pairsLabel"), r.pairs.join(", ")),
     row(t("rp.decisionLabel"), day(r.dates.decisionDate)),
-    row(t("rp.passRule"), t("ft.rule", { n: r.passRule.minClosedTrades })),
     row(t("lab.side"), t(s.side === "short" ? "lab.short" : "lab.long")),
     row(t("lab.entry"), groupText(s.entry.root, tfs, o)),
     row(t("lab.exit"), groupText(s.exit, tfs, o)),
@@ -273,14 +273,14 @@ function forwardHtml(r: ForwardTestReport, o: HtmlOptions): string {
   ].join("");
   const summary = [
     row(t("rp.tradesLabel"), t("ft.trades", { closed: v.closedTrades, open: v.openTrades })),
-    row(t("rp.avgLabel"), t("ft.avg", { avg: signed(v.avgNetPct) })),
+    row(t("rp.avgLabel"), signed(v.avgNetPct)),
     row(t("rp.returnLabel"), t("rp.return", { value: signed(r.results.returnPct), pct: fixed(s.riskPct, 1) })),
     row(t("rp.ddLabel"), signed(r.results.maxDrawdownPct)),
   ].join("");
   const trades = r.results.trades.map((x) => `<tr><td>${esc(day(x.entryTime))}</td><td>${esc(x.open ? "—" : day(x.exitTime))}</td><td>${esc(x.pair)}</td><td>${esc(t(x.side === "short" ? "lab.short" : "lab.long"))}</td><td>${esc(x.open ? t("lab.r.end") : t(`lab.r.${x.reason}`))}</td><td class="n">${esc(signed(x.netPct))}</td><td class="n">${esc(fixed(x.r))}</td></tr>`).join("");
   const body = [
     verdictBlock(tone, v.status, t("rp.verdict"), t(`rp.v.${v.status}`), checks, note),
-    `<section><h2>${esc(t("rp.sec.rules"))}</h2><dl>${rules}</dl></section>`,
+    `<section><h2>${esc(t("rp.sec.rules"))}</h2><p class="rule">${esc(t("ft.rule", { n: r.passRule.minClosedTrades }))}</p><dl>${rules}</dl></section>`,
     `<section><h2>${esc(t("rp.sec.summary"))}</h2><dl>${summary}</dl></section>`,
     `<section><h2>${esc(t("rp.sec.trades"))}</h2>${trades ? `<table><thead><tr><th>${esc(t("rp.col.opened"))}</th><th>${esc(t("rp.col.closed"))}</th><th>${esc(t("rp.col.pair"))}</th><th>${esc(t("lab.side"))}</th><th>${esc(t("rp.col.reason"))}</th><th>${esc(t("rp.col.net"))}</th><th>R</th></tr></thead><tbody>${trades}</tbody></table>` : `<p>${esc(t("ft.logEmpty"))}</p>`}</section>`,
     checksumSection(o, r.sha256),
