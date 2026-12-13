@@ -1,4 +1,4 @@
-// v2.9 (WP31): condition engine — rule sets over closed bars, up to 3 timeframes, never a vote (ADR-0024).
+// v2.9 (WP31): condition engine — rule sets over closed bars, up to 4 timeframes (v2.10, ADR-0028), never a vote (ADR-0024).
 // Run: node scripts/run-engine-tests.mjs conditions.test.mjs
 import { indADX, indRSI, efficiencyRatio, VOTING_SLOT_IDS } from "./indicators.ts";
 import { engineConfigId } from "./engine-config.ts";
@@ -7,9 +7,10 @@ import { supertrendSeries } from "./supertrend.ts";
 import { darvasBoxes, darvasLookback } from "./darvas.ts";
 import { fibGrids, fibPrice } from "./fibonacci.ts";
 import { elliottCounts } from "./elliott.ts";
+import { confirmedSwings } from "./swings.ts";
 import { CONDITION_TFS, tfMs, alignIndex, resample, WEEK_ANCHOR_MS } from "./conditions-tf.ts";
 import {
-  CONDITION_KINDS, MAX_CONDITIONS, MAX_DEPTH, MAX_WITHIN, validateRuleSet, canonicalRuleSet, ruleId,
+  CONDITION_KINDS, MAX_CONDITIONS, MAX_DEPTH, MAX_WITHIN, MAX_TFS, validateRuleSet, canonicalRuleSet, ruleId,
   prepare, evaluateAt, evaluateLast, matchAt, signalLevel, adxSeries, rsiSeries, erSeries,
 } from "./conditions.ts";
 import { PRESETS, presetRuleSet } from "./conditions-presets.ts";
@@ -99,7 +100,11 @@ console.log("\n# validation");
   const bad = (name, r, frag) => { const v = validateRuleSet(r); ok(name, !v.ok && v.errors.some((e) => e.includes(frag)), v.errors.join("; ")); };
   bad("v must be 1", { ...good, v: 2 }, "v");
   bad("at least one timeframe", { ...good, tfs: [] }, "tfs");
-  bad("at most 3 timeframes", { ...good, tfs: ["1h", "4h", "1d", "1w"] }, "tfs");
+  // v2.10 (D3, ADR-0028): up to 4 timeframes (was 3) so a whole multi-timeframe ladder can be one rule set.
+  ok("MAX_TFS is 4", MAX_TFS === 4);
+  ok("4 timeframes pass (ladder A: 15m entry, 1h, 4h, 1d)", validateRuleSet({ ...good, tfs: ["15m", "1h", "4h", "1d"] }).ok);
+  ok("4 timeframes pass (ladder B: 1h entry, 4h, 1d, 1w)", validateRuleSet({ ...good, tfs: ["1h", "4h", "1d", "1w"] }).ok);
+  bad("at most 4 timeframes", { ...good, tfs: ["15m", "1h", "4h", "1d", "1w"] }, "tfs");
   bad("timeframes ascend, base first", { ...good, tfs: ["4h", "1h"] }, "ascend");
   bad("unknown timeframe", { ...good, tfs: ["1h", "3h"] }, "3h");
   bad("unknown kind", rs(all(c("moon", {}))), "moon");
@@ -114,7 +119,7 @@ console.log("\n# validation");
   bad("vote id must be a voting indicator", rs(all(c("vote", { id: "atr", state: "BULLISH" }))), "vote");
   bad("signal needs min or max", rs(all(c("signal", {}))), "signal");
   bad("unknown param rejected", rs(all(c("macd", { side: "above", extra: 1 }))), "extra");
-  ok("every catalogue kind has a validator and an example in the tests", CONDITION_KINDS.length === 16, CONDITION_KINDS.length);
+  ok("every catalogue kind has a validator and an example in the tests", CONDITION_KINDS.length === 17, CONDITION_KINDS.length); // v2.10: + swingLevel
   ok("limits: depth 3, 24 conditions, within 50", MAX_DEPTH === 3 && MAX_CONDITIONS === 24 && MAX_WITHIN === 50);
 }
 
@@ -302,6 +307,7 @@ console.log("\n# whole catalogue is prefix-stable on one series");
     c("darvas", { state: "active" }), c("darvas", { state: "breakDown" }), c("fib", { lo: 0.382, hi: 0.618 }), c("elliott", { dir: "down", size: "small" }),
     c("efficiency", { op: "gte", x: 0.3 }), c("adx", { op: "gte", x: 20 }), c("rsi", { lo: 30, hi: 60 }), c("macd", { side: "below" }),
     c("squeeze", {}), c("relVolume", { x: 1.2 }), c("change", { bars: 10, op: "lte", x: -1 }),
+    c("swingLevel", { dir: "up" }), c("swingLevel", { dir: "down", size: "small" }),
   ];
   let bad = "";
   for (const cond of kinds) {
@@ -321,6 +327,81 @@ console.log("\n# presets");
   ok("bull trend: uptrend yes, downtrend no", pv("bullTrend", up) === true && pv("bullTrend", down) === false);
   ok("bear trend: downtrend yes, uptrend no", pv("bearTrend", down) === true && pv("bearTrend", up) === false);
   ok("sideways: flat yes, trend no", pv("sideways", fl) === true && pv("sideways", up) === false);
+}
+
+console.log("\n# swingLevel: reclaim / rejection of a confirmed swing (v2.10, D2)");
+{
+  // The 1h structure series and its confirmed medium swings; a level is known from the close of its confirming bar.
+  const h1 = walk(600, 7, 0.03);
+  const sw = confirmedSwings(h1, "medium", H).swings;
+  const known = (s) => h1[s.confirmedAt].time + H;
+  const pick = (kind, worse) => {
+    const own = sw.filter((s) => s.kind === kind).sort((a, b) => a.confirmedAt - b.confirmedAt);
+    for (let x = 1; x < own.length - 1; x++) {
+      const s = own[x], prev = own[x - 1], next = own[x + 1];
+      if (s.confirmedAt > 100 && next.confirmedAt - s.confirmedAt >= 6 && worse(prev.price, s.price)) return { s, prev };
+    }
+    return null;
+  };
+  const M15 = 15 * 60_000;
+  /** 15m candles from t0: all at `px` except the given overrides { at: index, low, high, close }. */
+  const m15 = (t0, n, px, overrides) => Array.from({ length: n }, (_, i) => {
+    const o = overrides.find((x) => x.at === i);
+    const b = { time: t0 + i * M15, open: px, high: px * 1.001, low: px * 0.999, close: px, volume: 1000 };
+    return o ? { ...b, ...o } : b;
+  });
+  const valid = (r) => validateRuleSet(r).ok;
+  ok("swingLevel is a condition kind", CONDITION_KINDS.includes("swingLevel"));
+  ok("swingLevel params validate (dir, optional size and levels)", valid(rs(c("swingLevel", { dir: "up" }))) &&
+    valid(rs(c("swingLevel", { dir: "down", size: "large", levels: 1 }), ["15m", "1h"])));
+  ok("swingLevel levels must not point below its own timeframe or beyond tfs",
+    !valid(rs(c("swingLevel", { dir: "up", levels: 0 }, { tf: 1 }), ["15m", "1h"])) && !valid(rs(c("swingLevel", { dir: "up", levels: 2 }), ["15m", "1h"])));
+
+  // Long: a confirmed 1h swing low, a lower one before it (so the older level cannot trigger by accident).
+  const L = pick("L", (prev, cur) => prev < cur * 0.97);
+  ok("fixture: a 1h swing low with a lower one before it", L !== null);
+  if (L) {
+    const lv = L.s.price, t0 = known(L.s) - 4 * M15, px = lv * 1.05;
+    const base = m15(t0, 12, px, [
+      { at: 2, low: lv * 0.99, close: lv * 1.01, high: lv * 1.012 },  // before the level is known: no trigger
+      { at: 3, low: lv * 0.99, close: lv * 1.01, high: lv * 1.012 },  // the level becomes known at this candle's close: still no trigger
+      { at: 5, low: lv * 0.99, close: lv * 1.01, high: lv * 1.012 },  // known: reclaim
+      { at: 8, low: lv * 0.98, close: lv * 0.985, high: lv * 1.0 },   // closes through: a break, not a trigger
+    ]);
+    const rule = rs(c("swingLevel", { dir: "up", levels: 1 }), ["15m", "1h"]);
+    const p = prepare(rule, [{ k: base }, { k: h1 }]);
+    const at = (i) => evaluateAt(p, i).conditions[0];
+    ok("reclaim of a known swing low → true, with the level as the value", at(5).value === true && near(at(5).val, lv), JSON.stringify(at(5)));
+    ok("the same candle before the level was confirmed → not a reclaim of it", at(2).value !== true || !near(at(2).val, lv), JSON.stringify(at(2)));
+    ok("the candle during which the level is confirmed → not a reclaim of it (known only from that close)", at(3).value !== true || !near(at(3).val, lv), JSON.stringify(at(3)));
+    ok("a close below the level is a break, not a trigger", at(8).value === false, JSON.stringify(at(8)));
+    ok("an ordinary candle above the level → false", at(10).value === false);
+    // within 4 = one 1h structure candle of 15m entries
+    const w = prepare(rs(c("swingLevel", { dir: "up", levels: 1 }, { within: 4 }), ["15m", "1h"]), [{ k: base }, { k: h1 }]);
+    ok("within 4: true on the 3 candles after the reclaim, false 4 candles later", matchAt(w, 6) && matchAt(w, 8) && matchAt(w, 9) === false && matchAt(w, 11) === false);
+    // no look-ahead: the answer on base bar i is the same with the structure series cut at that bar's close
+    let la = "";
+    for (let i = 0; i < base.length && !la; i++) {
+      const close = base[i].time + M15;
+      const cut = h1.filter((b) => b.time + H <= close);
+      if (evaluateAt(p, i).value !== evaluateAt(prepare(rule, [{ k: base.slice(0, i + 1) }, { k: cut }]), i).value) la = String(i);
+    }
+    ok("no look-ahead: the same answer with the 1h series cut at each 15m close", la === "", la);
+    // stale structure data → unavailable, not an old level
+    const gap = prepare(rule, [{ k: base }, { k: h1.filter((b) => b.time + H <= t0 - 3 * H) }]);
+    ok("structure series that stopped hours earlier → unavailable (stale)", evaluateAt(gap, 5).value === null);
+  }
+
+  // Short: rejection of a confirmed swing high on the same timeframe (levels defaults to the condition's own tf).
+  const S = pick("H", (prev, cur) => prev > cur * 1.03);
+  ok("fixture: a 1h swing high with a higher one before it", S !== null);
+  if (S) {
+    const lv = S.s.price, j = S.s.confirmedAt + 2;
+    const k = h1.slice(0, j + 1).map((b, i) => (i === j ? { ...b, open: lv * 0.99, high: lv * 1.01, low: lv * 0.985, close: lv * 0.99 } : b));
+    const v = evaluateLast(prepare(rs(c("swingLevel", { dir: "down" })), [{ k }]));
+    ok("rejection of a known swing high (same timeframe) → true", v.value === true && near(v.conditions[0].val, lv), JSON.stringify(v.conditions[0]));
+  }
+  ok("too few bars for any swing → unavailable", last(rs(c("swingLevel", { dir: "up" })), [{ k: line(10, 100, 1) }]) === null);
 }
 
 console.log("\n# engine untouched");

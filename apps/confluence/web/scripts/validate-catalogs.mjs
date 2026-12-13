@@ -60,6 +60,7 @@ const VARS = { version: "2.5.2", build: "20261108", size: "19.4 MB", event: "FOM
   current: "System", next: "Light", // v2.8 header (owner decision 16 Nov 2026): theme.cycle
   ft: "+40", bloc: "trend", hi: "$103.00", lo: "$97.00", when: "10:00", fr: "0.010 %", bp: "0.250 %", neff: 100, cases: 120, b: "0.612", // v2.8 Step 5 (WP22): scenario explanation and sheet
   rows: 120, added: 12, journal: 8, jadded: 2, prereg: 3, padded: 1, trials: 4, status: 503, origin: "https://download.example", // v2.8 (WP28): cloud backup
+  regime: "Bull", support: "$97.00", resistance: "$103.00", rt: 30, range: 120, // v2.10 (WP41): Multi-timeframe workspace
   outcomes: 40, oadded: 10, universes: 3, uadded: 1, gaps: 2, gadded: 1, notes: 5, nadded: 2, plain: "170.2 MB", // v2.8 (WP28 final review): extra records, unpacked size
   done: 12, ma: "EMA 200", op: "≥", req: 74, state: "BUY", tfs: "4h, 1d", tf: "4h", x: 30, // v2.9 (WP32): scanner rules
   er: "0.42", adx: "27.5", tags: "4h Bull · 1d Range", mean: "+0.61 %", signal: "BUY", // v2.9 (WP33): chart read

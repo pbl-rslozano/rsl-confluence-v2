@@ -89,6 +89,7 @@ import {
   createBatcher, initialRows, liveOnly, priorityOrder, PRIORITY_TOP, ProgressiveRows, recordable, rememberedTickers, rememberTickers,
   UI_BATCH_MS, type Freshness,
 } from "@/lib/progressive-scan";
+import { MtfWorkspace } from "@/components/mtf-workspace";
 import { displaySeries, loadStoredSeries, prefetchOtherTimeframes, seriesKey, type SeriesCache } from "@/lib/progressive-load";
 import {
   barCloseTime,
@@ -597,7 +598,8 @@ export default function Home() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesReady, setRulesReady] = useState(false);
   // v2.9 (WP34): workspace switch (Scanner · Strategy Lab) and a strategy handed over by "Test in Strategy Lab".
-  const [workspace, setWorkspace] = useState<"scanner" | "lab" | "alerts">("scanner");
+  // v2.10 (WP41): a fourth workspace, Multi-timeframe (display only).
+  const [workspace, setWorkspace] = useState<"scanner" | "lab" | "alerts" | "mtf">("scanner");
   const [labInit, setLabInit] = useState<Strategy | null>(null);
   /** v2.8 (WP27): the paper simulator's scan heartbeat — set when a scan completes, live rows only. */
   const [paperRows, setPaperRows] = useState<AssetRow[]>([]);
@@ -614,6 +616,9 @@ export default function Home() {
   const [sortDir, setSortDir] = useState<SortDir>(DEFAULT_APP_PREFERENCES.sortDir);
   const [autoRefresh, setAutoRefresh] = useState(DEFAULT_APP_PREFERENCES.autoRefresh);
   const [detailAsset, setDetailAsset] = useState<AssetRow | null>(null);
+  // v2.10 (WP41): the asset last opened in the detail sheet (kept after it closes) or picked in the Multi-timeframe workspace.
+  const [lastDetail, setLastDetail] = useState<{ pair: string; src: DataSource } | null>(null);
+  if (detailAsset && (lastDetail?.pair !== detailAsset.pair || lastDetail?.src !== detailAsset.src)) setLastDetail({ pair: detailAsset.pair, src: detailAsset.src });
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [chartDepth, setChartDepth] = useState<StoredChartDepth>(DEFAULT_APP_PREFERENCES.chartDepth);
@@ -2226,10 +2231,10 @@ export default function Home() {
           <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-500">
             {/* v2.9 (WP34): workspaces live in the list toolbar, so the header and the list at rest keep their layout. */}
             <div role="group" aria-label={t("ws.region")} className="flex shrink-0 gap-0.5">
-              {(["scanner", "lab", "alerts"] as const).map((w) => (
+              {(["scanner", "lab", "alerts", "mtf"] as const).map((w) => (
                 <button key={w} type="button" aria-pressed={workspace === w} data-testid={`ws-${w}`} onClick={() => setWorkspace(w)}
                   className={`rsl-touch h-7 rounded px-2 text-xs ${workspace === w ? "bg-zinc-800 font-semibold text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
-                  {t(`ws.${w}`)}
+                  {t(w === "mtf" ? "mtf.ws" : `ws.${w}`)}
                 </button>
               ))}
             </div>
@@ -2317,6 +2322,14 @@ export default function Home() {
               <PaperAlerts alerts={alertRules} forward={forward} paperStore={paperStore} source={scanSrc} tf={scanTf}
                 onOpenPaper={() => setPaperOpen(true)} onOpenLedger={() => setLedgerOpen(true)} onAlertStrategy={alertStrategy}
                 sourceLabelOf={sourceLabelOf} t={t} formatDate={rsl.i18n.formatDate} />
+            </div>
+          )}
+          {workspace === "mtf" && (
+            <div className="min-h-0 flex-1 overflow-auto custom-scroll">
+              <MtfWorkspace rows={rows} selected={lastDetail} onSelect={setLastDetail} cache={seriesCache} profile={scoringProfile}
+                scanTf={scanTf} headerTf={timeframe} onSwitchScan={(tf) => { setDetailAsset(null); setTimeframe(tf as TF); }} onTestLab={testInLab}
+                onViewOn={(v) => { setDetailAsset(null); setDataSource(v as DataSource); }} sourceLabel={sourceLabelOf} formatPrice={showPrice} convertPrice={chartConvert}
+                isPhone={isPhone} t={t} />
             </div>
           )}
           <div className={`min-h-0 flex-1 overflow-auto custom-scroll${workspace !== "scanner" ? " hidden" : ""}`}>
@@ -2617,6 +2630,12 @@ export default function Home() {
 
               {!chartReplay && <>
               {/* v2.9 (WP33): rule-based chart read, collapsed; display only. */}
+              {/* v2.10 (WP41): the same asset on four linked timeframes. */}
+              <div>
+                <button type="button" data-testid="open-mtf"
+                  onClick={() => { setLastDetail({ pair: detailAsset.pair, src: detailAsset.src }); setWorkspace("mtf"); setChartReplay(false); setProjection(null); setDetailAsset(null); }}
+                  className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200 hover:border-zinc-500">{t("mtf.open")}</button>
+              </div>
               {detailAsset.klines.length > 1 && (
                 <ChartReadSection asset={detailAsset} cachedSeries={readCached} ledgerRows={readLedgerRows} cfg={activeConfigId} onScan={scanForSetup} onTestLab={testInLab}
                   onAlert={async () => { try { return await addAlert(makeAlertRule({ kind: "regime", name: `${detailAsset.pair} · ${detailAsset.tf}`, source: detailAsset.src, tf: detailAsset.tf, symbols: [detailAsset.pair], now: Date.now() })); } catch { return false; } }} t={t} />
