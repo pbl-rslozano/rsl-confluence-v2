@@ -141,6 +141,18 @@ export function MtfWorkspace(p: {
   const overallKey = view.align.overall === "long" ? "mtf.overall.long" : view.align.overall === "short" ? "mtf.overall.short" : "mtf.overall.none";
   const overallTone = view.align.overall === "long" ? "border-emerald-500/50 text-emerald-200" : view.align.overall === "short" ? "border-rose-500/50 text-rose-200" : "border-zinc-700 text-zinc-300";
 
+  // v2.10 (WP42): desktop: in the toolbar next to the ladder switch; phone: at the end of the tab row (the pill alone, the
+  // name for screen readers and the tooltip), so the strip keeps its place on screen.
+  const syncSwitch = (
+    <button type="button" role="switch" data-testid="mtf-sync" aria-checked={syncOn} onClick={() => setSyncOn(!syncOn)} title={t("mtf.syncZoomHint")}
+      className={`rsl-touch flex h-7 items-center gap-1.5 rounded ${p.isPhone ? "px-1" : "px-2"} ${syncOn ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
+      <span aria-hidden="true" className={`relative inline-block h-3.5 w-6 rounded-full transition-colors ${syncOn ? "bg-emerald-600" : "bg-zinc-700"}`}>
+        <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-zinc-100 transition-all ${syncOn ? "start-3" : "start-0.5"}`} />
+      </span>
+      <span className={p.isPhone ? "sr-only" : undefined}>{t("mtf.syncZoom")}</span>
+    </button>
+  );
+
   const strip = (
     <div data-testid="mtf-strip" role="group" aria-label={t("mtf.strip")} className="flex flex-wrap items-stretch gap-1 border-b border-zinc-800 px-2 py-1.5 text-xs">
       {view.align.steps.map((s, i) => (
@@ -265,13 +277,7 @@ export function MtfWorkspace(p: {
             </button>
           ))}
         </div>
-        <button type="button" role="switch" data-testid="mtf-sync" aria-checked={syncOn} onClick={() => setSyncOn(!syncOn)} title={t("mtf.syncZoomHint")}
-          className={`rsl-touch flex h-7 items-center gap-1.5 rounded px-2 ${syncOn ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
-          <span aria-hidden="true" className={`relative inline-block h-3.5 w-6 rounded-full transition-colors ${syncOn ? "bg-emerald-600" : "bg-zinc-700"}`}>
-            <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-zinc-100 transition-all ${syncOn ? "start-3" : "start-0.5"}`} />
-          </span>
-          {t("mtf.syncZoom")}
-        </button>
+        {!p.isPhone && syncSwitch}
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <button type="button" data-testid="mtf-test-lab" disabled={hand.kind !== "ok"} onClick={() => { if (hand.kind === "ok") p.onTestLab(hand.rules); }}
             className="rsl-touch h-7 rounded border border-emerald-600/60 px-2 text-emerald-200 disabled:opacity-50">{t("read.lab")}</button>
@@ -303,13 +309,16 @@ export function MtfWorkspace(p: {
       <div className={p.isPhone ? "sticky top-0 z-10 bg-zinc-900" : ""}>
       {strip}
       {p.isPhone && (
-        <div role="tablist" aria-label={t("mtf.tabs")} className="flex gap-0.5 border-b border-zinc-800 px-2 py-1">
+        <div className="flex items-center gap-1 border-b border-zinc-800 px-2 py-1">
+        <div role="tablist" aria-label={t("mtf.tabs")} className="flex min-w-0 flex-1 gap-0.5">
           {ROLES.map((role, i) => (
             <button key={role} type="button" role="tab" data-testid={`mtf-tab-${role}`} aria-selected={tab === role} onClick={() => setTab(role)}
               className={`rsl-touch h-7 flex-1 rounded px-1 text-xs ${tab === role ? "bg-zinc-800 font-semibold text-zinc-100" : "text-zinc-400"}`}>
               {tfShort(tfs[i])} {t(`mtf.role.${role}`)}
             </button>
           ))}
+        </div>
+        {syncSwitch}
         </div>
       )}
       </div>
