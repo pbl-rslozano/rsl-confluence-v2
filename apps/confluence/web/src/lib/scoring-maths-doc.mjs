@@ -117,6 +117,44 @@ export function citations(doc) {
   return [...doc.matchAll(/`([a-z0-9-]+\.(?:ts|mjs))`: `([^`]+)`/g)].map((m) => ({ file: m[1], fragment: m[2] }));
 }
 
+/** Quoted code citations (`file.ts`: `fragment`) removed: they are checked against the engine source separately. */
+export function proseOnly(doc) {
+  return doc.replace(/`[a-z0-9-]+\.(?:ts|mjs)`: `[^`]+`/g, "⟨code⟩");
+}
+
+/**
+ * Checks on the hand-written prose, with the quoted code removed first so a quoted `export const X = …;` can never
+ * stand in for the prose (review N-1): [{ name, ok, detail }]. Every statement "NAME = value" of the nine engine
+ * constants must carry the engine's value (and there must be one); the low-volatility threshold, the gate
+ * boundaries and formula, the label table, the evidence floor and the rounding example must match the engine.
+ */
+export function proseFindings(doc) {
+  const flat = proseOnly(doc).replace(/[`*]/g, "").replace(/(\d),(\d{3})/g, "$1$2").replace(/\s+/g, " ");
+  const out = [];
+  for (const [label, value] of [["NEUTRAL_BAND", NEUTRAL_BAND], ["STRONG_BAND", STRONG_BAND], ["ER_PERIOD", ER_PERIOD], ["ER_GATE_LOW", ER_GATE_LOW], ["ER_GATE_HIGH", ER_GATE_HIGH],
+    ["MIN_VALID_VOTING_SHARE", MIN_VALID_VOTING_SHARE], ["LOW_VOLATILITY_PERCENTILE", LOW_VOLATILITY_PERCENTILE], ["ENGINE_BARS", ENGINE_BARS], ["MIN_ENGINE_BARS", MIN_ENGINE_BARS]]) {
+    const stated = [...flat.matchAll(new RegExp(`\\b${label}\\s*=\\s*(-?[\\d.]+)`, "g"))].map((m) => Number(m[1].replace(/\.$/, "")));
+    const wrong = stated.filter((x) => x !== value);
+    out.push({ name: `prose states ${label} = ${value} (outside quoted code)`, ok: stated.length > 0 && wrong.length === 0,
+      detail: stated.length ? `prose says ${wrong.join(", ")}` : "not stated outside quoted code" });
+  }
+  const lv = LOW_VOLATILITY_PERCENTILE.toFixed(2);
+  const pct = [...flat.matchAll(/percentile < (\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+  out.push({ name: `low-volatility threshold: "percentile < ${lv}"`, ok: pct.length > 0 && pct.every((x) => x === LOW_VOLATILITY_PERCENTILE), detail: `prose says ${pct.join(", ")}` });
+  const signed = (x) => (x < 0 ? `−${-x}` : String(x));
+  const rounding = `54.5 → ${signed(Math.round(54.5))}, −54.5 → ${signed(Math.round(-54.5))}`;
+  out.push({ name: `rounding example as Math.round gives it: "${rounding}"`, ok: flat.includes(rounding), detail: "" });
+  const lo = ER_GATE_LOW.toFixed(2);
+  const hi = ER_GATE_HIGH.toFixed(2);
+  out.push({ name: `gate boundaries: "g = 0 for ER ≤ ${lo}" and "g = 1 for ER ≥ ${hi}"`, ok: flat.includes(`g = 0 for ER ≤ ${lo}`) && flat.includes(`g = 1 for ER ≥ ${hi}`), detail: "" });
+  out.push({ name: `gate formula: "g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)"`, ok: flat.includes(`g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)`), detail: "" });
+  out.push({ name: `labels: ±${NEUTRAL_BAND} and ±${STRONG_BAND} in the label table`, ok: flat.includes(`| ≥ +${STRONG_BAND} | BULLISH | STRONG |`) && flat.includes(`| +${NEUTRAL_BAND} … +${STRONG_BAND - 1} | BULLISH | MODERATE |`)
+    && flat.includes(`| −${NEUTRAL_BAND - 1} … +${NEUTRAL_BAND - 1} | NEUTRAL | WEAK |`) && flat.includes(`| ≤ −${STRONG_BAND} | BEARISH | STRONG |`), detail: "" });
+  const floor = Math.ceil(SCORING_MATHS.filter((r) => r.voting).length * MIN_VALID_VOTING_SHARE);
+  out.push({ name: `suppression floor: fewer than ${floor} of 18`, ok: flat.includes(`fewer than ${floor} of 18`), detail: "" });
+  return out;
+}
+
 const target = process.argv.indexOf("--write") > 0 ? process.argv[process.argv.indexOf("--write") + 1] : null;
 if (target) {
   const before = readFileSync(target, "utf8");

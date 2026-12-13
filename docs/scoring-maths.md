@@ -13,8 +13,9 @@ something different, the difference is listed in section 10.
 - How this document is kept true (section 9): the tables in sections 3 and 4.1 and the block in section 11 are
   generated from the indicator table in `scoring-maths.ts`, whose every parameter and threshold is quoted verbatim from
   the engine source and checked on every `pnpm test`; `scoring-maths-doc.test.mjs` fails if this file's generated parts
-  differ from it, if a quoted fragment is missing from the code, or if the prose states a different constant or gate
-  boundary. Other prose is reviewed by hand.
+  differ from it, if a quoted fragment is missing from the code, or if the prose outside the quoted code states a
+  different value for one of the nine named engine constants, the low-volatility threshold, the gate boundaries or
+  formula, the label bands, the evidence floor or the rounding example. Other prose is reviewed by hand.
 - Golden test vectors (inputs and exact outputs) are in [`docs/scoring-vectors/vectors.json`](scoring-vectors/vectors.json) (section 9).
 - The app shows the same indicator list, parameters and vote rules from the engine's own constants under
   **Scoring profile → Scoring maths**.
@@ -317,7 +318,7 @@ What each check in `pnpm test` catches:
 | `scoring-vectors.test.mjs`: vectors | any recorded last-bar output of the ten cases changes (formulas, weights, gate, rounding) |
 | `scoring-vectors.test.mjs`: state trace | any indicator changes state on any of the 1,021 bars — a threshold change does, unless no bar lies between the old and new threshold (for example RSI ≥ 70 → > 70 needs a bar at exactly 70) |
 | `scoring-vectors.test.mjs`: engine-source guard | the scoring code changes (comments and whitespace aside) while `ENGINE_VERSION` is unchanged; also fails when the vectors were made with another engine version or config id |
-| `scoring-maths-doc.test.mjs` | this document's generated tables or block differ from the indicator table, a quoted code fragment is no longer in the code, or the prose states a different constant or gate boundary |
+| `scoring-maths-doc.test.mjs` | this document's generated tables or block differ from the indicator table, a quoted code fragment is no longer in the code, or the prose outside the quoted code states a different value for a named engine constant, the low-volatility threshold, the gate boundaries or formula, the label bands, the evidence floor or the rounding example |
 
 Of the seven threshold edits in section 7.1, the indicator table test and the engine-source guard catch all seven,
 the state trace six (all but RSI ≥ 70 → > 70), and the last-bar vectors one. A comment-only edit to the engine passes

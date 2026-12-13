@@ -8,17 +8,16 @@
 //      warm-up and parameter, exactly.
 //   2. Every code citation is `file.ts`: `fragment` and the fragment occurs in that file. No bare line numbers, so a
 //      comment-only edit to the engine never breaks the document, and a wrong citation always does.
-//   3. The prose states each engine constant and the gate boundaries as the engine has them.
+//   3. The hand-written prose, with the quoted code removed, states the nine engine constants (every "NAME = value"),
+//      the low-volatility threshold, the gate boundaries and formula, the label table, the evidence floor and the
+//      rounding example as the engine has them (review N-1: a quoted `export const X = …;` cannot stand in for it).
 //   4. The config id reproduces from the documented inputs; Confluence v2 is named with its id.
 //   5. Brand credit only at the end of the document (CLAUDE.md fixed rule).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  NEUTRAL_BAND, STRONG_BAND, MIN_VALID_VOTING_SHARE, LOW_VOLATILITY_PERCENTILE, ER_PERIOD, ER_GATE_LOW, ER_GATE_HIGH,
-} from "./indicators.ts";
-import { ENGINE_BARS, MIN_ENGINE_BARS, stableStringify, hash64 } from "./engine-config.ts";
+import { stableStringify, hash64 } from "./engine-config.ts";
 import { V2_ENGINE_VERSION, v2ConfigId } from "./confluence-v2.ts";
-import { generatedRegions, docRegions, machineBlock, citations } from "./scoring-maths-doc.mjs";
+import { generatedRegions, docRegions, machineBlock, citations, proseFindings } from "./scoring-maths-doc.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -67,18 +66,28 @@ for (const c of cites) {
 }
 
 console.log("\n# Prose states the engine's constants");
-const flat = doc.replace(/[`*]/g, "").replace(/(\d),(\d{3})/g, "$1$2").replace(/\s+/g, " ");
-for (const [label, value] of [["NEUTRAL_BAND", NEUTRAL_BAND], ["STRONG_BAND", STRONG_BAND], ["ER_PERIOD", ER_PERIOD], ["ER_GATE_LOW", ER_GATE_LOW], ["ER_GATE_HIGH", ER_GATE_HIGH],
-  ["MIN_VALID_VOTING_SHARE", MIN_VALID_VOTING_SHARE], ["LOW_VOLATILITY_PERCENTILE", LOW_VOLATILITY_PERCENTILE], ["ENGINE_BARS", ENGINE_BARS], ["MIN_ENGINE_BARS", MIN_ENGINE_BARS]]) {
-  ok(`states ${label} = ${value}`, new RegExp(`${label}\\s*=\\s*${String(value).replace(".", "\\.")}0*(?![\\d.])`).test(flat));
+for (const f of proseFindings(doc)) ok(f.name, f.ok, f.detail);
+
+console.log("\n# Hand edits to the prose fail (review N-1)");
+// Each edit changes a number the prose states, outside the quoted code; the prose check must report it.
+for (const [label, from, to] of [
+  ["NEUTRAL_BAND 55 → 56 in prose", "The label uses `NEUTRAL_BAND = 55`", "The label uses `NEUTRAL_BAND = 56`"],
+  ["LOW_VOLATILITY_PERCENTILE 0.10 → 0.15 in prose", "`LOW_VOLATILITY_PERCENTILE = 0.10` (", "`LOW_VOLATILITY_PERCENTILE = 0.15` ("],
+  ["percentile < 0.10 → < 0.20 in prose", "its percentile < 0.10", "its percentile < 0.20"],
+  ["rounding example 54.5 → 55, −54.5 → −54 swapped", "54.5 → 55, −54.5 → −54", "54.5 → 54, −54.5 → −55"],
+]) {
+  const edited = doc.replace(from, to);
+  ok(`edit present in the document: ${label}`, edited !== doc, from);
+  const bad = proseFindings(edited).filter((f) => !f.ok).map((f) => f.name);
+  ok(`${label} fails the prose check`, bad.length > 0, "no prose check failed");
 }
-const lo = ER_GATE_LOW.toFixed(2);
-const hi = ER_GATE_HIGH.toFixed(2);
-ok(`gate boundaries: "g = 0 for ER ≤ ${lo}" and "g = 1 for ER ≥ ${hi}"`, flat.includes(`g = 0 for ER ≤ ${lo}`) && flat.includes(`g = 1 for ER ≥ ${hi}`));
-ok(`gate formula: "g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)"`, flat.includes(`g = clamp((ER − ${lo}) / (${hi} − ${lo}), 0, 1)`));
-ok(`labels: ±${NEUTRAL_BAND} and ±${STRONG_BAND} in the label table`, flat.includes(`| ≥ +${STRONG_BAND} | BULLISH | STRONG |`) && flat.includes(`| +${NEUTRAL_BAND} … +${STRONG_BAND - 1} | BULLISH | MODERATE |`)
-  && flat.includes(`| −${NEUTRAL_BAND - 1} … +${NEUTRAL_BAND - 1} | NEUTRAL | WEAK |`) && flat.includes(`| ≤ −${STRONG_BAND} | BEARISH | STRONG |`));
-ok(`suppression floor: fewer than ${Math.ceil(18 * MIN_VALID_VOTING_SHARE)} of 18`, flat.includes(`fewer than ${Math.ceil(18 * MIN_VALID_VOTING_SHARE)} of 18`));
+{
+  // The quoted fragment itself is checked against the engine source: editing it fails the citation check.
+  const edited = doc.replace("`indicators.ts`: `export const NEUTRAL_BAND = 55;`", "`indicators.ts`: `export const NEUTRAL_BAND = 56;`");
+  ok("edit present in the document: quoted NEUTRAL_BAND fragment 55 → 56", edited !== doc);
+  const src = readFileSync(join(LIB, "indicators.ts"), "utf8");
+  ok("a quoted fragment edited to 56 is no longer in indicators.ts", citations(edited).some((c) => c.file === "indicators.ts" && !src.includes(c.fragment)));
+}
 ok("names Confluence v2 as a separate score with its id", doc.includes(V2_ENGINE_VERSION) && doc.includes(v2ConfigId()));
 
 console.log("\n# Brand and organisation details");
