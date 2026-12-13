@@ -24,9 +24,12 @@
   build from its base candles (4h, 1w and any other once per new candle of that timeframe, through the same exchange
   path and hosts; 1d from the Fund trend feed's daily candles when it holds at least 250; closed candles only; at most
   10 pairs per rule, a pair beyond that named once in the log and not evaluated; after the first load only new candles
-  are asked for; a failing or empty series is retried with back-off and reported once), so 4-timeframe recorder alerts
+  are asked for, except Coinbase 4h/1w and Gate.io 1w, which are downloaded in full; a young pair is asked again after
+  the next close of that timeframe; a failing or lagging series is retried with back-off and each problem is logged
+  once), so 4-timeframe recorder alerts
   can fire once the rules reach the recorder — deploy the exported workspace-rules v2 file, or POST it to the local
-  gateway, whose `POST /recorder/rules` now accepts v2 (a v2 upload replaces the stored v2 rules; a v1 upload never
+  gateway, whose `POST /recorder/rules` now accepts v2 (a v2 upload replaces the stored v2 rules and says which it
+  replaced and dropped; a full file is refused with the counts; a v1 upload never
   downgrades a v2 file; the app's Deploy active rule still sends v1 score rules). A stale higher series is answered
   "unavailable", never with an old value. **Sync zoom** (on by default): panning or zooming one of the four charts
   moves the others to the same time with the same zoom factor on their own candle count; a chart at its newest candle

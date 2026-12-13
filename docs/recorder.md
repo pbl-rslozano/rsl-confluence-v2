@@ -222,8 +222,11 @@ exchange, timeframe, pairs (empty = every pair the recorder scores) and channel.
 in place of a version 1 file; score-crossing and rank-rise entries may be copied into its `rules` list and keep working.
 (From v2.10 the local gateway's `POST /recorder/rules` also accepts version 2 files: a version 2 upload replaces the
 stored rule, strategy and regime entries and keeps score-crossing and rank-rise entries; merging a version 1 upload into
-a version 2 file keeps it version 2; the app's **Deploy active rule** still sends version 1 score rules. Known limits:
-at most 50 rules and 32 KB per upload, and the gateway's sources do not include Coins.ph — use the file for those.)
+a version 2 file keeps it version 2; the app's **Deploy active rule** still sends version 1 score rules. A version 2
+upload answers `{ revision, replaced, dropped, kept }`: the stored alert-rule ids it updated, the stored alert-rule ids
+it removed (for example rules exported from another device), and the number of score rules kept. Known limits: at most
+50 rules per file (alert and score rules together; score rules are never removed by an upload — a full file is refused
+with the counts) and 32 KB per upload, and the gateway's sources do not include Coins.ph — use the file for those.)
 
 The recorder rebuilds every rule with the app's own library and ignores any whose id does not match its definition. On
 each newest closed bar of its own exchange and timeframe it evaluates the rule exactly as the app does — higher
@@ -232,18 +235,24 @@ others are loaded: 1d from the daily candles the Fund trend step already loads (
 other timeframe (4h under 15m, 1w under 1h, 1h on a cold start) from the same exchange and host as the scan, closed
 candles only: 1,000 candles on the first load (one request on Binance, Bybit, Bitget and Gate.io; OKX 4, Upbit 5 and
 Coinbase up to 16, as their pages are smaller), afterwards only the candles after the newest one held (about one
-request), again only after a new candle of that timeframe has closed, never while the exchange's rate-limit cooldown
-runs (the first rate limit stops the rest until the next cycle). A pair with no closed candle of that timeframe yet is
-asked again only after the next close; a failed request is retried after one base interval, then 2 and at most 4
-intervals, and each failure is logged once until the series loads. At most 10 pairs per
+request) — except Coinbase 4h and 1w and Gate.io 1w, which the exchange module builds from shorter candles and which are
+fetched in full on every refresh (Coinbase up to 16 requests each time) — again only after a new candle of that
+timeframe has closed, never while the exchange's rate-limit cooldown runs (the first rate limit stops the rest until
+the next cycle). A pair with no closed candle of that timeframe yet (a young listing: the exchange module answers "no
+closed candles returned") is asked again only after the next close of that timeframe, for a 1w series once a week. A
+failed request, an answer whose newest candle is too old, and a load that still lacks the newest closed candle are
+retried after one base interval, then 2 and at most 4 intervals. Each kind of failure of a series is logged once
+until the series is current — a series that stays behind is named once it is one full candle late ("the venue has
+not published the 4h candle closing …") — and at most 5 such lines per cycle, plus one line counting the rest (those
+are logged when they fail again). At most 10 pairs per
 rule get these requests (the rule's own pairs in order, else the recorder's 10 pairs with the highest quote volume); a
 pair beyond that is named once in the log (`higher timeframes are loaded for 10 pairs per rule; not evaluated …`).
 A higher series whose newest closed candle is missing answers "unavailable" — never an older value — and a rule with
 a timeframe that has no data this cycle is named once in the log. Request budget: a 10-pair ladder-A rule (15m entry,
-1h, 4h, 1d) costs about 60 requests a day (4h: 6 new candles × 10 pairs, plus 10 at start; 1h is built from the 15m
+1h, 4h, 1d) costs about 60 requests a day on Binance, Bybit, Bitget, Gate.io, OKX and Upbit (4h: 6 new candles × 10 pairs, plus the first loads; 1h is built from the 15m
 candles once 1,003 are held — at most about 20 requests in the first 45 minutes after a cold start — and 1d comes from
-the Fund trend candles, or 1 request a day per pair without them); a ladder-B rule (1h, 4h, 1d, 1w) about 10 a week
-(1w). The heartbeat's `lastCycle.htfRequests` counts the HTTP requests of this step and `lastCycle.htfSeries` the
+the Fund trend candles, or 1 request a day per pair without them) — on Coinbase up to about 960 (every 4h refresh is a
+full 16-request download); a ladder-B rule (1h, 4h, 1d, 1w) about 10 a week (1w). The heartbeat's `lastCycle.htfRequests` counts the HTTP requests of this step and `lastCycle.htfSeries` the
 series refreshed. A pair beyond the cap is not evaluated, even if it was within the cap earlier. An alert fires on the edge
 only: the rule holds now and did not on the bar before (a regime: the tag changed). Catch-up bars never alert. Each alert
 is written once to `workspace-inbox.json` (import it through **Alert inbox**) and, for `telegram` or `webhook` rules,
