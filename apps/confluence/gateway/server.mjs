@@ -347,9 +347,22 @@ const server = createServer(async (request, response) => {
       const kept = incoming.version === 2 ? stored.rules.filter((rule) => !V2_KINDS.includes(rule.kind)) : stored.rules;
       const merged = new Map([...kept, ...incoming.rules].map((rule) => [rule.id, rule]));
       // v2.10 (WP42): the merged file keeps the higher version, so a v1 upload never downgrades a v2 file.
-      const deployment = validateRecorderRules({ version: Math.max(stored.version, incoming.version), rules: [...merged.values()] });
+      const version = Math.max(stored.version, incoming.version);
+      // Fix round 2 (N-4): a full file is refused with the counts, not the generic message (score rules are never pruned).
+      const limit = version === 2 ? 50 : 20;
+      if (merged.size > limit) {
+        const alerts = [...merged.values()].filter((rule) => V2_KINDS.includes(rule.kind)).length;
+        throw new Error(`The recorder rule file would hold ${merged.size} rules (${alerts} alert rules, ${merged.size - alerts} score rules); the limit is ${limit}. ` +
+          "Remove some from workspace-rules.json, or upload the app's version 2 export (it replaces the stored alert rules).");
+      }
+      const deployment = validateRecorderRules({ version, rules: [...merged.values()] });
       writeJsonAtomic(join(recorderDir, "workspace-rules.json"), deployment);
-      sendJson(response, 200, { revision: deployment.revision }, origin);
+      // What a v2 upload replaced: stored alert-rule ids it updated, those it removed, and the score rules kept.
+      const incomingIds = new Set(incoming.rules.map((rule) => rule.id));
+      const storedV2 = stored.rules.filter((rule) => V2_KINDS.includes(rule.kind)).map((rule) => rule.id);
+      sendJson(response, 200, incoming.version === 2
+        ? { revision: deployment.revision, replaced: storedV2.filter((id) => incomingIds.has(id)), dropped: storedV2.filter((id) => !incomingIds.has(id)), kept: kept.length }
+        : { revision: deployment.revision }, origin);
       return;
     }
 

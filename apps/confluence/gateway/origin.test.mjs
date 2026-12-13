@@ -115,9 +115,24 @@ test("v2.10 (WP42, audit L-2): POST /recorder/rules accepts workspace-rules v2; 
       const many = { version: 2, rules: Array.from({ length: 49 }, (_, i) => ({ ...v2.rules[2], id: `r${String(i).padStart(15, "0")}`, name: `Regime ${i}` })) };
       assert.equal((await post(many)).status, 200);
       assert.deepEqual(read().rules.map((r) => r.id), [v1.id, ...many.rules.map((r) => r.id)], "v2 rules replaced, v1 kept");
-      const next = { version: 2, rules: [{ ...v2.rules[0], id: "ffffffffffffffff", name: "New ladder" }] };
-      assert.equal((await post(next)).status, 200, "49 stored v2 + 1 v1 + 1 new id is not refused");
-      assert.deepEqual(read().rules.map((r) => r.id), [v1.id, "ffffffffffffffff"]);
+      // Fix round 2 (N-4): a v1 upload with a new id into a full file (49 v2 + 1 v1) is refused with a specific message
+      // that counts both kinds, and changes nothing.
+      const full = read();
+      const v1new = await post({ version: 1, rules: [{ ...v1, id: "legacy-2" }] });
+      assert.equal(v1new.status, 400);
+      assert.match((await v1new.json()).error, /would hold 51 rules \(49 alert rules, 2 score rules\); the limit is 50/);
+      assert.deepEqual(read(), full, "refused: the file is unchanged");
+      const next = { version: 2, rules: [{ ...v2.rules[0], id: "ffffffffffffffff", name: "New ladder" }, { ...many.rules[0], name: "Regime 0 renamed" }] };
+      const replacedRes = await post(next);
+      assert.equal(replacedRes.status, 200, "49 stored v2 + 1 v1 + a new id is not refused");
+      // The response says what the v2 upload replaced: updated ids, ids no longer in the file, score rules kept.
+      const body = await replacedRes.json();
+      assert.equal(typeof body.revision, "string");
+      assert.deepEqual(body.replaced, [many.rules[0].id]);
+      assert.equal(body.dropped.length, 48);
+      assert.ok(body.dropped.includes(many.rules[1].id) && !body.dropped.includes(many.rules[0].id));
+      assert.equal(body.kept, 1);
+      assert.deepEqual(read().rules.map((r) => r.id), [v1.id, "ffffffffffffffff", many.rules[0].id]);
       assert.equal(read().version, 2);
     }, dir);
   } finally {
