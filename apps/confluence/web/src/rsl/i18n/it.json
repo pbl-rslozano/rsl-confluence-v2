@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Scala di intervalli",
   "mtf.ladderA": "A · intraday",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Sincronizza zoom",
+  "mtf.syncZoomHint": "Spostare o ingrandire un grafico porta gli altri tre allo stesso momento e allo stesso zoom; reimpostare la vista su uno li reimposta tutti e quattro.",
   "mtf.switchNote": "Il laboratorio prova sull’intervallo della scansione: passa prima la scansione a {tf} (l’intervallo d’ingresso).",
   "mtf.switchScan": "Passa la scansione a {tf}",
   "mtf.labNoDir": "Nessuna direzione del segnale: niente da provare.",

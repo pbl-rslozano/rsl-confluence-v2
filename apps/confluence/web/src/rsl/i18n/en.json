@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Timeframe ladder",
   "mtf.ladderA": "A · intraday",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Sync zoom",
+  "mtf.syncZoomHint": "Panning or zooming one chart moves the other three to the same time and zoom; Reset view on any chart resets all four.",
   "mtf.switchNote": "The Strategy Lab tests on the scan's timeframe: switch the scan to {tf} (the entry timeframe) first.",
   "mtf.switchScan": "Switch the scan to {tf}",
   "mtf.labNoDir": "No signal direction yet: nothing to test.",

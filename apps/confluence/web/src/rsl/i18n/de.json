@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Zeitrahmen-Leiter",
   "mtf.ladderA": "A · Intraday",
   "mtf.ladderB": "B · Swing",
+  "mtf.syncZoom": "Zoom koppeln",
+  "mtf.syncZoomHint": "Verschieben oder Zoomen eines Charts bringt die anderen drei auf dieselbe Zeit und denselben Zoom; Ansicht zurücksetzen in einem Chart setzt alle vier zurück.",
   "mtf.switchNote": "Das Strategie-Labor testet im Zeitrahmen des Scans: zuerst den Scan auf {tf} (Einstiegs-Zeitrahmen) umstellen.",
   "mtf.switchScan": "Scan auf {tf} umstellen",
   "mtf.labNoDir": "Noch keine Signalrichtung: nichts zu testen.",

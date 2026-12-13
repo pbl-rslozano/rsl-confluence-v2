@@ -1120,6 +1120,8 @@
   "mtf.ladder": "周期阶梯",
   "mtf.ladderA": "A · 日内",
   "mtf.ladderB": "B · 波段",
+  "mtf.syncZoom": "同步缩放",
+  "mtf.syncZoomHint": "平移或缩放一个图表会把另外三个移到同一时间和缩放；在任一图表上重置视图会重置全部四个。",
   "mtf.switchNote": "策略实验室按扫描周期测试：请先将扫描切换到 {tf}（入场周期）。",
   "mtf.switchScan": "将扫描切换到 {tf}",
   "mtf.labNoDir": "尚无信号方向：没有可测试的内容。",

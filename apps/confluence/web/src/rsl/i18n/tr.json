@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Zaman dilimi merdiveni",
   "mtf.ladderA": "A · gün içi",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Yakınlaştırmayı eşitle",
+  "mtf.syncZoomHint": "Bir grafiği kaydırmak veya yakınlaştırmak diğer üçünü aynı zamana ve yakınlaştırmaya taşır; herhangi bir grafikte görünümü sıfırlamak dördünü de sıfırlar.",
   "mtf.switchNote": "Strateji Laboratuvarı taramanın zaman diliminde test eder: önce taramayı {tf} (giriş zaman dilimi) yapın.",
   "mtf.switchScan": "Taramayı {tf} yap",
   "mtf.labNoDir": "Henüz sinyal yönü yok: test edilecek bir şey yok.",

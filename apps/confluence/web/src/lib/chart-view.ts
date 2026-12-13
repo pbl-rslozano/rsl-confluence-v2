@@ -72,3 +72,37 @@ export function clampHover(idx: number | null, count: number): number | null {
   if (idx === null || !Number.isFinite(idx) || count <= 0) return null;
   return Math.max(0, Math.min(count - 1, Math.trunc(idx)));
 }
+
+/**
+ * v2.10 (WP42, ADR-0028 D8): synced zoom across linked panes of different timeframes. A pane's link is the close time
+ * of its newest visible candle (`endTime`) and its zoom factor against its own starting window (`factor` > 1 = zoomed
+ * in). Another pane maps the link to its own candles: its right edge goes to the candle containing `endTime − 1 ms` and
+ * it shows its own starting count divided by `factor` (min MIN_BARS). A time-locked window would leave a 1d pane about
+ * 3 candles when a 15m pane shows 300; the shared factor keeps every pane readable. `times` are ascending open times.
+ */
+export interface ViewLink { endTime: number; factor: number }
+
+/** The link of a pane's current view, or null when it has no candles. `depth` = the starting window (initialView). */
+export function viewLinkOf(times: readonly number[], intervalMs: number, view: ChartView, depth: number): ViewLink | null {
+  const total = times.length;
+  const v = clampView(view, total);
+  if (total === 0 || v.count === 0) return null;
+  return { endTime: times[v.end - 1] + intervalMs, factor: initialView(total, depth).count / v.count };
+}
+
+/** A pane's view for a link from another pane (see ViewLink). */
+export function linkedView(times: readonly number[], link: ViewLink, depth: number): ChartView {
+  const total = times.length;
+  if (total === 0) return { end: 0, count: 0 };
+  const factor = link.factor > 0 && Number.isFinite(link.factor) ? link.factor : 1;
+  const count = initialView(total, depth).count / factor;
+  // Last candle opened at or before the moment just before endTime (binary search): the one containing it, or the
+  // newest one before a gap / after the series ends.
+  const t = link.endTime - 1;
+  let lo = 0, hi = total - 1, at = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= t) { at = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return clampView({ end: at + 1, count }, total);
+}

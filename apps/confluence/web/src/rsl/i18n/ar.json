@@ -744,7 +744,9 @@
     "mtf.r.offSession",
     "mtf.r.noRegime",
     "mtf.lvSupport",
-    "mtf.lvResistance"
+    "mtf.lvResistance",
+    "mtf.syncZoom",
+    "mtf.syncZoomHint"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1865,6 +1867,8 @@
   "mtf.ladder": "سلّم الأطر الزمنية",
   "mtf.ladderA": "A · خلال اليوم",
   "mtf.ladderB": "B · تأرجح",
+  "mtf.syncZoom": "مزامنة التكبير",
+  "mtf.syncZoomHint": "تحريك أو تكبير مخطط واحد ينقل المخططات الثلاثة الأخرى إلى الوقت نفسه ودرجة التكبير نفسها؛ وإعادة ضبط العرض في أي مخطط تعيد ضبط الأربعة.",
   "mtf.switchNote": "يختبر مختبر الاستراتيجيات على الإطار الزمني للفحص: حوّل الفحص إلى {tf} (إطار الدخول) أولًا.",
   "mtf.switchScan": "حوّل الفحص إلى {tf}",
   "mtf.labNoDir": "لا يوجد اتجاه للإشارة بعد: لا شيء للاختبار.",

@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Échelle d’unités de temps",
   "mtf.ladderA": "A · intrajournalier",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Zoom synchronisé",
+  "mtf.syncZoomHint": "Déplacer ou zoomer un graphique amène les trois autres au même moment et au même zoom ; réinitialiser la vue sur l'un les réinitialise tous les quatre.",
   "mtf.switchNote": "Le labo teste sur l’unité de temps du scan : passez d’abord le scan en {tf} (l’unité d’entrée).",
   "mtf.switchScan": "Passer le scan en {tf}",
   "mtf.labNoDir": "Pas encore de direction de signal : rien à tester.",

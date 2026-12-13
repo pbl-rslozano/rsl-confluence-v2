@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Hagdan ng timeframe",
   "mtf.ladderA": "A · intraday",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "I-sync ang zoom",
+  "mtf.syncZoomHint": "Ang pag-pan o pag-zoom sa isang chart ay naglilipat sa tatlo pa sa parehong oras at zoom; ang Reset view sa alinmang chart ay nire-reset ang apat.",
   "mtf.switchNote": "Sinusubok ng Strategy Lab sa timeframe ng scan: ilipat muna ang scan sa {tf} (ang entry timeframe).",
   "mtf.switchScan": "Ilipat ang scan sa {tf}",
   "mtf.labNoDir": "Wala pang direksiyon ng signal: walang susubukin.",

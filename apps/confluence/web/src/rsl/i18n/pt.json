@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Escada de tempos gráficos",
   "mtf.ladderA": "A · intradiário",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Sincronizar zoom",
+  "mtf.syncZoomHint": "Deslocar ou ampliar um gráfico leva os outros três ao mesmo momento e zoom; repor a vista em qualquer gráfico repõe os quatro.",
   "mtf.switchNote": "O laboratório testa no tempo gráfico da varredura: mude primeiro a varredura para {tf} (o tempo de entrada).",
   "mtf.switchScan": "Mudar a varredura para {tf}",
   "mtf.labNoDir": "Ainda sem direção de sinal: nada a testar.",

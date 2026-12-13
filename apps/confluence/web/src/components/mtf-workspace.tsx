@@ -6,7 +6,8 @@
  * tabs, the strip always visible. Display only: never a vote, never a forecast, never an order. Loading and scoring
  * live in lib/use-mtf-view.ts; the rules in lib/mtf-view.ts.
  */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { ViewLink } from "@/lib/chart-view";
 import { PriceChart } from "./price-chart";
 import type { ConfluenceResult, Kline } from "@/lib/indicators";
 import type { RuleSet } from "@/lib/conditions";
@@ -33,6 +34,12 @@ export interface MtfRow {
 const LADDER_KEY = "rsl-mtf-ladder";
 function readLadder(): LadderId {
   try { return localStorage.getItem(LADDER_KEY) === "B" ? "B" : "A"; } catch { return "A"; }
+}
+
+// v2.10 (WP42, D8): synced zoom across the four panes, on by default, remembered on this device.
+const SYNC_KEY = "rsl-mtf-sync";
+function readSync(): boolean {
+  try { return localStorage.getItem(SYNC_KEY) !== "0"; } catch { return true; }
 }
 
 const MARK: Record<StepResult["mark"], string> = { yes: "✓", no: "✗", na: "–" };
@@ -83,6 +90,16 @@ export function MtfWorkspace(p: {
     try { localStorage.setItem(LADDER_KEY, id); } catch { /* remembered for this session only */ }
   };
   const [tab, setTab] = useState<Role>("bias");
+  const [syncOn, setSyncOnState] = useState<boolean>(readSync);
+  // The pane the owner moved last sets the link; every pane maps it to its own candles (chart-view linkedView).
+  const [sync, setSync] = useState<{ endTime: number | null; factor: number; resetKey: number }>({ endTime: null, factor: 1, resetKey: 0 });
+  const setSyncOn = (on: boolean) => {
+    setSyncOnState(on);
+    setSync((cur) => ({ ...cur, endTime: null, factor: 1 }));
+    try { localStorage.setItem(SYNC_KEY, on ? "1" : "0"); } catch { /* remembered for this session only */ }
+  };
+  const onLink = useCallback((l: ViewLink) => setSync((cur) => ({ endTime: l.endTime, factor: l.factor, resetKey: cur.resetKey })), []);
+  const onResetAll = useCallback(() => setSync((cur) => ({ endTime: null, factor: 1, resetKey: cur.resetKey + 1 })), []);
   const [hover, setHover] = useState<{ close: number; ms: number } | null>(null);
 
   const row = (p.selected && (rows.find((r) => r.pair === p.selected!.pair && r.src === p.selected!.src) ?? rows.find((r) => r.pair === p.selected!.pair))) || rows[0] || null;
@@ -195,6 +212,9 @@ export function MtfWorkspace(p: {
             nearestLabels={lower ? nearestLabels : undefined}
             band={lower && view.band ? { ...view.band, label: t("mtf.signalKnown", { time: utcStamp(view.band.to) }) } : null}
             markers={isEntry ? view.entry.markers : undefined}
+            viewSync={syncOn ? sync : null}
+            onViewChange={syncOn ? onLink : undefined}
+            onViewReset={syncOn ? onResetAll : undefined}
           />
           </div>
         ) : pane.status === "ok" ? (
@@ -225,6 +245,13 @@ export function MtfWorkspace(p: {
             </button>
           ))}
         </div>
+        <button type="button" role="switch" data-testid="mtf-sync" aria-checked={syncOn} onClick={() => setSyncOn(!syncOn)} title={t("mtf.syncZoomHint")}
+          className={`rsl-touch flex h-7 items-center gap-1.5 rounded px-2 ${syncOn ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
+          <span aria-hidden="true" className={`relative inline-block h-3.5 w-6 rounded-full transition-colors ${syncOn ? "bg-emerald-600" : "bg-zinc-700"}`}>
+            <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-zinc-100 transition-all ${syncOn ? "start-3" : "start-0.5"}`} />
+          </span>
+          {t("mtf.syncZoom")}
+        </button>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <button type="button" data-testid="mtf-test-lab" disabled={hand.kind !== "ok"} onClick={() => { if (hand.kind === "ok") p.onTestLab(hand.rules); }}
             className="rsl-touch h-7 rounded border border-emerald-600/60 px-2 text-emerald-200 disabled:opacity-50">{t("read.lab")}</button>

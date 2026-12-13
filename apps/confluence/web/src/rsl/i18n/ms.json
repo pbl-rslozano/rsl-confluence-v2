@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Tangga kerangka masa",
   "mtf.ladderA": "A · intrahari",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Segerakkan zum",
+  "mtf.syncZoomHint": "Menggerak atau mengezum satu carta mengalihkan tiga yang lain ke masa dan zum yang sama; Tetapkan semula paparan pada mana-mana carta menetapkan semula keempat-empatnya.",
   "mtf.switchNote": "Makmal Strategi menguji pada kerangka masa imbasan: tukar imbasan ke {tf} (kerangka kemasukan) dahulu.",
   "mtf.switchScan": "Tukar imbasan ke {tf}",
   "mtf.labNoDir": "Belum ada arah isyarat: tiada apa untuk diuji.",

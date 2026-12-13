@@ -1120,6 +1120,8 @@
   "mtf.ladder": "Tangga kerangka waktu",
   "mtf.ladderA": "A · intrahari",
   "mtf.ladderB": "B · swing",
+  "mtf.syncZoom": "Sinkronkan zoom",
+  "mtf.syncZoomHint": "Menggeser atau memperbesar satu grafik memindahkan tiga lainnya ke waktu dan zoom yang sama; Reset tampilan di grafik mana pun mereset keempatnya.",
   "mtf.switchNote": "Lab Strategi menguji pada kerangka waktu pemindaian: ubah pemindaian ke {tf} (kerangka entri) dulu.",
   "mtf.switchScan": "Ubah pemindaian ke {tf}",
   "mtf.labNoDir": "Belum ada arah sinyal: tidak ada yang diuji.",
