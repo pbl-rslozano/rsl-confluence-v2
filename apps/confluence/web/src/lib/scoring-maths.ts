@@ -127,7 +127,7 @@ export const SCORING_MATHS: readonly IndicatorMaths[] = [
       { name: "spanB", value: 52, code: "periodHigh(52, srcIndex)" }, { name: "displacement", value: 26, code: "const displacement = 26;" },
     ],
     formula: "j = n − 1 − 26 (the bar whose cloud is drawn under the last bar); Tenkan = (HH_9 + LL_9)/2, Kijun = (HH_26 + LL_26)/2, SpanA = (Tenkan + Kijun)/2, "
-      + "SpanB = (HH_52 + LL_52)/2, all at bar j (HH/LL = highest high / lowest low of the last n bars up to j); top = max(SpanA, SpanB), bottom = min; value = close − (top + bottom)/2",
+      + "SpanB = (HH_52 + LL_52)/2, all at bar j (HH_p / LL_p = highest high / lowest low of the p bars ending at j); top = max(SpanA, SpanB), bottom = min; value = close − (top + bottom)/2",
     bull: { text: "close > top", code: 'cur > top ? "BULLISH"' },
     bear: { text: "close < bottom", code: 'cur < bot ? "BEARISH"' },
     minBars: 78,
@@ -136,9 +136,9 @@ export const SCORING_MATHS: readonly IndicatorMaths[] = [
   {
     id: "supertrend", fn: "indSupertrend", name: "Supertrend 10/3", resultNames: ["Supertrend 10/3"], bloc: "trend", category: "Trend", voting: true,
     params: [{ name: "atrPeriod", value: 10, code: "const period = 10;" }, { name: "multiplier", value: 3, code: "const mult = 3;" }],
-    formula: "basis = (H + L)/2; UB = basis + 3·ATR(10), LB = basis − 3·ATR(10) (Wilder ATR); final upper U_t = UB if UB < U_{t−1} or close_{t−1} > U_{t−1}, else U_{t−1}; "
-      + "final lower L_t = LB if LB > L_{t−1} or close_{t−1} < L_{t−1}, else L_{t−1}; direction seeded on the first bar with an ATR (up if close ≥ basis), "
-      + "then up → down when close < L_t, down → up when close > U_t; ST = L_t when up, U_t when down; value = close − ST",
+    formula: "basis = (H + L)/2; UB = basis + 3·ATR(10), LB = basis − 3·ATR(10) (Wilder ATR); final upper FU_t = UB if UB < FU_{t−1} or close_{t−1} > FU_{t−1}, else FU_{t−1}; "
+      + "final lower FL_t = LB if LB > FL_{t−1} or close_{t−1} < FL_{t−1}, else FL_{t−1}; direction seeded on the first bar with an ATR (up if close ≥ basis), "
+      + "then up → down when close < FL_t, down → up when close > FU_t; ST = FL_t when up, FU_t when down; value = close − ST",
     bull: { text: "close > ST", code: 'state: cur > val ? "BULLISH" : "BEARISH"' },
     bear: { text: "close ≤ ST (never neutral when valid)", code: 'state: cur > val ? "BULLISH" : "BEARISH"' },
     minBars: 11,
