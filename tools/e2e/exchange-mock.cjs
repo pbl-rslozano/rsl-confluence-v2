@@ -43,6 +43,9 @@ async function mockExchanges(ctx, seen, opts = {}) {
       return route.fulfill({ status: 200, headers, body: JSON.stringify({ bids: [["100.9", "50"], ["100.8", "100"]], asks: [["101.1", "50"], ["101.2", "100"]] }) });
     }
     klineCalls++;
+    // v2.10 (WP37 review I-1): `holdKlines` (a promise) holds every candle request until the caller resolves it — a check
+    // can then observe the app before any candle has arrived, with no timing; `onHold` counts the requests held.
+    if (opts.holdKlines) { if (opts.onHold) opts.onHold(); await opts.holdKlines; }
     // v2.8 (WP27): a throttled network (PG-1) answers candle requests late.
     if (opts.klineDelayMs) await new Promise((ok) => setTimeout(ok, opts.klineDelayMs));
     if (opts.failSymbol && u.searchParams.get("symbol") === opts.failSymbol) {
@@ -51,7 +54,9 @@ async function mockExchanges(ctx, seen, opts = {}) {
     if (opts.rateLimitAt && klineCalls >= opts.rateLimitAt) {
       return route.fulfill({ status: 429, headers: { ...headers, "retry-after": "45" }, body: JSON.stringify({ code: -1003, msg: "Too many requests" }) });
     }
-    const limit = Math.min(1000, Number(u.searchParams.get("limit") || 200));
+    // v2.10 (WP37 review I-3): `shortSymbols` ({ SYMBOL: n }) gives a pair only n candles (a young pair, scored NO DATA).
+    const sym = u.searchParams.get("symbol") || "X";
+    const limit = Math.min(1000, Number(u.searchParams.get("limit") || 200), opts.shortSymbols?.[sym] ?? Infinity);
     return route.fulfill({ status: 200, headers, body: JSON.stringify(klines(u.searchParams.get("symbol") || "X", limit, stepOf(u), typeof opts.now === "function" ? opts.now(stepOf(u)) : opts.now)) });
   });
 }

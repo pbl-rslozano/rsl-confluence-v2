@@ -6906,6 +6906,7 @@ async function hdPinnedBoxes(w, h, lang) {
           v2: d.querySelector('[data-testid="hsw-v2"]')?.textContent ?? "",
           closed: d.querySelector('[data-section="closed"]')?.textContent ?? "",
           never: d.querySelector('[data-testid="hsw-never"]')?.textContent ?? "",
+          scoreRule: d.querySelector('[data-testid="hsw-score-rule"]')?.textContent ?? "",
           sections: [...d.querySelectorAll('[data-testid="hsw-section"] h3')].map((h) => h.textContent),
           last: [...d.children].filter((e) => e.offsetParent !== null || e.getClientRects().length).at(-1)?.textContent ?? "",
         };
@@ -6915,12 +6916,14 @@ async function hdPinnedBoxes(w, h, lang) {
       await profileBtn.click();
       const editorId = await text(p.locator('section[aria-label="Scoring profile editor"] code').first());
       await profileBtn.click();
-      record("HSW-2", "The page is the live engine: 18 voting indicators in 4 blocs (trend 9, mean reversion 4, breakout 2, flow 3; every bloc weight 1, mean reversion 1 − g), 3 informational indicators, the closed-candle rule over 1,000 candles, the engine id equal to the one the scoring profile shows (5c30b5c39f5ba3f2), Confluence v2 cv2-1.0.0 named as a separate score, \"never a vote, never an order\", the credit last",
+      record("HSW-2", "The page is the live engine: 18 voting indicators in 4 blocs (trend 9, mean reversion 4, breakout 2, flow 3; every bloc weight 1, mean reversion 1 − g), 3 informational indicators, the closed-candle rule over 1,000 candles, the engine id equal to the one the scoring profile shows (5c30b5c39f5ba3f2), Confluence v2 cv2-1.0.0 named as a separate score, the volatility cap (STRONG at most MODERATE while ATR 14 is in the bottom 10 % of its range, not for currencies) and the 13-of-18 floor, \"never a vote, never an order\", the credit last",
         engine.voters.length === 18 && new Set(engine.voters).size === 18 && engine.info.length === 3 && engine.info.some((x) => /^ATR/.test(x))
           && JSON.stringify(engine.blocs) === JSON.stringify([["trend", 9, "equal"], ["meanReversion", 4, "gated"], ["breakout", 2, "equal"], ["flow", 3, "equal"]])
           && /1000 closed candles/.test(engine.closed) && /forming never votes/.test(engine.closed)
           && engine.id === editorId && engine.id === "5c30b5c39f5ba3f2" && /^Confluence v2 \(cv2-1\.0\.0, id [0-9a-f]{16}\) is a separate, second score/.test(engine.v2)
-          && /never vote in this score/.test(engine.never) && /trading is on paper only/.test(engine.never) && engine.sections.length === 7 && engine.last === "Created by rsLozano",
+          && /never vote in this score/.test(engine.never) && /trading is on paper only/.test(engine.never) && engine.sections.length === 7 && engine.last === "Created by rsLozano"
+          && /STRONG from ±70 — except while volatility is compressed \(ATR 14 in the bottom 10 % of its own range; not for currencies\): then the label is at most MODERATE, and the score itself does not change\./.test(engine.scoreRule)
+          && /fewer than 13 of the 18 voting indicators in use valid/.test(engine.scoreRule),
         { ...engine, editorId });
 
       // HSW-3: the worked example — the scan's top row, then another pair: its score equals the list's, the bloc
@@ -6986,11 +6989,16 @@ async function hdPinnedBoxes(w, h, lang) {
     });
 
     // HSW-6: no scan data yet — the page says so and offers the scan; never a made-up number; the example appears with the rows.
+    // Review I-1: the mock HOLDS every candle request until this check releases it (no fixed delay), so the "no data yet"
+    // state is certain however long the first run takes; tickers answer at once.
     await hswGuard(["HSW-6"], async (open) => {
       const c = await newContext(browser);
       open.push(c);
-      // Candles answer 20 s late: the first run (and the tour offer's answer) ends well before any row exists.
-      await mockExchanges(c, null, { klineDelayMs: 20000 });
+      let release = () => undefined;
+      const held = { n: 0 };
+      const gate = new Promise((ok) => { release = ok; });
+      open.push({ close: async () => release() }); // never leave a request hanging when the check ends early
+      await mockExchanges(c, null, { holdKlines: gate, onHold: () => { held.n++; } });
       const p = await c.newPage();
       const errors = [];
       p.on("pageerror", (e) => errors.push(String(e)));
@@ -7001,13 +7009,57 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByTestId("hsw-open").click();
       const hsw = p.getByTestId("hsw");
       await hsw.waitFor({ timeout: 10000 });
-      const none = { shown: await hsw.getByTestId("hsw-ex-none").count(), text: await text(hsw.getByTestId("hsw-ex-none")), example: await hsw.getByTestId("hsw-example").count(), button: await text(hsw.getByTestId("hsw-ex-run")) };
+      const noneOf = async () => ({ shown: await hsw.getByTestId("hsw-ex-none").count(), text: await text(hsw.getByTestId("hsw-ex-none")), example: await hsw.getByTestId("hsw-example").count(), button: await text(hsw.getByTestId("hsw-ex-run")), rows: await p.locator("main tbody tr button").count() });
+      const none = await noneOf();
+      // Still held 3 s later: still no row, no number.
+      await p.waitForTimeout(3000);
+      const still = await noneOf();
+      const heldBefore = held.n;
+      release();
       const appeared = await hsw.getByTestId("hsw-example").waitFor({ timeout: 60000 }).then(() => true, () => false);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
       const ex = appeared ? await exampleOf(p) : null;
-      record("HSW-6", "Before any scan data is loaded the worked example says so (\"No scan data … this page never shows made-up numbers\") with a Run the scan button (Scanning… while the scan runs) and shows no votes or score; when the scan's rows arrive the example shows a real candle whose score matches the list",
-        rowsBefore === 0 && none.shown === 1 && none.example === 0 && /never shows made-up numbers/.test(none.text) && /^(Run the scan|Scanning…)$/.test(none.button)
-          && appeared && ex?.match === "1" && errors.length === 0,
-        { rowsBefore, none, appeared, ex: ex && { pair: ex.pair, score: ex.score, match: ex.match }, errors });
+      const list = ex ? await tableScore(p, ex.pair) : null;
+      const noRows = (x) => x.shown === 1 && x.example === 0 && x.rows === 0 && /never shows made-up numbers/.test(x.text) && /^(Run the scan|Scanning…)$/.test(x.button);
+      record("HSW-6", "Before any scan data is loaded the worked example says so (\"No scan data … this page never shows made-up numbers\") with a Run the scan button (Scanning… while the scan runs) and shows no votes or score — checked while the mock holds every candle request (no timing); once released, the example shows a real candle whose score matches the list",
+        rowsBefore === 0 && noRows(none) && noRows(still) && heldBefore >= 1
+          && appeared && ex?.match === "1" && list === `${ex.score > 0 ? "+" : ""}${ex.score}` && errors.length === 0,
+        { rowsBefore, none, still, heldBefore, appeared, ex: ex && { pair: ex.pair, score: ex.score, match: ex.match }, list, errors });
+    });
+
+    // HSW-7 (review I-3): a pair the scan shows as NO DATA (too few candles) — the page agrees ("same as the scan"), shows the
+    // engine's reason with its numbers, and no score; never the "other settings — run it again" mismatch line.
+    await hswGuard(["HSW-7"], async (open) => {
+      const c = await newContext(browser);
+      open.push(c);
+      const tickers = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "NEWUSDT"].map((symbol, i) => ({ symbol, openPrice: "100", lastPrice: "101", quoteVolume: String(1e9 - i) }));
+      await mockExchanges(c, null, { tickers, shortSymbols: { NEWUSDT: 40 } });
+      const p = await c.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(String(e)));
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p, { operator: "R" });
+      await waitRows(p);
+      await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
+      const listRow = await p.evaluate(() => {
+        const tr = [...document.querySelectorAll("main tbody tr")].find((r) => [...r.querySelectorAll("span")].some((s) => s.textContent.trim() === "NEWUSDT"));
+        return tr ? tr.textContent.replace(/\s+/g, " ") : null;
+      });
+      await p.getByRole("button", { name: "About", exact: true }).click();
+      await p.getByTestId("hsw-open").click();
+      const hsw = p.getByTestId("hsw");
+      await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
+      await hsw.getByTestId("hsw-ex-pair").selectOption("NEWUSDT");
+      await p.waitForFunction(() => document.querySelector('[data-testid="hsw-example"]')?.getAttribute("data-pair") === "NEWUSDT", null, { timeout: 5000 });
+      const shown = await hsw.getByTestId("hsw-example").evaluate((ex) => ({
+        agree: ex.querySelector('[data-testid="hsw-ex-scan"]')?.getAttribute("data-agree"), scan: ex.querySelector('[data-testid="hsw-ex-scan"]')?.textContent ?? "",
+        reasonCode: ex.querySelector('[data-testid="hsw-ex-noscore"]')?.getAttribute("data-reason"), reason: ex.querySelector('[data-testid="hsw-ex-reason"]')?.textContent ?? "",
+        score: ex.querySelectorAll('[data-testid="hsw-ex-score"]').length, votes: ex.querySelectorAll('[data-testid="hsw-ex-bloc"]').length,
+      }));
+      record("HSW-7", "A pair the list shows as NO DATA (40 candles): the worked example agrees with the scan (\"Same as the scan, which shows NO DATA\"), gives the engine's reason with its numbers (40 closed candles; scores from 80) and shows no score or votes — not the \"other settings\" mismatch line",
+        !!listRow && /NO DATA/.test(listRow) && shown.agree === "sameNoScore" && /^Same as the scan, which shows NO DATA for NEWUSDT\.$/.test(shown.scan.trim())
+          && shown.reasonCode === "history" && /NEWUSDT has 40 closed candles here; the engine scores from 80\./.test(shown.reason) && shown.score === 0 && shown.votes === 0 && errors.length === 0,
+        { listRow, shown, errors });
     });
   }
   /* ===== v2.10 WP38 step 1: "Scoring maths" page, rendered from the live engine constants (display only) ===== */
