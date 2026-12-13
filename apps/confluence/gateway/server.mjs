@@ -229,27 +229,48 @@ async function readJson(request) {
   return raw ? JSON.parse(raw) : {};
 }
 
+/**
+ * workspace-rules.json for the recorder. Version 1: score-crossing and rank-rise rules. Version 2 (v2.9 WP36; accepted here
+ * since v2.10 WP42): also the app's alert rules (`rules`, `strategy`, `regime`, as alertDeployment writes them). Their logic
+ * is passed through as data: the recorder rebuilds each one with the app's own library and refuses any whose id does not
+ * match it. Nothing here is an order; the channel only says where the recorder writes or sends the alert.
+ */
+const V2_KINDS = ["rules", "strategy", "regime"];
+const ALERT_CHANNELS = ["inbox", "telegram", "webhook"];
+const isPlainObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 function validateRecorderRules(value) {
-  if (value?.version !== 1 || !Array.isArray(value.rules) || value.rules.length > 20) throw new Error("Invalid recorder rule file.");
+  const version = value?.version;
+  if ((version !== 1 && version !== 2) || !Array.isArray(value.rules) || value.rules.length > (version === 2 ? 50 : 20)) throw new Error("Invalid recorder rule file.");
   // Recorder rules scan public market data only (v2.8 WP26: OKX, Coinbase and Upbit are keyless; no private profile exists for them;
   // 28 Nov 2026: Gate.io likewise).
   const sources = ["binance", "bybit-spot", "bybit-perp", "bitget", "bitget-perp", "okx", "okx-perp", "coinbase", "upbit", "gate"];
   const timeframes = ["1m", "5m", "15m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "2d", "4d", "1w", "1M"];
   const ids = new Set();
+  const pairsOk = (symbols, min) => Array.isArray(symbols) && symbols.length >= min && symbols.length <= 200 &&
+    symbols.every((symbol) => typeof symbol === "string" && /^[A-Z0-9]{2,30}$/.test(symbol));
   const rules = value.rules.map((rule) => {
-    const rankRule = rule?.kind === "rank-rise";
     if (typeof rule?.id !== "string" || !/^[\w-]{1,80}$/.test(rule.id) || ids.has(rule.id) ||
-        !sources.includes(rule.source) || !timeframes.includes(rule.timeframe) ||
-        !Array.isArray(rule.symbols) || !rule.symbols.length || rule.symbols.length > 200 ||
-        !rule.symbols.every((symbol) => typeof symbol === "string" && /^[A-Z0-9]{2,30}$/.test(symbol)) ||
+        !sources.includes(rule.source) || !timeframes.includes(rule.timeframe)) throw new Error("Invalid recorder rule.");
+    ids.add(rule.id);
+    if (V2_KINDS.includes(rule.kind)) {
+      if (version !== 2 || typeof rule.name !== "string" || rule.name.length > 60 || !ALERT_CHANNELS.includes(rule.channel) || !pairsOk(rule.symbols, 0) ||
+          (rule.kind === "rules" ? !isPlainObject(rule.rules) || rule.strategy !== undefined
+            : rule.kind === "strategy" ? !isPlainObject(rule.strategy) || rule.rules !== undefined
+            : rule.symbols.length !== 1 || rule.rules !== undefined || rule.strategy !== undefined)) {
+        throw new Error("Invalid recorder rule.");
+      }
+      return { id: rule.id, kind: rule.kind, name: rule.name, source: rule.source, timeframe: rule.timeframe, symbols: [...new Set(rule.symbols)], channel: rule.channel,
+        ...(rule.kind === "rules" ? { rules: rule.rules } : {}), ...(rule.kind === "strategy" ? { strategy: rule.strategy } : {}) };
+    }
+    const rankRule = rule.kind === "rank-rise";
+    if (!pairsOk(rule.symbols, 1) ||
         (rankRule ? rule.timeframe === "1M" || !Number.isInteger(rule.threshold) || rule.threshold < 1 || rule.threshold > 299
           : (rule.kind !== undefined && rule.kind !== "score-crossing") || !Number.isFinite(rule.threshold) || rule.threshold < -100 || rule.threshold > 100)) {
       throw new Error("Invalid recorder rule.");
     }
-    ids.add(rule.id);
     return { id: rule.id, source: rule.source, timeframe: rule.timeframe, symbols: [...new Set(rule.symbols)], threshold: rule.threshold, ...(rule.kind ? { kind: rule.kind } : {}) };
   });
-  return { version: 1, revision: new Date().toISOString(), rules };
+  return { version, revision: new Date().toISOString(), rules };
 }
 
 function readRecorderFile(name, fallback) {
@@ -322,7 +343,8 @@ const server = createServer(async (request, response) => {
       const incoming = validateRecorderRules(await readJson(request));
       const stored = validateRecorderRules(readRecorderFile("workspace-rules.json", { version: 1, rules: [] }));
       const merged = new Map([...stored.rules, ...incoming.rules].map((rule) => [rule.id, rule]));
-      const deployment = validateRecorderRules({ version: 1, rules: [...merged.values()] });
+      // v2.10 (WP42): the merged file keeps the higher version, so a v1 upload never downgrades a v2 file.
+      const deployment = validateRecorderRules({ version: Math.max(stored.version, incoming.version), rules: [...merged.values()] });
       writeJsonAtomic(join(recorderDir, "workspace-rules.json"), deployment);
       sendJson(response, 200, { revision: deployment.revision }, origin);
       return;

@@ -73,6 +73,49 @@ test("recorder sync is opt-in, authenticated and uses fixed filenames", async ()
   }
 });
 
+test("v2.10 (WP42, audit L-2): POST /recorder/rules accepts workspace-rules v2; a v2 file round-trips and a v1 merge never downgrades it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "confluence-gateway-v2-"));
+  const headers = { Origin: "http://127.0.0.1:8770", Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+  const url = "http://127.0.0.1:" + PORT + "/recorder/rules";
+  const read = () => JSON.parse(readFileSync(join(dir, "workspace-rules.json"), "utf8"));
+  // As the app's alertDeployment writes it (rule logic is opaque here: the recorder rebuilds and checks every id).
+  const ladder = { v: 1, tfs: ["15m", "1h", "4h", "1d"], root: { op: "all", items: [{ kind: "signal", tf: 2, params: { min: 1 } }] } };
+  const v2 = { version: 2, revision: "2026-12-13T00:00:00.000Z", rules: [
+    { id: "a1b2c3d4e5f60718", kind: "rules", name: "Ladder A", source: "binance", timeframe: "15m", symbols: [], channel: "telegram", rules: ladder },
+    { id: "0f1e2d3c4b5a6978", kind: "strategy", name: "Trend", source: "okx", timeframe: "4h", symbols: ["BTCUSDT"], channel: "inbox",
+      strategy: { v: 1, name: "Trend", side: "long", entry: { v: 1, tfs: ["4h"], root: { op: "all", items: [] } } } },
+    { id: "1122334455667788", kind: "regime", name: "BTC regime", source: "binance", timeframe: "1d", symbols: ["BTCUSDT"], channel: "webhook" },
+  ] };
+  const v1 = { id: "legacy", source: "binance", timeframe: "4h", symbols: ["BTCUSDT"], threshold: 70 };
+  try {
+    await withServer(async () => {
+      const post = (body) => fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+      assert.equal((await post(v2)).status, 200);
+      const stored = read();
+      assert.equal(stored.version, 2);
+      assert.deepEqual(stored.rules, v2.rules, "a v2 file round-trips unchanged");
+      // A v1 file merged into it: still version 2, every v2 rule kept, the v1 rule added.
+      assert.equal((await post({ version: 1, rules: [v1] })).status, 200);
+      const merged = read();
+      assert.equal(merged.version, 2, "a v1 merge does not downgrade the file");
+      assert.deepEqual(merged.rules, [...v2.rules, v1]);
+      // Bad v2 entries are refused (unknown kind or channel, a regime with two pairs, a v2 kind inside a v1 file, bad pairs).
+      for (const bad of [
+        { ...v2, rules: [{ ...v2.rules[0], kind: "order" }] },
+        { ...v2, rules: [{ ...v2.rules[0], channel: "sms" }] },
+        { ...v2, rules: [{ ...v2.rules[2], symbols: ["BTCUSDT", "ETHUSDT"] }] },
+        { ...v2, rules: [{ ...v2.rules[0], rules: undefined }] },
+        { ...v2, rules: [{ ...v2.rules[0], symbols: ["../x"] }] },
+        { version: 1, rules: [v2.rules[0]] },
+        { version: 3, rules: [] },
+      ]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad).slice(0, 120));
+      assert.deepEqual(read(), merged, "a refused file changes nothing");
+    }, dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("provider data routes answer 409 while no provider is connected", async () => {
   const headers = { Origin: "http://127.0.0.1:8770", Authorization: "Bearer " + TOKEN };
   const base = "http://127.0.0.1:" + PORT + "/providers/";
