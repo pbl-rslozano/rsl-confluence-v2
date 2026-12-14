@@ -23,6 +23,8 @@ import es from "./es.json";
 import pt from "./pt.json";
 import it from "./it.json";
 
+import { catalogMeta } from "../../lib/language-release.mjs";
+
 type Catalog = Record<string, string>;
 const asCatalog = (c: Record<string, unknown>): Catalog =>
   Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v === null ? "" : String(v)]));
@@ -38,3 +40,6 @@ export const PENDING_REVIEW: Record<string, readonly string[]> = Object.fromEntr
 export const CATALOGS: Record<string, Catalog> = Object.fromEntries(
   Object.entries({ en, ar, ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it }).map(([k, v]) => [k, asCatalog(v)]),
 );
+
+/** Raw @metadata (status, reviewer, @pendingReview as a real array) for the language gate — the same data R25 reads (ADR-0030). */
+export const CATALOG_META: Record<string, Record<string, unknown>> = catalogMeta({ en, ar, ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it });

@@ -14,7 +14,7 @@ import { Flag } from "./Flags";
 import { useMediaQuery, PHONE_QUERY } from "@/lib/use-media-query";
 import { HeaderTip } from "@/components/header-tip";
 import { languageShown, releasedLanguage } from "@/lib/language-gate";
-import { CATALOGS } from "../i18n/catalogs";
+import { CATALOG_META } from "../i18n/catalogs";
 
 export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; onPicked?: () => void }) {
   const { lang, setLang, t, i18n, showDrafts } = useRsl();
@@ -31,10 +31,10 @@ export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; o
   const items = useMemo(() => {
     const s = q.trim().toLowerCase();
     // v2.9 (owner, 5 Dec 2026): languages not yet certified by a native speaker only with "Show draft translations" on.
-    return LANGUAGES.filter((l) => languageShown(l.code, showDrafts, CATALOGS))
+    return LANGUAGES.filter((l) => languageShown(l.code, showDrafts, CATALOG_META))
       .filter((l) => !s || l.native.toLowerCase().includes(s) || l.english.toLowerCase().includes(s) || l.code.includes(s));
   }, [q, showDrafts]);
-  const hidden = LANGUAGES.length - LANGUAGES.filter((l) => languageShown(l.code, showDrafts, CATALOGS)).length;
+  const hidden = LANGUAGES.length - LANGUAGES.filter((l) => languageShown(l.code, showDrafts, CATALOG_META)).length;
 
   // Highlighted row is tracked by language code and derived per render (no state sync in effects).
   const activeIdx = items.findIndex((l) => l.code === (activeCode ?? lang));
@@ -100,7 +100,7 @@ export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; o
             <span lang={l.code} dir={l.dir} className="lang-native font-medium">{l.native}</span>
             <span className="text-xs text-zinc-400">{l.english}</span>
             {/* v2.9: anything not released (incl. an owner-approved tier-1 catalog still awaiting native review) reads as a draft. */}
-            {(i18n.status(l.code) === "DRAFT" || (i18n.status(l.code) === "APPROVED" && !releasedLanguage(l.code, CATALOGS))) && <span className="ms-auto rounded border border-amber-500/40 px-1 text-[10px] uppercase text-amber-300">{t("lang.draft")}</span>}
+            {(i18n.status(l.code) === "DRAFT" || (i18n.status(l.code) === "APPROVED" && !releasedLanguage(l.code, CATALOG_META))) && <span className="ms-auto rounded border border-amber-500/40 px-1 text-[10px] uppercase text-amber-300">{t("lang.draft")}</span>}
             {i18n.status(l.code) === "MACHINE-CHECKED" && <span className="ms-auto rounded border border-sky-500/40 px-1 text-[10px] text-sky-300">{t("lang.machineChecked")}</span>}
             {i18n.status(l.code) === "CERTIFIED" && <span className="ms-auto rounded border border-emerald-500/40 px-1 text-[10px] text-emerald-300">{t("lang.certified")}</span>}
           </li>

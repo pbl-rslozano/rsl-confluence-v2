@@ -12,8 +12,9 @@
  *   DRAFT            tier 2, not yet machine-checked.
  *
  *   @pendingReview   (final review I-1, tier 1 only) keys whose text is a machine draft awaiting a native-speaker
- *                    review. The catalog stays APPROVED for its reviewed strings; About says how many are pending;
- *                    release check R25 (--release) blocks a release until the list is empty. Clear a key only after
+ *                    review. The catalog stays APPROVED for its reviewed strings (and hidden by default until it is
+ *                    CERTIFIED); About says how many are pending. Release check R25 (--release, ADR-0030) does not
+ *                    block on a hidden catalog's pending list; CERTIFIED needs the list empty. Clear a key only after
  *                    the native reviewer has passed its text.
  *   No tier-1 string may equal English (untranslatedErrors) unless its key is in TIER1_SAME_AS_EN.
  *
@@ -48,6 +49,12 @@ function pendingShapeErrors(code, cat) {
 
 export function statusErrors(code, cat, tier) {
   const s = cat["@status"];
+  // WP44 (ADR-0030): a tier-1 catalog (not English) may be CERTIFIED like a tier-2 one — same reviewer, GitHub login, date
+  // and hash — but only with nothing left in @pendingReview. This is how Arabic comes back once a native speaker has reviewed it.
+  if (tier === 1 && code !== "en" && s === "CERTIFIED") {
+    const left = Array.isArray(cat["@pendingReview"]) ? cat["@pendingReview"].length : 0;
+    return [...pendingShapeErrors(code, cat), ...(left ? [`${code}: CERTIFIED with ${left} strings still in @pendingReview — certify only when none is left`] : []), ...certifiedErrors(code, cat)];
+  }
   if (code === "en" || tier === 1) {
     if (!(s === "APPROVED" || (code === "en" && s === undefined))) return [`${code}: tier-1 catalog must be "@status":"APPROVED"`];
     return pendingShapeErrors(code, cat);
@@ -55,6 +62,11 @@ export function statusErrors(code, cat, tier) {
   if (cat["@pendingReview"] !== undefined) return [`${code}: @pendingReview is only used on tier-1 catalogs`];
   if (!TIER2.has(s)) return [`${code}: unknown @status "${s}" (CERTIFIED | MACHINE-CHECKED | DRAFT)`];
   if (s !== "CERTIFIED") return cat["@reviewer"] || cat["@reviewerGithub"] ? [`${code}: @reviewer/@reviewerGithub are only set on CERTIFIED catalogs`] : [];
+  return certifiedErrors(code, cat);
+}
+
+/** What a CERTIFIED catalog needs, for any tier: a named reviewer, their GitHub login, the date and an unchanged hash. */
+function certifiedErrors(code, cat) {
   const errs = [];
   if (typeof cat["@reviewer"] !== "string" || !cat["@reviewer"].trim()) errs.push(`${code}: CERTIFIED needs a named @reviewer`);
   if (!GITHUB_LOGIN.test(cat["@reviewerGithub"] ?? "")) errs.push(`${code}: CERTIFIED needs @reviewerGithub (the reviewer's GitHub login; CI requires that login's approval)`);
@@ -70,7 +82,7 @@ export function untranslatedErrors(code, cat, en, tier) {
   return same.length ? [`${code}: ${same.length} tier-1 strings are still English (draft them and flag @pendingReview): ${same.slice(0, 8).join(", ")}${same.length > 8 ? " …" : ""}`] : [];
 }
 
-/** Release gate (R25 --release): a tier-1 catalog with strings still pending native-speaker review. */
+/** Strings of a tier-1 catalog still pending native-speaker review (used by tests; R25 itself: tools/checks/translation-review.mjs). */
 export function pendingReviewErrors(code, cat) {
   const n = Array.isArray(cat["@pendingReview"]) ? cat["@pendingReview"].length : 0;
   return n ? [`${code}: ${n} strings pending native-speaker review (@pendingReview) — a release needs the review first`] : [];

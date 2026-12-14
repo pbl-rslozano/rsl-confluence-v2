@@ -8,7 +8,7 @@
  *   6. carry a valid status (APPROVED / CERTIFIED / MACHINE-CHECKED / DRAFT — scripts/catalog-status.mjs),
  *   7. keep the safety statements identical to tools/i18n-safety-lock.json (v2.5),
  *   8. (tier 1) translate every string — none left identical to English outside TIER1_SAME_AS_EN; machine drafts are
- *      listed in @pendingReview (final review I-1; release check R25 blocks a release while any remain).
+ *      listed in @pendingReview (final review I-1; such a catalog is hidden by default until CERTIFIED, ADR-0030).
  * Usage: node scripts/validate-catalogs.mjs [lang ...]
  */
 import { readFileSync, readdirSync } from "node:fs";

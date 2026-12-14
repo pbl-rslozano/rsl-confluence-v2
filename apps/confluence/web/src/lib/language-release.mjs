@@ -27,3 +27,14 @@ export function releasedLanguage(code, catalogs) {
   if (!c) return false;
   return c["@status"] === "CERTIFIED" && reviewerName(c).length > 0 && pendingCount(c) === 0;
 }
+
+/**
+ * The raw @metadata of each catalog (arrays stay arrays, strings stay strings), by language code. The app builds its
+ * message catalogs by turning every value into a string; the rule above must see the raw metadata, exactly as R25 reads
+ * it from the JSON files, or "@pendingReview" would read as a string and count as empty (WP44 review I-1).
+ * @param {Readonly<Record<string, Record<string, unknown>>>} raw
+ * @returns {Record<string, Record<string, unknown>>}
+ */
+export function catalogMeta(raw) {
+  return Object.fromEntries(Object.entries(raw).map(([code, cat]) => [code, Object.fromEntries(Object.entries(cat).filter(([k]) => k.startsWith("@")))]));
+}

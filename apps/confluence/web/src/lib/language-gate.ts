@@ -1,7 +1,8 @@
 /**
  * language-gate.ts — v2.9 (owner decision, 5 Dec 2026): languages other than English stay hidden until a native speaker
  * has certified them. A catalog is released when it is English, or CERTIFIED with a named reviewer and no string left
- * pending review (the rule: language-release.mjs, shared with release check R25). The others appear only while the per-device switch "Show draft translations (not reviewed)" is on
+ * pending review (the rule: language-release.mjs, shared with release check R25; it must be given the raw @metadata,
+ * CATALOG_META). The others appear only while the per-device switch "Show draft translations (not reviewed)" is on
  * (About; off by default), labelled as drafts. Brand strings are never translated either way.
  */
 import { releasedLanguage as released } from "./language-release.mjs";

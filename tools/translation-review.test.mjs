@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readdirSync } from "node:fs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const load = async () => (await import("./checks/translation-review.mjs").catch(() => ({}))).checkTranslationReview;
@@ -85,11 +86,60 @@ test("R25 release fails when a language offered by default is not certified (the
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("R25 uses the language gate's own rule (shared pure function), not a second copy", () => {
+// WP44 review I-1: the app and R25 must evaluate the rule on the same data (raw @metadata, never stringified).
+const REL = join(ROOT, "apps/confluence/web/src/lib/language-release.mjs");
+const I18N = join(ROOT, "apps/confluence/web/src/rsl/i18n");
+const rawCatalogs = () => Object.fromEntries(readdirSync(I18N).filter((f) => f.endsWith(".json")).map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(join(I18N, f), "utf8"))]));
+
+test("catalogMeta keeps @metadata raw (arrays stay arrays), unlike the message transform", async () => {
+  const { catalogMeta } = await import(REL);
+  assert.equal(typeof catalogMeta, "function");
+  const meta = catalogMeta({ de: { "@status": "CERTIFIED", "@reviewer": "N", "@pendingReview": ["a"], "a": "x" } });
+  assert.deepEqual(meta.de["@pendingReview"], ["a"]);
+  assert.equal(meta.de.a, undefined, "messages are not metadata");
+});
+
+test("a CERTIFIED catalog with a reviewer and pending strings is NOT offered by the app's data and fails R25 (same answer)", async () => {
+  const { catalogMeta, releasedLanguage } = await import(REL);
+  const check = await load();
+  const de = { ...CERT, "@pendingReview": ["a.one"] };
+  const root = fixture(AR_PENDING, { de });
+  try {
+    assert.equal(releasedLanguage("de", catalogMeta({ en: {}, de })), false);
+    const r = check(root, { release: true });
+    assert.equal(r.ok, false);
+    assert.ok(!r.offered.includes("de"));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("on the real catalogs R25's offered languages equal what the app's gate shows by default", async () => {
+  const { catalogMeta, releasedLanguage } = await import(REL);
+  const check = await load();
+  const raw = rawCatalogs();
+  const meta = catalogMeta(raw);
+  const app = Object.keys(raw).filter((c) => c !== "en" && releasedLanguage(c, meta)).sort();
+  assert.deepEqual([...check(ROOT, { release: false }).offered].sort(), app);
+});
+
+test("the app gives the language gate the raw metadata map, not the stringified messages", () => {
+  const cats = readFileSync(join(ROOT, "apps/confluence/web/src/rsl/i18n/catalogs.ts"), "utf8");
+  assert.match(cats, /export const CATALOG_META\b[^=]*= catalogMeta\(/);
+  for (const f of ["rsl/boot.ts", "rsl/RslContext.tsx", "rsl/components/LanguageMenu.tsx"]) {
+    const src = readFileSync(join(ROOT, "apps/confluence/web/src", f), "utf8");
+    assert.doesNotMatch(src, /(languageShown|effectiveLanguage|releasedLanguage)\([^)]*\bCATALOGS\b/, f);
+    assert.match(src, /CATALOG_META/, f);
+  }
   const src = readFileSync(join(ROOT, "tools/checks/translation-review.mjs"), "utf8");
   assert.match(src, /language-release\.mjs/);
-  const gate = readFileSync(join(ROOT, "apps/confluence/web/src/lib/language-gate.ts"), "utf8");
-  assert.match(gate, /language-release\.mjs/);
+});
+
+test("R25 summary does not call a drifted offered language certified", async () => {
+  const check = await load();
+  const root = fixture(AR_PENDING);
+  try {
+    const r = check(root, { release: false, released: () => true });
+    assert.doesNotMatch(r.summary, /ar \(certified\)/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("R25 merge mode reports pending strings but does not fail, even for a bad certified claim", async () => {
@@ -235,4 +285,41 @@ test("R25 label: waived passes say so; the unwaived label is unchanged", async (
   } finally { rmSync(none, { recursive: true, force: true }); }
   const rc = readFileSync(join(ROOT, "tools/release-check.mjs"), "utf8");
   assert.match(rc, /check\("R25", w\.label, w\.ok/);
+});
+
+// WP44 review I-3: the waiver names what it waives, and never covers CLAUDE.md's fixed rule or an uncertified default language.
+function waiverRoot(extra, released) {
+  const root = fixture(AR_PENDING, extra);
+  mkdirSync(join(root, "docs/adr"), { recursive: true }); writeFileSync(join(root, ADR), ADR_TEXT);
+  mkdirSync(join(root, "tools"), { recursive: true });
+  writeFileSync(join(root, "tools/r25-waiver.json"), JSON.stringify({ version: "2.8.0", adr: ADR, owner: "rsLozano", date: "2026-11-17", reason: "drafts ship" }));
+  return root;
+}
+test("the WAIVED summary names the finding that was waived, not the hidden ar count", async () => {
+  const root = waiverRoot({ de: { ...CERT, "@pendingReview": ["a.one"] } });
+  try {
+    const r = await r25(root);
+    assert.equal(r.waived, true);
+    assert.match(r.summary, /^WAIVED — de: CERTIFIED but 1 strings pending/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("CERTIFIED without a named reviewer is never waivable (CLAUDE.md fixed rule)", async () => {
+  const root = waiverRoot({ de: { ...CERT, "@reviewer": "" } });
+  try {
+    const r = await r25(root);
+    assert.equal(r.ok, false);
+    assert.equal(r.waived, false);
+    assert.match(r.findings.join(" "), /de: claims CERTIFIED without a named reviewer/);
+    assert.match(r.findings.join(" "), /cannot be waived/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("a language offered by default but uncertified is not waivable either", async () => {
+  const root = waiverRoot({});
+  try {
+    const check = await load();
+    const apply = await loadWaiver();
+    const r = apply(root, check(root, { release: true, released: () => true }), { version: "2.8.0" });
+    assert.equal(r.ok, false);
+    assert.match(r.findings.join(" "), /cannot be waived/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

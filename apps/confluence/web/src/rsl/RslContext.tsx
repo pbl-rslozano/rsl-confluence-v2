@@ -13,7 +13,7 @@ import { bindPreferencesPort } from "@/lib/preferences-store";
 import { Splash } from "./components/Splash";
 import { FirstRunWizard } from "./components/FirstRunWizard";
 import { UpdateProvider } from "./UpdateContext";
-import { CATALOGS } from "./i18n/catalogs";
+import { CATALOG_META } from "./i18n/catalogs";
 import { effectiveLanguage, languageShown, readShowDrafts, writeShowDrafts } from "@/lib/language-gate";
 import { markTourOffer } from "@/lib/tour-state";
 
@@ -133,12 +133,12 @@ export function RslProvider({ children }: { children: ReactNode }) {
         setShowDraftsState(on);
         // Off: a hidden language falls back to English (the stored preference is kept); on: the preference comes back.
         const pref = state.identity.get().operator.preferredLang || "en";
-        const next = effectiveLanguage(pref, on, CATALOGS);
+        const next = effectiveLanguage(pref, on, CATALOG_META);
         if (next !== state.i18n.lang) state.i18n.setLang(next);
         void state.audit.append({ actorId: actor(), event: "identity.language", record: "identity", reason: `draft translations ${on ? "shown" : "hidden"}` });
       },
       setLang: async (code) => {
-        if (!languageShown(code, showDrafts, CATALOGS)) return;
+        if (!languageShown(code, showDrafts, CATALOG_META)) return;
         const before = state.i18n.lang;
         state.i18n.setLang(code);
         const cur = state.identity.get();

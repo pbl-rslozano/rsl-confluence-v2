@@ -27,6 +27,7 @@ export function checkTranslationReview(root, { release = false, released = relea
   const hiddenPending = {};
   const offered = [];
   const findings = [];
+  const hard = []; // never waivable (CLAUDE.md: no CERTIFIED without a named reviewer; no uncertified language by default)
   for (const [code, cat] of Object.entries(catalogs)) {
     const n = pendingCount(cat);
     const isOffered = code === "en" || released(code, catalogs);
@@ -35,19 +36,20 @@ export function checkTranslationReview(root, { release = false, released = relea
     if (isOffered && code !== "en") offered.push(code);
     if (code === "en") continue;
     const certified = cat["@status"] === "CERTIFIED";
-    if (certified && !reviewerName(cat)) findings.push(`${code}: claims CERTIFIED without a named reviewer (@reviewer)`);
+    if (certified && !reviewerName(cat)) hard.push(`${code}: claims CERTIFIED without a named reviewer (@reviewer)`);
     if (certified && n) findings.push(`${code}: CERTIFIED but ${n} strings pending native-speaker review (@pendingReview) — certify only when none is left`);
     if (isOffered && !(certified && reviewerName(cat) && n === 0)) {
-      findings.push(`${code}: offered by default but not CERTIFIED with a named reviewer and nothing pending`);
+      hard.push(`${code}: offered by default but not CERTIFIED with a named reviewer and nothing pending`);
     }
   }
+  findings.push(...hard);
   const hidden = Object.entries(hiddenPending).map(([c, n]) => `${c} ${n} pending`).join(", ");
   const parts = [
-    offered.length ? `offered by default: en + ${offered.join(", ")} (certified)` : "offered by default: en only",
+    offered.length ? `offered by default: en + ${offered.join(", ")}` : "offered by default: en only",
     hidden ? `${hidden} in hidden languages — does not block a release (ADR-0030)` : "no string pending in hidden languages",
   ];
   const summary = parts.join("; ") + (release || !findings.length ? "" : " — would fail a release: " + findings.join("; "));
-  return { ok: !release || findings.length === 0, findings, summary, pending, hiddenPending, offered };
+  return { ok: !release || findings.length === 0, findings, hard, summary, pending, hiddenPending, offered };
 }
 
 /**
@@ -64,6 +66,9 @@ export const R25_WAIVED_LABEL = "Translations offered by default: release waived
 export function applyR25Waiver(root, result, { version } = {}) {
   if (result.ok) return { ...result, waived: false, label: R25_LABEL };
   const fail = (why) => ({ ...result, ok: false, waived: false, label: R25_LABEL, findings: [...result.findings, why] });
+  // The waiver covers pending strings in a reviewed language only. A false CERTIFIED claim (CLAUDE.md fixed rule) and a
+  // language offered by default that is not certified stay hard failures (ADR-0030).
+  if (result.hard?.length) return fail(`${result.hard.length} finding(s) cannot be waived (CLAUDE.md fixed rule / default-visible languages must be certified): ${R25_WAIVER} does not apply`);
   const path = join(root, R25_WAIVER);
   if (!existsSync(path)) return fail(`no owner waiver (${R25_WAIVER})`);
   let w;
@@ -78,10 +83,10 @@ export function applyR25Waiver(root, result, { version } = {}) {
   if (!new RegExp(`(?<![\\d.])${w.version.replaceAll(".", "\\.")}(?![\\d.])`).test(adr) || !/owner waiver/i.test(adr)) {
     return fail(`waiver ADR ${w.adr} does not record an owner waiver for ${w.version}`);
   }
-  const pending = Object.entries(result.pending).map(([c, n]) => `${c} ${n} pending`).join(", ") || result.findings.join("; ");
+  const pending = result.findings.join("; ");
   return {
     ...result, ok: true, waived: true, label: R25_WAIVED_LABEL,
-    summary: `WAIVED — ${pending} native-speaker review; owner waiver for ${w.version} (${w.adr}, ${w.owner}, ${w.date})`,
+    summary: `WAIVED — ${pending}; hidden: ${Object.entries(result.hiddenPending).map(([c, n]) => `${c} ${n} pending`).join(", ") || "none"}; owner waiver for ${w.version} (${w.adr}, ${w.owner}, ${w.date})`,
   };
 }
 
