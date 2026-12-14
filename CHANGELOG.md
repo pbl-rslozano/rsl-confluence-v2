@@ -7,7 +7,9 @@
   English is the only language offered by default, the other 17 are drafts behind **About → Show draft translations**.
   Release check **R25** is redefined: a release fails only if a language offered by default is not English and not
   CERTIFIED with a named reviewer and nothing pending, or a catalog claims CERTIFIED without a named reviewer; strings
-  pending in a hidden catalog are counted, not blocking. The rule is one shared function (`language-release.mjs`) used by
+  pending in a hidden catalog are counted, not blocking; the waiver cannot cover a false CERTIFIED claim or an uncertified
+  default language. A tier-1 catalog (Arabic) can now be CERTIFIED once its pending list is empty, and the language gate reads
+  the raw catalog metadata, as R25 does (before, the app saw `@pendingReview` as text). The rule is one shared function (`language-release.mjs`) used by
   the app's language gate and by R25. The owner-waiver mechanism stays. ADR-0030.
 
 - **Exportable reports (WP39):** a forward test and the paper journal can be saved as a report — JSON (`rsl-report`

@@ -11,13 +11,16 @@
 > and is hidden by default like every uncertified language. Release check **R25** now fails a release only when a language
 > *offered by default* is not English and not CERTIFIED with a named reviewer and an empty `@pendingReview`, or when a
 > catalog claims CERTIFIED without a named reviewer; strings pending in a hidden catalog are reported as a count and do
-> not block. To bring Arabic or any language back, certify it with the process below.
+> not block. To bring Arabic or any language back, a named native speaker certifies it with the process below. Since
+> ADR-0030 a tier-1 catalog may be CERTIFIED (reviewer, GitHub login, date and hash as for any language) once its
+> `@pendingReview` list is empty; the validator rejects a tier-1 CERTIFIED with strings still pending. The app and R25 read
+> the same raw catalog metadata.
 
 English (source) is **APPROVED**; Arabic was owner-approved for its reviewed strings and is now withdrawn (see above). The other 16 languages (ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it) are **MACHINE-CHECKED** as of v2.5: they pass every automated check, but no native speaker has reviewed them yet. The app shows each language's real state in the language menu and in About.
 
 | Status | Meaning | Who sets it |
 |---|---|---|
-| APPROVED | Source (en) or reviewed tier-1 (ar) | Owner |
+| APPROVED | Source (en), or the tier-1 catalog (ar) with its owner-approved strings — hidden by default while strings are pending or until it is CERTIFIED | Owner |
 | CERTIFIED | A named native-speaker reviewer approved the catalog in a GitHub pull request | Reviewer's approval; CI enforces it |
 | MACHINE-CHECKED | All automated checks pass (below); not a human review | Developer, after the checks pass |
 | DRAFT | Not yet machine-checked | — |

@@ -6,6 +6,10 @@ The rsL Confluence Terminal is a multi-indicator market scanner. For every asset
 > **Important.** The Terminal is an analysis tool, not financial advice. It reads public market prices only and never places an order on any exchange. Paper trading is simulated.
 
 **New in 2.10.0** (in progress — not released yet; each item links to its section):
+- **Arabic withdrawn; English only by default** (owner decision, 14 Dec 2026, ADR-0030): Arabic stays in the app with its
+  approved strings but is hidden until a native speaker reviews its pending ones, like every other language that is not
+  certified. Only English is offered by default; the other 17 languages are drafts behind **About → Show draft
+  translations**. A release is checked against the languages shown by default.
 - [**Multi-timeframe workspace**](#wp41): a fourth workspace shows one asset on four linked charts, from the slowest
   timeframe to the fastest (ladder A: 1D · 4H · 1H · 15m, or B: 1W · 1D · 4H · 1H), with an alignment strip and the two
   entry triggers. Display only: it never votes and never places an order. Filters and alerts can now use up to four
@@ -34,7 +38,7 @@ speaker has reviewed the other languages (About can show the drafts). The Window
 Pattern and fair-value-gap labels, the **open-source licences** and data credits, a list that **appears at once** from saved
 history; **OKX, Coinbase and Upbit** as sources; **Fund trend**; the **Market radar** (the **Radar** tab, or **R**) with
 liquidations and large transfers; **Scenarios**, Heikin-Ashi and Reflect view; **Fear & Greed**; an **encrypted cloud
-backup**; and a two-line header from 1280 px. Translations are drafts: the new Arabic strings await native-speaker review (Arabic is withdrawn until then, ADR-0030).
+backup**; and a two-line header from 1280 px. Translations are drafts: the new Arabic strings await native-speaker review.
 The Windows and macOS installers of 2.8.0 are **not signed** (see *Unsigned installers* in §1).
 
 **New in v2.7:** choose the **stablecoin** each exchange is quoted in (USDT, USDC, FDUSD, USD1 … or the deepest one per coin), show prices in **any currency** at official reference rates, and **zoom, pan and go full screen** on the chart (pinch on phones).
