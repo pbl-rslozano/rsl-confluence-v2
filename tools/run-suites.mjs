@@ -47,6 +47,7 @@ export const TIMED = [
   "apps/confluence/gateway#test", // a stalled upload is cut off in < 2 s
   "apps/confluence/recorder#test", // fixed pacing < 1.2 s
   ".$ node tools/fetch-binance-archive.test.mjs", // fixed pacing < 1 s
+  ".#test:protect", // BG-5: protect-golden compareEngines judges "≤ 15 % slower" from two performance.now() totals
 ];
 
 const SPLIT = /\s+&&\s+/;
