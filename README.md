@@ -1,4 +1,4 @@
-# rsL Confluence Terminal · 2.9.0 (build 20261205)
+# rsL Confluence Terminal · 2.10.0 (build 20261214)
 
 A multi-indicator market scanner for crypto, with tokenised stocks, FX and commodities where exchanges list them.
 Each asset gets 18 indicator votes on **closed bars only**, combined into one Master Signal. Every signal is recorded
@@ -23,7 +23,7 @@ All six 2.9.0 platforms were published on 5 December 2026: `v2.9.0-web`, `v2.9.0
 `v2.9.0-linux`, `v2.9.0-windows` and `v2.9.0-macos`. 2.10.0 will appear there platform by platform, each once the owner
 has checked its build. Each file has a `.sha256` beside it: compare it before installing.
 
-| Platform | Package (2.9.0) | Signing (2.9.0) |
+| Platform | Package (2.9.0, 2.10.0) | Signing (2.9.0, 2.10.0) |
 |---|---|---|
 | Windows | `.msi`, `-setup.exe` | unsigned (SmartScreen shows *Unknown publisher*: **More info → Run anyway**) |
 | macOS 15+ | universal `-unnotarized.dmg` | ad-hoc signed, not notarised (**Open Anyway** in System Settings → Privacy & Security) |
@@ -77,7 +77,7 @@ node tools/run-suites.mjs --jobs 1             # the same suites one at a time (
 node tools/release-check.mjs --with-tests      # release checks R1–R25
 pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
 pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
-pnpm build:pwa                                 # → dist/rsL-Confluence-2.9.0-pwa.zip (+ .sha256)
+pnpm build:pwa                                 # → dist/rsL-Confluence-2.10.0-pwa.zip (+ .sha256)
 pnpm build:desktop                             # Tauri (needs Rust + platform toolchain)
 ```
 Acceptance: build static, serve `apps/confluence/web/out` on `127.0.0.1:8770`, then run

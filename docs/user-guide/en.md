@@ -1,12 +1,12 @@
 <!-- wp:WP11 --> <!-- wp:WP16 -->
-# rsL Confluence Terminal 2.9.0 — User guide
+# rsL Confluence Terminal 2.10.0 — User guide
 
 The rsL Confluence Terminal is a multi-indicator market scanner. For every asset it runs 18 indicator votes on **closed bars**, combines them into a score from −100 to +100, and shows a **Master Signal**. It also records every signal so you can measure, over weeks, whether the signals would have helped you.
 
 > **Important.** The Terminal is an analysis tool, not financial advice. It reads public market prices only and never places an order on any exchange. Paper trading is simulated.
 
-**New in 2.10.0** (in progress — not released yet; each item links to its section):
-- **Arabic withdrawn; English only by default** (owner decision, 14 Dec 2026, ADR-0030): Arabic stays in the app with its
+**New in 2.10.0** (each item links to its section):
+- [**Arabic withdrawn; English only by default**](#wp44) (owner decision, 14 Dec 2026, ADR-0030): Arabic stays in the app with its
   approved strings but is hidden until a native speaker reviews its pending ones, like every other language that is not
   certified. Only English is offered by default; the other 17 languages are drafts behind **About → Show draft
   translations**. A release is checked against the languages shown by default.
@@ -25,6 +25,8 @@ The rsL Confluence Terminal is a multi-indicator market scanner. For every asset
   a worked example on a real closed candle.
 - [**Scoring maths**](#wp38): Scoring profile → Scoring maths lists every indicator with its formula and vote rule, read
   from the engine, with a matching document and test vectors in the source repository.
+
+The Windows and macOS installers are still **not signed** (see *Unsigned installers* in §1).
 
 **New in 2.9.0:** three **workspaces** in the list toolbar — **Scanner**, **Strategy Lab** and **Paper & Alerts**.
 **Filters** check conditions on up to three timeframes; each chart has a **chart read** (regime and what stands out, in
@@ -70,7 +72,7 @@ The Windows and macOS installers of 2.8.0 are **not signed** (see *Unsigned inst
 ## 1. Install
 | Device | How |
 |---|---|
-| **Windows 10/11** | Run the `.msi` (or `-setup.exe`) installer from the latest Windows release. 2.9.0 is not code-signed: if SmartScreen says *Windows protected your PC*, choose **More info → Run anyway** (see *Unsigned installers* below). |
+| **Windows 10/11** | Run the `.msi` (or `-setup.exe`) installer from the latest Windows release. 2.10.0 is not code-signed: if SmartScreen says *Windows protected your PC*, choose **More info → Run anyway** (see *Unsigned installers* below). |
 | **Mac (macOS 15+)** | Open the `.dmg` (named `…-unnotarized.dmg`) and drag the app to Applications. The Mac build is ad-hoc signed and not notarized by Apple, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway** (see *Unsigned installers* below). |
 | **Linux (64-bit)** | From the Linux release: `.deb` for Debian/Ubuntu (`sudo apt install ./<file>.deb`), `.rpm` for Fedora/openSUSE (`sudo dnf install ./<file>.rpm`), or the `.AppImage` for any distribution (`chmod +x` it, then run it). The packages are not signed; compare the file with its `.sha256`. |
 | **Android 10+** | Install the release `.apk`. Allow "install unknown apps" for your file manager once. **Coming from v2.6:** see *Android: moving from v2.6* below. |
@@ -1171,6 +1173,12 @@ A failed source never borrows another source's candles. Missing rows are listed,
 ## 15. Languages, themes and phone layout
 ![The language menu with each language's review status.](images/language-menu.webp)
 
+<!-- wp:WP44 -->
+<a id="wp44"></a>
+- **Arabic withdrawn (v2.10, owner decision 14 Dec 2026, ADR-0030):** no native speaker is available to review the
+  Arabic translation, so Arabic is hidden by default like every other uncertified language. Its reviewed strings and
+  right-to-left layout stay in the app; it appears, marked as a draft, only with **About → Show draft translations**, and
+  About says how many of its strings await review. Arabic comes back once a native speaker has reviewed them.
 - **Certified languages only, by default (v2.9, owner decision 5 Dec 2026):** a language appears in the menu only once a named native-speaking reviewer has certified it with no string pending review; until then the app runs in **English**, even when the device or a saved preference asks for another language (the preference is kept). The menu says how many languages are waiting. **About → Show draft translations (not reviewed by a native speaker)** — off by default, kept on this device — brings back every language, marked *draft* or *machine-checked*; turning it off returns to English at once.
 - **Language**: English by default; 17 more as drafts behind **About → Show draft translations** until each is certified by a native speaker. With the switch on, the 18 languages in this order: English, العربية, 日本語, Filipino, বাংলা, اردو, Русский, हिन्दी, 中文（简体）, 한국어, Bahasa Indonesia, Bahasa Melayu, Türkçe, Français, Deutsch, Español, Português, Italiano. Type in **Search languages…** to find one quickly. Arabic and Urdu switch the layout to right-to-left. Brand names, symbols and numbers stay as they are. About lists each language's review status. The new v2.7 labels are translated in all 18 languages; the chart toolbar is in English.
 - **Theme**: **System** follows your phone or computer; or choose **Light** or **Dark**.
@@ -1350,4 +1358,4 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 ✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 
 ---
-Powered by rsL Confluence Terminal · 2.9.0 · build 20261205 — Created by rsLozano
+Powered by rsL Confluence Terminal · 2.10.0 · build 20261214 — Created by rsLozano
