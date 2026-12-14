@@ -5,6 +5,23 @@ The rsL Confluence Terminal is a multi-indicator market scanner. For every asset
 
 > **Important.** The Terminal is an analysis tool, not financial advice. It reads public market prices only and never places an order on any exchange. Paper trading is simulated.
 
+**New in 2.10.0** (in progress — not released yet; each item links to its section):
+- [**Multi-timeframe workspace**](#wp41): a fourth workspace shows one asset on four linked charts, from the slowest
+  timeframe to the fastest (ladder A: 1D · 4H · 1H · 15m, or B: 1W · 1D · 4H · 1H), with an alignment strip and the two
+  entry triggers. Display only: it never votes and never places an order. Filters and alerts can now use up to four
+  timeframes.
+- [**Synced zoom and recorder alerts on four timeframes**](#wp42): panning or zooming one chart of the workspace moves
+  the other three; the recorder loads the higher timeframes an alert rule needs, so a four-timeframe alert can fire
+  there too.
+- [**Reports**](#wp39): save a forward test or the paper journal as a report (JSON, or a printable page), check whether
+  a report file was changed since it was made, and import a strategy from a forward-test report into the Strategy Lab.
+- [**Guided tour**](#wp40): an optional five-step tour after the first-run setup (also under About → Help → Take the
+  tour), worked out on the market data loaded now. It saves, paper-trades and alerts nothing.
+- [**How scoring works**](#wp37): a plain-language page about the score, built from the engine running in the app, with
+  a worked example on a real closed candle.
+- [**Scoring maths**](#wp38): Scoring profile → Scoring maths lists every indicator with its formula and vote rule, read
+  from the engine, with a matching document and test vectors in the source repository.
+
 **New in 2.9.0:** three **workspaces** in the list toolbar — **Scanner**, **Strategy Lab** and **Paper & Alerts**.
 **Filters** check conditions on up to three timeframes; each chart has a **chart read** (regime and what stands out, in
 plain words); the **Strategy Lab** builds a strategy without code, backtests it after costs and then **forward-tests** it
@@ -105,6 +122,7 @@ The first time you open the Terminal, a short three-step setup appears. **Skip**
 The first scan starts on its own. New installs scan **Binance Spot**, quoted in **USDT**, on **4-hour** bars, the **top 100** crypto assets by volume, refresh automatically, and show prices in your device's currency (**Display currency → Auto**, rates from **Automatic**).
 
 <!-- wp:WP40 -->
+<a id="wp40"></a>
 ### Guided tour (v2.10)
 When the setup ends (finished or skipped), the app offers **a short tour**. **Not now** (or Esc) declines it; it is not offered again in this browser. You can take it at any time from **About → Help → Take the tour**. It can be closed at every step (**Esc**, the **×** button or **Skip tour**), and it is keyboard-operable, fits a phone screen and reads right to left in Arabic.
 
@@ -238,6 +256,7 @@ The footer shows **Online/Offline**, where your data is stored, the reminder *Si
 
 ## 5. How a signal is made
 <!-- wp:WP37 -->
+<a id="wp37"></a>
 ### How scoring works (v2.10)
 **About → Help → How scoring works** (next to *Take the tour*), or the **How scoring works** button in the **Scoring
 profile** panel, opens a plain-language page about the score. Nothing on it is typed in by hand: the lists, groups,
@@ -738,6 +757,7 @@ The scoring profile turns individual indicators on or off; weights and threshold
   bars cannot be loaded, the paper window says so and names the pair, the source and the timeframe.
 
 <!-- wp:WP38 -->
+<a id="wp38"></a>
 ### Scoring maths (v2.10)
 **Scoring profile → Scoring maths** shows how the Classic score is computed, read from the engine running in the app
 (engine 2.4.0, code `5c30b5c39f5ba3f2`), not from a copy of a document. It lists, by bloc, the 18 voting indicators and
@@ -788,6 +808,7 @@ A backtest only shows the past. A forward test follows a strategy on candles tha
 - **Stop test** asks first; the test and its log are kept, frozen and marked Stopped.
 
 <!-- wp:WP39 -->
+<a id="wp39"></a>
 ### Reports: export, verify, import a strategy (v2.10)
 A **forward test** (Strategy Lab step 3, or Paper & Alerts) and the **paper journal** (paper window, section 12, once it has closed trades) can be saved as a **report**: **Report JSON** (machine-readable, schema `rsl-report` version 1) or **Report HTML** (a printable A4 page; open it in a browser and print or save as PDF). Files are saved like the other exports (save dialog on a computer, share sheet on a phone, a download in the browser). The two files saved one after the other are the same report: the HTML prints the JSON's checksum.
 
@@ -817,6 +838,7 @@ An alert fires once, on a **closed** candle, when the rule has **just become tru
 A live-trading bot is **not** part of this version: the option is reserved for a later build and would need its own owner decision (ADR-0025).
 
 <!-- wp:WP41 -->
+<a id="wp41"></a>
 ### Multi-timeframe workspace (v2.10)
 The fourth workspace in the list toolbar, **Multi-timeframe**, shows one asset on four linked charts, from the slowest timeframe to the fastest. It is **display only**: it never votes, never changes a score, the Master Signal, the ledger or an alert, and never places an order. It is a description of closed candles, not a forecast.
 
@@ -850,9 +872,10 @@ The fourth workspace in the list toolbar, **Multi-timeframe**, shows one asset o
 **Layout.** On a computer the four charts sit in a 2 × 2 grid, bias top left to entry bottom right. On a phone one chart is shown at a time, with four tabs; the alignment strip always stays visible.
 
 <!-- wp:WP42 -->
+<a id="wp42"></a>
 **Synced zoom (from v2.10, WP42).** With **Sync zoom** on (the switch next to the ladder; on a phone, at the end of the tab row; on by default and remembered on this device), panning or zooming one chart moves the other three: each puts its newest visible candle on the candle that contains the same moment, and each applies the same zoom to its own candle count (never fewer than 20 candles). Zoom in 1.25× on the 15m chart and every chart shows 240 of its own candles instead of 300 — a window locked to the same hours would leave the 1D chart about 3 candles. While the chart you moved shows its newest candle, every chart keeps showing its own newest candle as new ones close; once you pan back, all four stay at that moment. **Reset view** on any chart (the **0** key or a double click / double tap) resets all four; picking another asset or ladder starts all four afresh. Switched off, each chart pans and zooms on its own.
 
-**Recorder alerts on all four timeframes (from v2.10, WP42).** An alert rule made from a ladder (for example in the Strategy Lab and then **Alert me**) now also fires in the **recorder** (Telegram, webhook, the recorder's inbox). The recorder builds a higher timeframe from its own candles when it can (1h from 15m, 4h from 1h); otherwise it loads it from the same exchange, with closed candles only: the daily candles from those it already loads for Fund trend, the others (4h, 1w, …) once per new candle of that timeframe (the first time 1,000 candles, afterwards only the new ones — except Coinbase 4h and 1w and Gate.io 1w, which are downloaded in full each time). A pair that has no closed candle of that timeframe yet (a new listing) is asked again only after the next one closes — for a weekly chart, once a week. A request that fails, or an exchange that has not published the newest candle yet, is retried after one base candle, then less often; each problem is named once in the log (an exchange that stays behind, once it is a full candle late). It does so for at most **10 pairs per rule** (the rule's own pairs, else the recorder's 10 pairs with the highest volume); a pair beyond that is named once in the recorder's log and not evaluated. If a higher timeframe's newest closed candle is missing (a request failed), the rule is not answered on that candle — an older value is never used. A 10-pair ladder-A rule costs about 60 extra candle requests a day (4h: six new candles a day × 10 pairs; 1h and 1d cost none in normal running); the first load of each series takes several requests on exchanges that send fewer than 1,000 candles per page (OKX 4, Upbit 5, Coinbase up to 16), and on Coinbase every 4h refresh is a full download (up to about 960 requests a day for such a rule). The rules reach the recorder in the exported `workspace-rules.json` (version 2), or through the local gateway.
+**Recorder alerts on all four timeframes (from v2.10, WP42).** An alert rule made from a ladder (for example in the Strategy Lab and then **Alert me**) now also fires in the **recorder** (Telegram, webhook, the recorder's inbox). The recorder builds a higher timeframe from its own candles when it can (1h from 15m, 4h from 1h); otherwise it loads it from the same exchange, with closed candles only: the daily candles from those it already loads for Fund trend, the others (4h, 1w, …) once per new candle of that timeframe (the first time 1,000 candles, afterwards only the new ones — except Coinbase 4h and 1w and Gate.io 1w, which are downloaded in full each time). A pair that has no closed candle of that timeframe yet (a new listing) is asked again only after the next one closes — for a weekly chart, once a week. A request that fails, or an exchange that has not published the newest candle yet, is retried after one base candle, then less often; each problem is named once in the recorder's heartbeat error list (`errors` in `heartbeat.json`, which keeps the newest 20 entries, so a line can scroll out after a few busy cycles; not in the console log), an exchange that stays behind once it is a full candle late. It does so for at most **10 pairs per rule** (the rule's own pairs, else the recorder's 10 pairs with the highest volume); a pair beyond that is named once in the recorder's log and not evaluated. If a higher timeframe's newest closed candle is missing (a request failed), the rule is not answered on that candle — an older value is never used. A 10-pair ladder-A rule costs about 60 extra candle requests a day (4h: six new candles a day × 10 pairs; 1h and 1d cost none in normal running); the first load of each series takes several requests on exchanges that send fewer than 1,000 candles per page (OKX 4, Upbit 5, Coinbase up to 16), and on Coinbase every 4h refresh is a full download (up to about 960 requests a day for such a rule). The rules reach the recorder in the exported `workspace-rules.json` (version 2), or through the local gateway.
 
 **Tokenised stocks.** Charts, scores, swings and the strip use regular-session candles (as the scan does); the entry chart is hidden while the stock market is closed.
 

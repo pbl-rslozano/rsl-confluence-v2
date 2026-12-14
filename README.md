@@ -18,19 +18,19 @@ places an order** on any exchange.
 - **Everywhere.** Windows, macOS, Linux, Android, iPhone and the web, in 18 languages, light and dark themes.
 
 ## Download
-Builds for each platform are on the [Releases](https://github.com/pbl-rslozano/rsl-confluence-v2/releases) page
-(`v2.9.0-windows`, `-macos`, `-linux`, `-android`, `-iphone`, `-web`). Each platform is published once the owner has
-checked its build; until then a platform's latest release stays the previous one (2.8.2 for Windows, 2.8.0 for the
-others). (2.8.1 has no installers.)
+Builds for each platform are on the [Releases](https://github.com/pbl-rslozano/rsl-confluence-v2/releases) page.
+All six 2.9.0 platforms were published on 5 December 2026: `v2.9.0-web`, `v2.9.0-android`, `v2.9.0-iphone`,
+`v2.9.0-linux`, `v2.9.0-windows` and `v2.9.0-macos`. 2.10.0 will appear there platform by platform, each once the owner
+has checked its build. Each file has a `.sha256` beside it: compare it before installing.
 
-| Platform | Package | Signing (2.8.x) |
+| Platform | Package (2.9.0) | Signing (2.9.0) |
 |---|---|---|
-| Windows | `.msi`, `-setup.exe` | unsigned (SmartScreen shows *Unknown publisher*) |
-| macOS 15+ | universal `.dmg` | ad-hoc signed, not notarised (*Open Anyway* in Settings) |
-| Linux | `.AppImage`, `.deb`, `.rpm` | — |
-| Android | `.apk`, `.aab` | signed (new key from 2.8.0: uninstall 2.7.0 once, back up first) |
-| iPhone | `.ipa` | unsigned, for sideloading |
-| Web | PWA zip with SBOM and evidence | — |
+| Windows | `.msi`, `-setup.exe` | unsigned (SmartScreen shows *Unknown publisher*: **More info → Run anyway**) |
+| macOS 15+ | universal `-unnotarized.dmg` | ad-hoc signed, not notarised (**Open Anyway** in System Settings → Privacy & Security) |
+| Linux | `.AppImage`, `.deb`, `.rpm` | not signed |
+| Android | `.apk`, `.aab` | signed with the release key (coming from v2.6, uninstall once, back up first: user guide §1) |
+| iPhone | `-unsigned.ipa` | unsigned: sign it for your device (Sideloadly) |
+| Web | PWA zip, SBOM | — |
 
 ## How it is built
 One TypeScript web core holds all product logic; thin shells host it:
@@ -73,6 +73,7 @@ branch → pull request → merge from `main`).
 pnpm install --frozen-lockfile
 pnpm --filter @rsl/confluence-web dev          # browser dev server
 pnpm test && pnpm lint                         # kit · engine · measurement · paper · venues · gateway · recorder · MCP · tools
+pnpm run test:serial                           # the same suites one after another (pnpm test runs them CPU-count at a time)
 node tools/release-check.mjs --with-tests      # release checks R1–R25
 pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
 pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
@@ -80,7 +81,8 @@ pnpm build:pwa                                 # → dist/rsL-Confluence-2.9.0-p
 pnpm build:desktop                             # Tauri (needs Rust + platform toolchain)
 ```
 Acceptance: build static, serve `apps/confluence/web/out` on `127.0.0.1:8770`, then run
-`node tools/e2e/acceptance.cjs`. Release builds are produced by `.github/workflows/release.yml`.
+`node tools/e2e/acceptance.cjs` (`--rd7-only --repeat 5` runs just RD-7, five times). Release builds are produced by
+`.github/workflows/release.yml`.
 
 ## Layout
 ```

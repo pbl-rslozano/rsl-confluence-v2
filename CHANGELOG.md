@@ -90,6 +90,16 @@
   (M6); **View on …** keeps the asset across exchanges (BTCPHP → BTCUSDT) or says it is not listed (M8); the Strategy
   Lab's cost line follows each asset's quote (M11). Acceptance MTF-12 … MTF-15; 5 new keys in all 18 catalogs (Arabic
   drafts pending review).
+- **Housekeeping (WP43):** `pnpm test` runs the same suites as before, CPU-count at a time
+  (`tools/run-suites.mjs`; the serial chain stays as `pnpm run test:serial`): about 535 s → about 340 s on two cores,
+  well inside release check R10's 600 s. Suites with a wall-clock budget (scenario-ledger C1's 100 ms block, the backup
+  block times, the v2 per-row costs, the engine memo ratio, the recorder, archive and gateway timings) run afterwards,
+  one at a time, with nothing else running, so none is loosened; `tools/run-suites.test.mjs` checks the list against
+  the previous serial one (nothing dropped) and that one failing suite fails the run. Acceptance RD-7 seeds the radar
+  context only after the app's own switch-on entry is stored and takes the bar close from the ledger rows (ID and
+  assertion unchanged; `--rd7-only --repeat 5`). README Download section brought up to date (all six 2.9.0 platforms
+  published 5 Dec 2026; signing as of 2.9.0); user guide "New in 2.10.0"; recorder docs: once-only lines go to the
+  heartbeat's 20-entry error list, and the Coinbase 1w caveat of the ladder-B budget.
 
 # v2.9.0 — 5 December 2026 · build 20261205
 
