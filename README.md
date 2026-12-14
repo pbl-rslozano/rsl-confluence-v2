@@ -15,7 +15,7 @@ places an order** on any exchange.
 - **Context beside the score (never a vote).** Scenarios (possible next moves simulated from the asset's own past, not
   a forecast), a Fund trend line, a Market radar, and Confluence v2 as a challenger engine shown on request.
 - **Your data stays yours.** History stays on the device; optional encrypted backup to a cloud store you bring.
-- **Everywhere.** Windows, macOS, Linux, Android, iPhone and the web, in 18 languages, light and dark themes.
+- **Everywhere.** Windows, macOS, Linux, Android, iPhone and the web, in English by default, with 17 more languages as drafts behind **About → Show draft translations** until a native speaker certifies each (Arabic is withdrawn until it is reviewed, ADR-0030), light and dark themes.
 
 ## Download
 Builds for each platform are on the [Releases](https://github.com/pbl-rslozano/rsl-confluence-v2/releases) page.
@@ -111,7 +111,7 @@ rsl-confluence/
 - **Measurement and paper trading:** `docs/measurement.md`, `docs/paper-trading.md`, `docs/asset-classes.md`
 - **Recorder and Claude connection:** `docs/recorder.md`, `docs/claude-mcp.md`
 - **Runbooks:** release and sign, phone builds, rotate a key, restore from backup, migrate legacy data
-- **Translations:** `docs/translation-review.md` (tier-1 translations of 2.8.x are pending review, ADR-0020, ADR-0023)
+- **Translations:** `docs/translation-review.md` (English by default; every other language is a draft until a native speaker certifies it, ADR-0026, ADR-0030)
 - **Releases:** `CHANGELOG.md`, `docs/github-platform-releases.md`
 
 ## Licence

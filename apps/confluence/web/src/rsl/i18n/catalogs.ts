@@ -1,4 +1,9 @@
-/** All 18 catalogs in rsL order. en = source (APPROVED), ar = tier 1, the rest DRAFT until reviewed. */
+/**
+ * All 18 catalogs in rsL order. en = source (APPROVED); every other language is a draft hidden by default until a native
+ * speaker certifies it (lib/language-gate.ts, ADR-0026). Arabic is withdrawn from the product until a native speaker
+ * reviews its pending strings (owner, 14 Dec 2026, ADR-0030): it stays here with its approved strings and its
+ * @pendingReview list, hidden like the rest, and may still receive new strings as drafts.
+ */
 import en from "./en.json";
 import ar from "./ar.json";
 import ja from "./ja.json";
