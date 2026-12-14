@@ -1,6 +1,8 @@
-// Tests for release check R25 (tools/checks/translation-review.mjs; final review I-1).
-// R25 blocks a RELEASE while a tier-1 catalog still has strings flagged @pendingReview (machine drafts awaiting a
-// native-speaker review). A normal (merge) run reports the count and does not fail.
+// Tests for release check R25 (tools/checks/translation-review.mjs; final review I-1, redefined by WP44 / ADR-0030).
+// R25 is the release gate for what users see by default: a RELEASE fails when a language offered by default (the rule of
+// lib/language-gate.ts: English, or CERTIFIED with a named reviewer and nothing pending) is not truly certified, or when a
+// catalog claims CERTIFIED without a named reviewer. Pending strings in a hidden catalog (Arabic: withdrawn, owner 14 Dec
+// 2026) are reported as a count and never block. A normal (merge) run reports and does not fail.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,38 +13,96 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const load = async () => (await import("./checks/translation-review.mjs").catch(() => ({}))).checkTranslationReview;
 
-function fixture(ar) {
+/** A fixture tree: en (source), ar (the given catalog), ja (machine-checked) and any `extra` catalogs by code. */
+function fixture(ar, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), "r25-"));
   const dir = join(root, "apps/confluence/web/src/rsl/i18n");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "en.json"), JSON.stringify({ "@status": "APPROVED", "a.one": "One", "b.two": "Two" }));
+  writeFileSync(join(dir, "en.json"), JSON.stringify({ "@status": "APPROVED", "@reviewer": "rsLozano (source catalog)", "a.one": "One", "b.two": "Two" }));
   writeFileSync(join(dir, "ar.json"), JSON.stringify(ar));
   writeFileSync(join(dir, "ja.json"), JSON.stringify({ "@status": "MACHINE-CHECKED", "a.one": "One", "b.two": "Two" }));
+  for (const [code, cat] of Object.entries(extra)) writeFileSync(join(dir, `${code}.json`), JSON.stringify(cat));
   return root;
 }
+const AR_PENDING = { "@status": "APPROVED", "@reviewer": "rsLozano (tier 1)", "@pendingReview": ["a.one", "b.two"], "a.one": "واحد", "b.two": "اثنان" };
+const CERT = { "@status": "CERTIFIED", "@reviewer": "Native Reviewer", "@reviewerGithub": "native-rev", "@certifiedAt": "2027-01-10", "a.one": "Eins", "b.two": "Zwei" };
 
-test("R25 release mode fails while tier-1 strings are pending native review", async () => {
+test("R25 release passes when only a hidden catalog (ar, withdrawn) has pending strings, and reports the count", async () => {
   const check = await load();
   assert.equal(typeof check, "function", "checkTranslationReview exported");
-  const root = fixture({ "@status": "APPROVED", "@pendingReview": ["a.one", "b.two"], "a.one": "واحد", "b.two": "اثنان" });
+  const root = fixture(AR_PENDING);
+  try {
+    const r = check(root, { release: true });
+    assert.equal(r.ok, true, r.findings.join("; "));
+    assert.deepEqual(r.findings, []);
+    assert.match(r.summary, /ar 2 pending/);
+    assert.match(r.summary, /hidden/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("R25 release passes with a properly certified language offered by default next to a hidden one", async () => {
+  const check = await load();
+  const root = fixture(AR_PENDING, { de: CERT });
+  try {
+    const r = check(root, { release: true });
+    assert.equal(r.ok, true, r.findings.join("; "));
+    assert.match(r.summary, /de/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("R25 release fails when a catalog claims CERTIFIED but still has pending strings", async () => {
+  const check = await load();
+  const root = fixture(AR_PENDING, { de: { ...CERT, "@pendingReview": ["a.one"] } });
   try {
     const r = check(root, { release: true });
     assert.equal(r.ok, false);
-    assert.match(r.findings.join(" "), /ar: 2 strings pending native-speaker review/);
+    assert.match(r.findings.join(" "), /de: CERTIFIED but 1 strings pending native-speaker review/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("R25 merge mode reports pending strings but does not fail", async () => {
+test("R25 release fails when a catalog claims CERTIFIED without a named reviewer", async () => {
   const check = await load();
-  const root = fixture({ "@status": "APPROVED", "@pendingReview": ["a.one"], "a.one": "واحد", "b.two": "اثنان" });
+  for (const reviewer of [undefined, "", "   "]) {
+    const cat = { ...CERT }; if (reviewer === undefined) delete cat["@reviewer"]; else cat["@reviewer"] = reviewer;
+    const root = fixture(AR_PENDING, { de: cat });
+    try {
+      const r = check(root, { release: true });
+      assert.equal(r.ok, false, `reviewer ${JSON.stringify(reviewer)}`);
+      assert.match(r.findings.join(" "), /de: claims CERTIFIED without a named reviewer/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
+test("R25 release fails when a language offered by default is not certified (the gate's rule drifted)", async () => {
+  const check = await load();
+  const root = fixture(AR_PENDING);
+  try {
+    // A loosened gate that offers Arabic and the machine-checked ja by default: both are uncertified.
+    const r = check(root, { release: true, released: (code) => true });
+    assert.equal(r.ok, false);
+    assert.match(r.findings.join(" "), /ar: offered by default but not CERTIFIED with a named reviewer and nothing pending/);
+    assert.match(r.findings.join(" "), /ja: offered by default but not CERTIFIED/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("R25 uses the language gate's own rule (shared pure function), not a second copy", () => {
+  const src = readFileSync(join(ROOT, "tools/checks/translation-review.mjs"), "utf8");
+  assert.match(src, /language-release\.mjs/);
+  const gate = readFileSync(join(ROOT, "apps/confluence/web/src/lib/language-gate.ts"), "utf8");
+  assert.match(gate, /language-release\.mjs/);
+});
+
+test("R25 merge mode reports pending strings but does not fail, even for a bad certified claim", async () => {
+  const check = await load();
+  const root = fixture(AR_PENDING, { de: { ...CERT, "@reviewer": "" } });
   try {
     const r = check?.(root, { release: false });
     assert.equal(r?.ok, true);
-    assert.match(r?.summary ?? "", /ar 1 pending/);
+    assert.match(r?.summary ?? "", /ar 2 pending/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("R25 release mode passes once every flag is cleared", async () => {
+test("R25 release passes once every flag is cleared", async () => {
   const check = await load();
   const root = fixture({ "@status": "APPROVED", "a.one": "واحد", "b.two": "اثنان" });
   try {
@@ -66,7 +126,7 @@ const loadWaiver = async () => (await import("./checks/translation-review.mjs").
 const ADR = "docs/adr/0020-release-2.8.0-translations-pending-review.md";
 const ADR_TEXT = "# ADR-0020 — Release 2.8.0 with tier-1 translations pending native review (owner waiver)\n";
 function waived({ version = "2.8.0", adr = true, waiver = true, adrText = ADR_TEXT } = {}) {
-  const root = fixture({ "@status": "APPROVED", "@pendingReview": ["a.one", "b.two"], "a.one": "واحد", "b.two": "اثنان" });
+  const root = fixture(AR_PENDING, { de: { ...CERT, "@pendingReview": ["a.one", "b.two"] } });
   if (adr) { mkdirSync(join(root, "docs/adr"), { recursive: true }); writeFileSync(join(root, ADR), adrText); }
   if (waiver) {
     mkdirSync(join(root, "tools"), { recursive: true });
@@ -88,7 +148,7 @@ test("R25 release + matching owner waiver: passes, says WAIVED and still reports
     assert.equal(r.ok, true, r.findings?.join("; "));
     assert.equal(r.waived, true);
     assert.match(r.summary, /^WAIVED/);
-    assert.match(r.summary, /ar 2 pending/);
+    assert.match(r.summary, /de 2 pending/);
     assert.match(r.summary, /ADR-0020|0020-release-2\.8\.0/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -98,7 +158,7 @@ test("R25 release + waiver for another version: fails as before", async () => {
   try {
     const r = await r25(root);
     assert.equal(r.ok, false);
-    assert.match(r.findings.join(" "), /ar: 2 strings pending native-speaker review/);
+    assert.match(r.findings.join(" "), /de: CERTIFIED but 2 strings pending native-speaker review/);
     assert.match(r.findings.join(" "), /waiver is for 2\.7\.0, not 2\.8\.0/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -108,7 +168,7 @@ test("R25 release with the waiver file removed: fails as before", async () => {
   try {
     const r = await r25(root);
     assert.equal(r.ok, false);
-    assert.match(r.findings.join(" "), /ar: 2 strings pending native-speaker review/);
+    assert.match(r.findings.join(" "), /de: CERTIFIED but 2 strings pending native-speaker review/);
     assert.doesNotMatch(r.summary ?? "", /WAIVED/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -122,10 +182,10 @@ test("R25 release with the waiver's ADR missing: fails as before", async () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("R25 release with nothing pending passes without a waiver and never says WAIVED", async () => {
+test("R25 release with no offered language uncertified passes (hidden ar pending) without a waiver and never says WAIVED", async () => {
   const check = await load();
   const apply = await loadWaiver();
-  const root = fixture({ "@status": "APPROVED", "a.one": "واحد", "b.two": "اثنان" });
+  const root = fixture(AR_PENDING);
   try {
     const r = apply?.(root, check(root, { release: true }), { version: "2.8.0" });
     assert.equal(r?.ok, true);
@@ -166,12 +226,12 @@ test("R25 label: waived passes say so; the unwaived label is unchanged", async (
   const root = waived();
   try {
     const r = await r25(root);
-    assert.equal(r.label, "Tier-1 translations: release waived by owner (pending native-speaker review)");
-    assert.doesNotMatch(r.label, /no string pending/);
+    assert.equal(r.label, "Translations offered by default: release waived by owner (not certified by a native speaker)");
+    assert.doesNotMatch(r.label, /are certified/);
   } finally { rmSync(root, { recursive: true, force: true }); }
   const none = waived({ waiver: false });
   try {
-    assert.equal((await r25(none)).label, "Tier-1 translations reviewed: no string pending native-speaker review");
+    assert.equal((await r25(none)).label, "Translations offered by default are certified (hidden languages may have strings pending review)");
   } finally { rmSync(none, { recursive: true, force: true }); }
   const rc = readFileSync(join(ROOT, "tools/release-check.mjs"), "utf8");
   assert.match(rc, /check\("R25", w\.label, w\.ok/);

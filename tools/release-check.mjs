@@ -37,9 +37,11 @@
  *       (tools/licence-policy.json; MPL-2.0 only with a notice entry), third-party notices complete
  *       (tools/third-party-notices.mjs --check), private workspace packages UNLICENSED, no Binance Vision archive
  *       file (CC BY-NC-SA 4.0) tracked and .gitignore keeps them out
- *   R25 (--release) tier-1 translations reviewed (final review I-1): no tier-1 catalog string still flagged
- *       @pendingReview (machine drafts). A merge run reports the count as SKIP and does not fail. A release passes as
- *       WAIVED only on an owner waiver for exactly this version (tools/r25-waiver.json + its ADR; ADR-0020).
+ *   R25 (--release) translations offered by default are certified (WP44, ADR-0030): English, or a catalog that is
+ *       CERTIFIED with a named reviewer and an empty @pendingReview (the rule of lib/language-gate.ts); a catalog
+ *       claiming CERTIFIED without a named reviewer fails. Strings pending in a hidden catalog (ar, withdrawn) are
+ *       reported and do not block. A merge run reports as SKIP. WAIVED only on an owner waiver for exactly this version
+ *       (tools/r25-waiver.json + its ADR; ADR-0020).
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -342,7 +344,7 @@ if (process.argv.includes("--with-tests")) {
     findings.length ? findings.slice(0, 6).join("; ") + (findings.length > 6 ? ` … ${findings.length - 6} more` : "") : `${r.summary}; ${n.summary}`);
 }
 
-/* R25 — tier-1 translations reviewed before a release (final review I-1). Merge runs report only. */
+/* R25 — what users see by default is certified before a release (ADR-0030; was final review I-1). Merge runs report only. */
 {
   const { checkTranslationReview, applyR25Waiver } = await import("./checks/translation-review.mjs");
   const r = checkTranslationReview(ROOT, { release: process.argv.includes("--release") });
@@ -351,7 +353,7 @@ if (process.argv.includes("--with-tests")) {
     const w = applyR25Waiver(ROOT, r, { version: ver });
     check("R25", w.label, w.ok, w.ok ? w.summary : w.findings.join("; "));
   }
-  else console.log(`SKIP  R25  Tier-1 translation review — release builds only (--release): ${r.summary}`);
+  else console.log(`SKIP  R25  Translations offered by default — release builds only (--release): ${r.summary}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;
