@@ -236,7 +236,7 @@ other timeframe (4h under 15m, 1w under 1h, 1h on a cold start) from the same ex
 candles only: 1,000 candles on the first load (one request on Binance, Bybit, Bitget and Gate.io; OKX 4, Upbit 5 and
 Coinbase up to 16, as their pages are smaller), afterwards only the candles after the newest one held (about one
 request) — except Coinbase 4h and 1w and Gate.io 1w, which the exchange module builds from shorter candles and which are
-fetched in full on every refresh (Coinbase up to 16 requests each time) — again only after a new candle of that
+fetched in full on every refresh (Coinbase up to 16 requests each time, Gate.io 1w up to 8: one per 1,000 days of history, plus the empty one that ends the walk) — again only after a new candle of that
 timeframe has closed, never while the exchange's rate-limit cooldown runs (the first rate limit stops the rest until
 the next cycle). A pair with no closed candle of that timeframe yet (a young listing: the exchange module answers "no
 closed candles returned") is asked again only after the next close of that timeframe, for a 1w series once a week. A
@@ -255,7 +255,7 @@ a timeframe that has no data this cycle is named once in the log. Request budget
 1h, 4h, 1d) costs about 60 requests a day on Binance, Bybit, Bitget, Gate.io, OKX and Upbit (4h: 6 new candles × 10 pairs, plus the first loads; 1h is built from the 15m
 candles once 1,003 are held — at most about 20 requests in the first 45 minutes after a cold start — and 1d comes from
 the Fund trend candles, or 1 request a day per pair without them) — on Coinbase up to about 960 (every 4h refresh is a
-full 16-request download); a ladder-B rule (1h, 4h, 1d, 1w) about 10 a week (1w) — on Coinbase up to about 160 a week (every 1w refresh is a full download of up to 16 requests, × 10 pairs; Gate.io 1w is also downloaded in full, in one request). The heartbeat's `lastCycle.htfRequests` counts the HTTP requests of this step and `lastCycle.htfSeries` the
+full 16-request download); a ladder-B rule (1h, 4h, 1d, 1w) about 10 a week (1w) — on Coinbase up to about 160 a week (every 1w refresh is a full download of up to 16 requests, × 10 pairs) and on Gate.io about 50 a week (its 1w is built from daily candles fetched in windows of 1,000 days on every refresh: about 5 requests for a pair listed around 2017, fewer for younger pairs, at most 8). The heartbeat's `lastCycle.htfRequests` counts the HTTP requests of this step and `lastCycle.htfSeries` the
 series refreshed. A pair beyond the cap is not evaluated, even if it was within the cap earlier. An alert fires on the edge
 only: the rule holds now and did not on the bar before (a regime: the tag changed). Catch-up bars never alert. Each alert
 is written once to `workspace-inbox.json` (import it through **Alert inbox**) and, for `telegram` or `webhook` rules,

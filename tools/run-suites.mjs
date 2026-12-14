@@ -12,11 +12,17 @@
  * Steps run `--jobs` at a time (default: the number of CPUs), in list order. Each step's output is printed in one
  * piece when it ends, behind an npm-style banner ("> <package>@<version> <script>", which R10's detail line reads).
  * Steps with wall-clock budgets (TIMED) run afterwards, one at a time, with nothing else running, so their limits stay
- * as strict as before. After a failure no new step starts; the failing steps' output is printed last; exit code 1.
+ * as strict as before. After a failure no new step starts; the failing steps' output is printed last, after the line
+ * "# run-suites: failed steps follow"; exit code 1. Each start is announced at once ("# run-suites: start <id>") and each
+ * end ("# run-suites: <id> — ok|exit … in … s"), so R10's detail line (tools/checks/r10-detail.mjs) can name the steps
+ * still running at a timeout. RUN_SUITES_DEADLINE_MS (set by R10 below its own limit): at that time the runner stops its
+ * running steps and their children, names them ("run-suites: deadline of … reached — stopped: …") and exits 1.
+ * The list is checked against the append-only baseline tools/run-suites-previous.json (baselineFindings).
  *
  *   node tools/run-suites.mjs                       the root list (pnpm test)
  *   node tools/run-suites.mjs --package <dir>       one package's list (e.g. apps/confluence/web)
  *   node tools/run-suites.mjs --list                print the list (phase, id, cwd, command) and exit
+ *   node tools/run-suites.mjs --jobs 1              the same list one step at a time (timed steps last)
  *   --jobs <n>   parallel steps (1 = one after another)       --root <dir>   another repository root (tests)
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -99,14 +105,64 @@ export function suiteList(root = ROOT, pkgDir = ".", timedIds = TIMED) {
   return steps;
 }
 
+/**
+ * The list against the append-only baseline tools/run-suites-previous.json (v2.10, WP43 review m-4): every baseline
+ * step must still be in the list with the same id, the same working directory and exactly the same command (flags
+ * included), unless a `removals` entry gives a reason. The 84 steps of main b074d21 (entries without `wp`) must keep
+ * their relative order; entries appended later (with `wp`) are checked for presence, directory and command. New steps
+ * are free to appear anywhere. → [finding, …]
+ */
+export function baselineFindings(list, baseline) {
+  const out = [];
+  const index = new Map();
+  list.forEach((s, i) => { if (index.has(s.id)) out.push(`listed twice: ${s.id}`); else index.set(s.id, i); });
+  const removed = new Set((baseline.removals ?? []).filter((r) => typeof r.reason === "string" && r.reason.trim().length >= 20).map((r) => r.id));
+  let at = -1;
+  for (const b of baseline.steps) {
+    if (removed.has(b.id)) continue;
+    const i = index.get(b.id);
+    if (i === undefined) { out.push(`dropped: ${b.id}`); continue; }
+    const s = list[i];
+    if (s.cwd !== b.cwd) out.push(`${b.id}: runs in ${s.cwd}, was ${b.cwd}`);
+    if (s.cmd !== b.cmd) out.push(`${b.id}: command changed — was: ${b.cmd} — now: ${s.cmd}`);
+    if (!b.wp) { if (i < at) out.push(`moved before an earlier baseline step: ${b.id}`); at = Math.max(at, i); }
+  }
+  return out;
+}
+
+/**
+ * The test files a step runs (absolute paths), read from its command: `run-engine-tests.mjs <suite>` (default
+ * engine.test.mjs) in src/lib, files and quoted `dir/*.test.mjs` globs after `node`, and a bare `node --test` (Node's
+ * default discovery: *.test.mjs files and files under test/). Used to scan the suites for time budgets.
+ */
+export function stepTestFiles(root, step) {
+  const cwd = join(root, step.cwd);
+  const files = new Set();
+  const listDir = (dir, pred) => (existsSync(dir) ? readdirSync(dir).filter(pred).map((f) => join(dir, f)) : []);
+  for (const part of step.cmd.split(SPLIT)) {
+    const engine = /run-engine-tests\.mjs(?:\s+([\w.-]+\.m?js))?/.exec(part);
+    if (engine) { files.add(join(cwd, "src", "lib", engine[1] ?? "engine.test.mjs")); continue; }
+    for (const m of part.matchAll(/"([\w./-]+)\/\*(\.test\.mjs)"/g)) for (const f of listDir(join(cwd, m[1]), (n) => n.endsWith(m[2]))) files.add(f);
+    for (const m of part.matchAll(/(?:^|\s)([\w./-]+\.(?:test\.)?m?js)(?=\s|$)/g)) if (/\.test\.m?js$/.test(m[1])) files.add(join(cwd, m[1]));
+    if (/^node --test$/.test(part.trim())) {
+      for (const f of listDir(cwd, (n) => /\.test\.m?js$/.test(n))) files.add(f);
+      for (const f of listDir(join(cwd, "test"), (n) => /\.m?js$/.test(n))) files.add(f);
+    }
+  }
+  return [...files].filter((f) => existsSync(f)).sort();
+}
+
 /** Runs one step; resolves { step, code, signal, ms, out } with stdout and stderr interleaved as they arrived. */
 function runStep(root, step, running) {
   return new Promise((done) => {
     const cwd = join(root, step.cwd);
     const bins = [join(cwd, "node_modules", ".bin"), join(root, "node_modules", ".bin")].filter((d) => existsSync(d));
     const env = { ...process.env, PATH: [...bins, process.env.PATH ?? ""].join(delimiter) };
+    delete env.RUN_SUITES_DEADLINE_MS; // the deadline is this run's, not a step's
     const t0 = performance.now();
-    const child = spawn("sh", ["-c", step.cmd], { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+    // shell: /bin/sh -c on POSIX, cmd.exe on Windows (as npm runs scripts); own process group on POSIX, so a stop reaches
+    // the step's children too
+    const child = spawn(step.cmd, { shell: true, cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
     running.set(child, step);
     const out = [];
     child.stdout.on("data", (b) => out.push(b));
@@ -124,9 +180,13 @@ function runStep(root, step, running) {
 }
 
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
+/** Stops a running step and everything it started (its process group on POSIX). */
+function stopStep(child, sig = "SIGTERM") {
+  try { if (process.platform !== "win32") process.kill(-child.pid, sig); else child.kill(sig); } catch { try { child.kill(sig); } catch { /* gone */ } }
+}
 
 /** Runs the list; returns the exit code (0 = every step passed). `write` receives the grouped output. */
-export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availableParallelism(), timed = TIMED, write = (s) => process.stdout.write(s) } = {}) {
+export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availableParallelism(), timed = TIMED, deadlineMs = 0, write = (s) => process.stdout.write(s) } = {}) {
   const steps = suiteList(root, pkgDir, timed);
   const running = new Map();
   const results = [];
@@ -136,23 +196,39 @@ export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availablePar
     write(`\nrun-suites: ${sig} — stopping ${running.size} running step(s):\n`);
     for (const [child, step] of running) {
       write(`> ${step.banner}\n> ${step.cmd}\n  (stopped by ${sig})\n`);
-      try { process.kill(-child.pid, "SIGTERM"); } catch { try { child.kill("SIGTERM"); } catch { /* gone */ } }
+      stopStep(child);
     }
     process.exit(sig === "SIGINT" ? 130 : 143);
   };
   const handlers = ["SIGTERM", "SIGINT"].map((sig) => [sig, () => onSignal(sig)]);
   for (const [sig, h] of handlers) process.on(sig, h);
+  // v2.10 (WP43 review m-1): R10 kills only `pnpm` at its limit, which would leave this runner and its steps running.
+  // With a deadline (RUN_SUITES_DEADLINE_MS, set by R10 below its limit) the runner stops its own steps, names them, exits 1.
+  let deadlineHit = false;
+  const stopped = new Set(); // ids stopped at the deadline: failed whatever their exit code (review n-1)
+  const timer = deadlineMs > 0 ? setTimeout(() => {
+    deadlineHit = true;
+    for (const st of running.values()) stopped.add(st.id);
+    write(`\nrun-suites: deadline of ${secs(deadlineMs)} reached — stopped: ${[...running.values()].map((s) => s.id).join(", ") || "(none running)"}\n`);
+    for (const child of running.keys()) { stopStep(child); setTimeout(() => stopStep(child, "SIGKILL"), 2_000).unref(); }
+  }, deadlineMs) : null;
   const report = (r) => {
     results.push(r);
-    const ok = r.code === 0;
-    const text = `\n> ${r.step.banner}\n> ${r.step.cmd}\n\n${r.out}${r.out.endsWith("\n") || !r.out ? "" : "\n"}# run-suites: ${r.step.id} — ${ok ? "ok" : `exit ${r.code ?? r.signal}`} in ${secs(r.ms)}\n`;
+    const cut = stopped.has(r.step.id);
+    const ok = r.code === 0 && !cut;
+    const status = cut ? `stopped at the deadline (exit ${r.code ?? r.signal})` : ok ? "ok" : `exit ${r.code ?? r.signal}`;
+    const text = `\n> ${r.step.banner}\n> ${r.step.cmd}\n\n${r.out}${r.out.endsWith("\n") || !r.out ? "" : "\n"}# run-suites: ${r.step.id} — ${status} in ${secs(r.ms)}\n`;
     if (ok) write(text); else failed.push({ r, text });
   };
   try {
     const phase = async (list, width) => {
       let next = 0;
       const worker = async () => {
-        while (next < list.length && !failed.length) report(await runStep(root, list[next++], running));
+        while (next < list.length && !failed.length && !deadlineHit) {
+          const s = list[next++];
+          write(`# run-suites: start ${s.id}\n`); // announced at once: a timeout can name the steps still running
+          report(await runStep(root, s, running));
+        }
       };
       await Promise.all(Array.from({ length: Math.max(1, Math.min(width, list.length)) }, worker));
     };
@@ -160,14 +236,16 @@ export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availablePar
     if (!failed.length) await phase(steps.filter((s) => s.timed), 1); // wall-clock budgets: alone, one at a time
   } finally {
     for (const [sig, h] of handlers) process.off(sig, h);
+    if (timer) clearTimeout(timer);
   }
+  if (failed.length) write("\n# run-suites: failed steps follow\n"); // R10's detail line reads only what follows
   for (const f of failed) write(f.text);
   const wall = performance.now() - t0;
   const sum = results.reduce((a, r) => a + r.ms, 0);
   const slow = [...results].sort((a, b) => b.ms - a.ms).slice(0, 15).map((r) => `  ${secs(r.ms).padStart(8)}  ${r.step.id}`).join("\n");
   write(`\nrun-suites: ${results.length - failed.length} of ${steps.length} steps passed${failed.length ? `, ${failed.length} failed (${failed.map((f) => f.r.step.id).join(", ")})` : ""}`
     + `${results.length < steps.length ? `, ${steps.length - results.length} not started` : ""} · ${secs(wall)} wall, ${secs(sum)} summed, ${jobs} at a time\nslowest:\n${slow}\n`);
-  return failed.length || results.length < steps.length ? 1 : 0;
+  return failed.length || deadlineHit || results.length < steps.length ? 1 : 0;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -179,6 +257,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } else {
     const jobs = Number(arg("--jobs") ?? availableParallelism());
     if (!Number.isInteger(jobs) || jobs < 1) { console.error("--jobs must be a whole number ≥ 1"); process.exit(2); }
-    process.exitCode = await runSuites({ root, pkgDir, jobs });
+    const deadlineMs = Number(process.env.RUN_SUITES_DEADLINE_MS) || 0;
+    process.exitCode = await runSuites({ root, pkgDir, jobs, deadlineMs });
   }
 }

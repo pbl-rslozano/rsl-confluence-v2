@@ -354,6 +354,8 @@ async function checkRd7(browser) {
     appEntry = (await logEntries(on.p, [switchAt, switchAt + 3e5])).find((e) => e && e.t >= switchAt) ?? null;
     if (!appEntry) await on.p.waitForTimeout(500);
   }
+  // review m-7: without the app's entry the seed below can race the app's write again; say so, for a later flake's diagnosis
+  if (!appEntry) console.log("WARN  RD-7: the app's own radar context entry was not seen within 90 s of switching recording on; seeding anyway");
   // v2.10 (WP43): the bar close comes from the ledger — the 1h rows recorded with recording off are on the newest closed 1h
   // candle — not from the wall clock. If an hour closes before the rows below are recorded, their close is one hour later:
   // the seed is then 61 min old (still within 2 h) and the app's own entry, now before that close, is the newer one.

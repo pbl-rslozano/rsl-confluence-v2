@@ -103,15 +103,22 @@
   Lab's cost line follows each asset's quote (M11). Acceptance MTF-12 … MTF-15; 5 new keys in all 18 catalogs (Arabic
   drafts pending review).
 - **Housekeeping (WP43):** `pnpm test` runs the same suites as before, CPU-count at a time
-  (`tools/run-suites.mjs`; the serial chain stays as `pnpm run test:serial`): about 535 s → about 340 s on two cores,
+  (`tools/run-suites.mjs`; the list is kept in `test:serial`, and `node tools/run-suites.mjs --jobs 1` runs it one step at a
+  time): about 535 s → about 340 s on two cores,
   well inside release check R10's 600 s. Suites with a wall-clock budget (scenario-ledger C1's 100 ms block, the backup
   block times, the v2 per-row costs, the engine memo ratio, the recorder, archive and gateway timings) run afterwards,
-  one at a time, with nothing else running, so none is loosened; `tools/run-suites.test.mjs` checks the list against
-  the previous serial one (nothing dropped) and that one failing suite fails the run. Acceptance RD-7 seeds the radar
+  one at a time, with nothing else running, so none is loosened. `tools/run-suites.test.mjs` checks the list against an
+  append-only baseline (`tools/run-suites-previous.json`: every earlier step with the same command, flags and directory;
+  a removal needs a reason), that one failing suite fails the run, and that no parallel suite asserts an upper bound
+  on elapsed time. R10 gives the runner a deadline 10 s below its limit: the runner then stops its own suites and
+  names them (before, a timeout left them running and named the last suite that had finished). The Rust OAuth loopback
+  step (`tools/rust-loopback.mjs`) now fails when the test binary crashes or cannot start (it passed before); without
+  rustc it says SKIPPED. Acceptance RD-7 seeds the radar
   context only after the app's own switch-on entry is stored and takes the bar close from the ledger rows (ID and
   assertion unchanged; `--rd7-only --repeat 5`). README Download section brought up to date (all six 2.9.0 platforms
   published 5 Dec 2026; signing as of 2.9.0); user guide "New in 2.10.0"; recorder docs: once-only lines go to the
-  heartbeat's 20-entry error list, and the Coinbase 1w caveat of the ladder-B budget.
+  heartbeat's 20-entry error list, and the ladder-B budget on Coinbase (up to about 160 requests a week for 10 pairs) and
+  Gate.io (about 50: its 1w is a full download in 1,000-day windows, pinned in `gate.test.mjs`).
 
 # v2.9.0 — 5 December 2026 · build 20261205
 

@@ -171,7 +171,9 @@ const sbom = join(ROOT, "dist", `rsL-Confluence-${ver}-sbom.cdx.json`);
 /* R10 — tests */
 if (process.argv.includes("--with-tests")) {
   let ok = true, detail = "";
-  try { execSync("pnpm -s test", { cwd: ROOT, stdio: "pipe", timeout: 600_000 }); detail = "kit + engine + measurement (v2.2 + v2.3) + paper + FVG + catalogs + gateway + recorder + MCP + archive tool + egress"; }
+  // v2.10 (WP43 review m-1): the test runner stops its own steps 10 s before this limit and names them (killing pnpm at
+  // the limit would leave the runner and its steps running).
+  try { execSync("pnpm -s test", { cwd: ROOT, stdio: "pipe", timeout: 600_000, env: { ...process.env, RUN_SUITES_DEADLINE_MS: String(590_000) } }); detail = "kit + engine + measurement (v2.2 + v2.3) + paper + FVG + catalogs + gateway + recorder + MCP + archive tool + egress"; }
   catch (e) { ok = false; detail = r10Detail(e, 600_000); } // v2.10 (WP38 M-12): name the cause (timeout or failing check)
   check("R10", "All unit, regression and catalog tests pass", ok, detail);
 }
