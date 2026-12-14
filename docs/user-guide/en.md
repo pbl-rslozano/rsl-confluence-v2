@@ -73,7 +73,7 @@ The Windows and macOS installers of 2.8.0 are **not signed** (see *Unsigned inst
 | **iPhone / iPad** | Install the release `.ipa` with Sideloadly. Or open the web version and choose *Share → Add to Home Screen*. |
 | **Web / PWA** | Open the published web app (effervescent-bubblegum-1e5c03.netlify.app) and choose *Install app* (Chrome/Edge) or *Add to Home Screen* (phones). To run it on one computer only, install Node.js LTS once (nodejs.org), unzip the `-pwa.zip` from the web release, start **`Start-Confluence-Terminal.cmd`** (macOS/Linux: `start-confluence-terminal.sh`) and keep its window open. It serves the app on `http://127.0.0.1:8770/`. Opening `index.html` directly does **not** work. The web app is personal: it is kept out of search engines, so keep its address yourself. |
 
-**Unsigned installers (since 2.8.0, owner decision 18 Nov 2026).** The Windows and macOS installers of 2.8.x carry no
+**Unsigned installers (since 2.8.0, owner decision 18 Nov 2026).** The Windows and macOS installers of 2.8.0 and later carry no
 code-signing certificate, and the Mac app is not notarized by Apple. Android stays signed with the release key; Linux
 packages were never signed. Before installing, compare the file with its `.sha256` (*Check a download* below).
 - **Windows:** SmartScreen may show *Windows protected your PC* and *Unknown publisher*. Choose **More info**, then

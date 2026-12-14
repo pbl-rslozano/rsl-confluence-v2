@@ -136,6 +136,18 @@ console.log("klines");
   ok("1w: 200 Monday weeks from 1d, even with an exclusive `to` (windows overlap one bar)", daily.length === 200 && daily.every((b) => new Date(b.time).getUTCDay() === 1) && daily.every((b, i) => i === 0 || b.time - daily[i - 1].time === W1), `${daily.length}`);
   ok("1w asks for 1d candles in 2 windows", dc.length === 2 && dc.every((u) => u.searchParams.get("interval") === "1d"), dc.map((u) => u.searchParams.get("interval")).join());
 
+  // v2.10 (WP43 review I-2): a recorder 1w refresh (1,000 weeks wanted, no delta) downloads the daily history in windows of
+  // 1,000 days until an empty window: about 5 requests for a pair listed on 1 Jan 2017, at most 8 (docs/recorder.md).
+  for (const [listed, label] of [[Date.UTC(2017, 0, 1), "2017"], [Date.UTC(2008, 0, 1), "2008"]]) {
+    fresh();
+    route = (u) => (u.pathname.endsWith("/candlesticks") ? candleServer({ listedAt: listed })(u) : universeRoute(u));
+    await fetchGateKlines("BTCUSDT", "1w", undefined, 1000);
+    const n = calls.filter((u) => u.pathname.endsWith("/candlesticks")).length;
+    const days = Math.floor((Date.now() - listed) / D1);
+    const expected = Math.min(8, 1 + Math.ceil(Math.max(0, days - 1000) / 999) + 1); // data windows + the empty one, capped by ~7,000 days wanted
+    ok(`1w full refresh, pair listed ${label}: ${expected} daily windows (${n})`, n === expected && n <= 8, `${n} requests for ${days} days`);
+  }
+
   fresh();
   route = (u) => (u.pathname.endsWith("/candlesticks") ? candleServer({ listedAt: Math.floor(Date.now() / D1) * D1 - 150 * D1 })(u) : universeRoute(u));
   const young = await fetchGateKlines("NEWUSDT", "1d", undefined, 1000);

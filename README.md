@@ -73,7 +73,7 @@ branch → pull request → merge from `main`).
 pnpm install --frozen-lockfile
 pnpm --filter @rsl/confluence-web dev          # browser dev server
 pnpm test && pnpm lint                         # kit · engine · measurement · paper · venues · gateway · recorder · MCP · tools
-pnpm run test:serial                           # the same suites one after another (pnpm test runs them CPU-count at a time)
+node tools/run-suites.mjs --jobs 1             # the same suites one at a time (pnpm test: CPU-count at a time; list in test:serial)
 node tools/release-check.mjs --with-tests      # release checks R1–R25
 pnpm --filter @rsl/confluence-web replay -- --symbols BTCUSDT,ETHUSDT --tf 4h --from 2024-01-01   # backtest
 pnpm recorder -- --source binance --tf 4h --limit 30 --out ./recorder-data   # headless recorder (docs/recorder.md)
