@@ -205,15 +205,19 @@ export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availablePar
   // v2.10 (WP43 review m-1): R10 kills only `pnpm` at its limit, which would leave this runner and its steps running.
   // With a deadline (RUN_SUITES_DEADLINE_MS, set by R10 below its limit) the runner stops its own steps, names them, exits 1.
   let deadlineHit = false;
+  const stopped = new Set(); // ids stopped at the deadline: failed whatever their exit code (review n-1)
   const timer = deadlineMs > 0 ? setTimeout(() => {
     deadlineHit = true;
+    for (const st of running.values()) stopped.add(st.id);
     write(`\nrun-suites: deadline of ${secs(deadlineMs)} reached — stopped: ${[...running.values()].map((s) => s.id).join(", ") || "(none running)"}\n`);
     for (const child of running.keys()) { stopStep(child); setTimeout(() => stopStep(child, "SIGKILL"), 2_000).unref(); }
   }, deadlineMs) : null;
   const report = (r) => {
     results.push(r);
-    const ok = r.code === 0;
-    const text = `\n> ${r.step.banner}\n> ${r.step.cmd}\n\n${r.out}${r.out.endsWith("\n") || !r.out ? "" : "\n"}# run-suites: ${r.step.id} — ${ok ? "ok" : `exit ${r.code ?? r.signal}`} in ${secs(r.ms)}\n`;
+    const cut = stopped.has(r.step.id);
+    const ok = r.code === 0 && !cut;
+    const status = cut ? `stopped at the deadline (exit ${r.code ?? r.signal})` : ok ? "ok" : `exit ${r.code ?? r.signal}`;
+    const text = `\n> ${r.step.banner}\n> ${r.step.cmd}\n\n${r.out}${r.out.endsWith("\n") || !r.out ? "" : "\n"}# run-suites: ${r.step.id} — ${status} in ${secs(r.ms)}\n`;
     if (ok) write(text); else failed.push({ r, text });
   };
   try {
@@ -241,7 +245,7 @@ export async function runSuites({ root = ROOT, pkgDir = ".", jobs = availablePar
   const slow = [...results].sort((a, b) => b.ms - a.ms).slice(0, 15).map((r) => `  ${secs(r.ms).padStart(8)}  ${r.step.id}`).join("\n");
   write(`\nrun-suites: ${results.length - failed.length} of ${steps.length} steps passed${failed.length ? `, ${failed.length} failed (${failed.map((f) => f.r.step.id).join(", ")})` : ""}`
     + `${results.length < steps.length ? `, ${steps.length - results.length} not started` : ""} · ${secs(wall)} wall, ${secs(sum)} summed, ${jobs} at a time\nslowest:\n${slow}\n`);
-  return failed.length || results.length < steps.length ? 1 : 0;
+  return failed.length || deadlineHit || results.length < steps.length ? 1 : 0;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

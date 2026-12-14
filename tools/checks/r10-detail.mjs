@@ -30,7 +30,7 @@ export function r10Detail(error, limitMs) {
 function runnerDetail(error, out, limitMs) {
   const lines = out.split("\n");
   const started = lines.map((l) => /^# run-suites: start (.+)$/.exec(l)?.[1]).filter(Boolean);
-  const ended = new Set(lines.map((l) => /^# run-suites: (.+) — (?:ok|exit \S+) in [\d.]+ s$/.exec(l)?.[1]).filter(Boolean));
+  const ended = new Set(lines.map((l) => /^# run-suites: (.+) — (?:ok|exit \S+|stopped at the deadline \(exit \S+\)) in [\d.]+ s$/.exec(l)?.[1]).filter(Boolean));
   const deadline = lines.map((l) => /^run-suites: deadline of ([\d.]+ s) reached — stopped: (.*)$/.exec(l)).find(Boolean);
   if (deadline) return `timed out: the runner's deadline of ${deadline[1]} was reached; stopped: ${deadline[2]}`;
   if (error?.code === "ETIMEDOUT" || error?.signal) {

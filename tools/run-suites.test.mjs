@@ -202,3 +202,16 @@ test("at the deadline the runner stops its running steps (their processes end), 
     assert.equal(alive, false, "the step's own child is still running");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("a step stopped at the deadline fails the run even if it traps SIGTERM and exits 0 (review n-1)", () => {
+  // the only step: its shell exits 0 on SIGTERM, so without the deadline flag the run would look green
+  const root = fixture({ "test:serial": "trap 'exit 0' TERM; sleep 30 & wait" });
+  try {
+    const r = cli(root, ["--jobs", "1"], { RUN_SUITES_DEADLINE_MS: "1500" }, 30_000);
+    assert.equal(r.error, undefined, "the runner did not stop at its deadline");
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /run-suites: deadline of 1\.5 s reached — stopped: \.\$ trap/);
+    assert.match(r.stdout, /# run-suites: \.\$ trap[^\n]* — stopped at the deadline \(exit 0\) in /);
+    assert.match(r.stdout, /0 of 1 steps passed, 1 failed/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
