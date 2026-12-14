@@ -1,5 +1,6 @@
 {
- "source": "the serial `pnpm test` chain at main b074d21 (v2.10, before WP43), one entry per step",
+ "source": "the serial `pnpm test` chain at main b074d21 (v2.10, before WP43): the first 84 entries, generated from git, one per step",
+ "policy": "Append-only (WP43 review m-4). Never edit or delete an entry: add new steps at the end with their work package (\"wp\"); a step that is removed or whose command changes needs a \"removals\" entry naming it with the reason. tools/run-suites.test.mjs checks the runner's list against this file.",
  "steps": [
   {
    "id": "packages/core#test",
@@ -420,6 +421,31 @@
    "id": ".#test:protect",
    "cwd": ".",
    "cmd": "node --test tools/protect-build.test.mjs tools/protect-golden.test.mjs"
+  },
+  {
+   "id": ".$ node --test tools/run-suites.test.mjs",
+   "cwd": ".",
+   "cmd": "node --test tools/run-suites.test.mjs",
+   "wp": "WP43"
+  },
+  {
+   "id": ".$ node tools/rust-loopback.mjs",
+   "cwd": ".",
+   "cmd": "node tools/rust-loopback.mjs",
+   "wp": "WP43"
+  },
+  {
+   "id": ".$ node --test tools/rust-loopback.test.mjs",
+   "cwd": ".",
+   "cmd": "node --test tools/rust-loopback.test.mjs",
+   "wp": "WP43"
+  }
+ ],
+ "removals": [
+  {
+   "id": ".$ node -e \"const os=require('os'),p=require('path'),c=require('child_process');const o=p.join(os.tmpdir(),'oauth_loopback_test'+process.pid);const r=c.spawnSync('rustc',['--edition','2021','--test','apps/confluence/desktop/src-tauri/src/oauth_loopback.rs','-o',o],{stdio:'inherit'});if(r.status)process.exit(r.status);process.exit(c.spawnSync(o,{stdio:'inherit'}).status)\"",
+   "wp": "WP43",
+   "reason": "Replaced by `node tools/rust-loopback.mjs` (same rustc --test compile and run; review m-6): the inline version exited 0 when the test binary was killed by a signal or could not be started."
   }
  ]
 }
