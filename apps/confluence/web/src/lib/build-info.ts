@@ -1,9 +1,9 @@
 export const BUILD_INFO = {
-  version: "2.9.0",
-  build: 20261205,
-  label: "2.9.0",
-  releaseDate: "05.12.2026",
-  updatedAt: "2026-12-05T00:00:00.000Z",
+  version: "2.10.0",
+  build: 20261214,
+  label: "2.10.0",
+  releaseDate: "14.12.2026",
+  updatedAt: "2026-12-14T00:00:00.000Z",
 } as const;
 
 /**

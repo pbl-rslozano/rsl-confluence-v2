@@ -1,4 +1,17 @@
-# v2.10.0 — in progress
+# v2.10.0 — 14 December 2026 · build 20261214
+
+Multi-timeframe workspace, reports, a guided tour and the scoring explained (plan
+`2026-12-13-v2.10-architecture-design.md`, owner decisions of 12–14 Dec 2026; PRs #34–#44). Engine 2.4.0 unchanged
+(`5c30b5c39f5ba3f2`). English is the only language offered by default; Arabic is withdrawn until a native speaker
+reviews it, and release check R25 now gates on the languages shown by default, so 2.10.0 needs no waiver (ADR-0030).
+
+- **Multi-timeframe workspace:** one asset on four linked charts with synced zoom; recorder alerts on four timeframes.
+- **Reports:** save a forward test or the paper journal; Verify shows if a report was changed.
+- **Guided tour, How scoring works and Scoring maths:** from the live engine and data.
+- **English by default:** other languages are drafts until a native speaker certifies them; Arabic is withdrawn.
+- **Also:** faster checks; the app never places an order; Windows and macOS installers are still unsigned.
+
+Details:
 
 - **Arabic withdrawn; release gate follows what users see (WP44):** owner decisions of 14 Dec 2026 — "Drop the Arabic
   language since no native speaker is available to verify for now" and "Keep other languages except English turned off
