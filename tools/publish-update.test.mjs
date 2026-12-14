@@ -72,7 +72,7 @@ test("the 2.10.0 update notice reads as whole sentences within 500 characters, w
   assert.match(notes, /never places an order/);
   // The notice is the five summary bullets only; the first "Details" bullet (internal references) must not leak in.
   assert.match(notes, /installers are still unsigned\.$/);
-  for (const topic of [/Multi-timeframe workspace/, /synced zoom/, /four timeframes/, /Verify/, /Guided tour/, /How scoring works/, /Scoring maths/, /English by default/, /native speaker/, /Arabic is withdrawn/, /faster checks/]) {
+  for (const topic of [/Multi-timeframe workspace/, /synced zoom/, /four timeframes/, /Verify/, /Guided tour/, /How scoring works/, /Scoring maths/, /English by default/, /native speaker/, /Arabic is withdrawn/]) {
     assert.match(notes, topic);
   }
 });

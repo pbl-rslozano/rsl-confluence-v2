@@ -9,7 +9,7 @@ reviews it, and release check R25 now gates on the languages shown by default, s
 - **Reports:** save a forward test or the paper journal; Verify shows if a report was changed.
 - **Guided tour, How scoring works and Scoring maths:** from the live engine and data.
 - **English by default:** other languages are drafts until a native speaker certifies them; Arabic is withdrawn.
-- **Also:** faster checks; the app never places an order; Windows and macOS installers are still unsigned.
+- **Also:** the app never places an order; Windows and macOS installers are still unsigned.
 
 Details:
 
