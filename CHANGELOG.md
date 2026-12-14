@@ -1,5 +1,17 @@
 # v2.10.0 — in progress
 
+- **Arabic withdrawn; release gate follows what users see (WP44):** owner decisions of 14 Dec 2026 — "Drop the Arabic
+  language since no native speaker is available to verify for now" and "Keep other languages except English turned off
+  while there is no native reviewer is available to certify each language". Arabic stays in the repository (approved
+  strings, `@pendingReview` list, right-to-left support) and is hidden by default like every uncertified language;
+  English is the only language offered by default, the other 17 are drafts behind **About → Show draft translations**.
+  Release check **R25** is redefined: a release fails only if a language offered by default is not English and not
+  CERTIFIED with a named reviewer and nothing pending, or a catalog claims CERTIFIED without a named reviewer; strings
+  pending in a hidden catalog are counted, not blocking; the waiver cannot cover a false CERTIFIED claim or an uncertified
+  default language. A tier-1 catalog (Arabic) can now be CERTIFIED once its pending list is empty, and the language gate reads
+  the raw catalog metadata, as R25 does (before, the app saw `@pendingReview` as text). The rule is one shared function (`language-release.mjs`) used by
+  the app's language gate and by R25. The owner-waiver mechanism stays. ADR-0030.
+
 - **Exportable reports (WP39):** a forward test and the paper journal can be saved as a report — JSON (`rsl-report`
   v1: app version, engine id, exchange and timeframe, pairs, dates, rules, every trade, the pass rule and the verdict
   with each failed part) or a printable, self-contained A4 HTML page ("paper trading · not financial advice"; a FAIL

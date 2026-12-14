@@ -1,6 +1,6 @@
 {
-  "at": "2026-11-14T19:23:45.660Z",
-  "base": "http://127.0.0.1:8813",
+  "at": "2026-12-14T03:19:09.495Z",
+  "base": "http://localhost:4186/",
   "results": [
     {
       "id": "ID-3.2",
@@ -15,9 +15,9 @@
     },
     {
       "id": "ID-8.2",
-      "name": "Build stamp identical in app bar and footer",
+      "name": "Build stamp identical in app bar and footer (SemVer \"X.Y.Z (build YYYYMMDD)\" in the bar; \"X.Y.Z · build YYYYMMDD\" in the footer)",
       "pass": true,
-      "evidence": "v2.7.0 2026 · build 20261111"
+      "evidence": "2.9.0 (build 20261205)"
     },
     {
       "id": "ID-8.3",
@@ -57,7 +57,7 @@
     {
       "id": "ID-8.7a",
       "name": "About shows 18 catalogs; 16 machine-checked (awaiting review), en+ar approved",
-      "pass": true
+      "pass": false
     },
     {
       "id": "BLD-9.4-2",
@@ -77,10 +77,53 @@
       "pass": true
     },
     {
+      "id": "ID-2.5",
+      "name": "About → Open-source licences (collapsed): link opens the third-party notices (200, not empty); trademark line inside the section",
+      "pass": true,
+      "evidence": {
+        "closedAtRest": true,
+        "href": "./THIRD-PARTY-NOTICES.txt",
+        "status": 200,
+        "len": 366311,
+        "head": "rsL Confluence Terminal — third-party notices\n\nT",
+        "shown": 366311
+      }
+    },
+    {
+      "id": "ID-2.6",
+      "name": "About → Data sources & thanks (collapsed): lists at least 13 providers once opened, https links open in a new tab, the rate credit is verbatim, no logos",
+      "pass": true,
+      "evidence": {
+        "closedAtRest": true,
+        "n": 20,
+        "links": 40
+      }
+    },
+    {
+      "id": "CK-1",
+      "name": "About → coffee tip card (collapsed at rest): opened, three kit card images load at 600 px, exactly one Copy button (Bitcoin), \"rsL Confluence Terminal\" shown and no {appName}",
+      "pass": true,
+      "evidence": {
+        "closedAtRest": true,
+        "open": true,
+        "widths": [
+          600,
+          600,
+          600
+        ],
+        "copy": [
+          "btc"
+        ],
+        "appName": true,
+        "placeholder": false,
+        "beforeCredit": true
+      }
+    },
+    {
       "id": "BLD-3.5a",
       "name": "Backup file name + checksum + audit head",
       "pass": true,
-      "evidence": "ConfluenceTerminal_PERS_backup_20261114.rslbak"
+      "evidence": "ConfluenceTerminal_PERS_backup_20261214.rslbak"
     },
     {
       "id": "BLD-9.4-5b",
@@ -107,7 +150,7 @@
       "id": "ID-8.6b",
       "name": "Identity exports as JSON (schema + customer)",
       "pass": true,
-      "evidence": "ConfluenceTerminal_PERS_identity_20261114.json"
+      "evidence": "ConfluenceTerminal_PERS_identity_20261214.json"
     },
     {
       "id": "BLD-9.4-5a",
@@ -119,13 +162,13 @@
       "id": "ID-8.9",
       "name": "3D monogram: no context exhaustion or leftover canvases after 20 open/close cycles",
       "pass": true,
-      "evidence": "rAF 50/s headless (SwiftShader); warnings 0; canvases left 0"
+      "evidence": "rAF 45/s headless (SwiftShader); warnings 0; canvases left 0"
     },
     {
       "id": "ID-8.11",
       "name": "Keyboard: Tab reaches header controls and rows; language menu opens with Enter, Esc closes and restores focus",
       "pass": true,
-      "evidence": "{\"refresh\":true,\"row\":true,\"listOpen\":true,\"listClosed\":true,\"focusBack\":true}; 70 stops: Timeframe › Data source › Asset class › Universe size › Display currency › ⇄ Rate sources › Watchlists › Alert inbox"
+      "evidence": "{\"refresh\":true,\"row\":true,\"listOpen\":true,\"listClosed\":true,\"focusBack\":true}; 70 stops: Timeframe › Data source › Asset class › Universe size › Display currency › ⇄ Rate sources⇄ › Watchlists › Alert inbox"
     },
     {
       "id": "ID-8.7b",
@@ -194,7 +237,7 @@
       "id": "BLD-9.4-3a",
       "name": "Only same-origin and allow-listed exchange and rate hosts contacted",
       "pass": true,
-      "evidence": "127.0.0.1:8813, api.frankfurter.dev, data-api.binance.vision, cdn.jsdelivr.net, latest.currency-api.pages.dev"
+      "evidence": "localhost:4186, api.frankfurter.dev, data-api.binance.vision, cdn.jsdelivr.net, latest.currency-api.pages.dev"
     },
     {
       "id": "BLD-9.4-3b",
@@ -206,7 +249,7 @@
       "id": "BLD-9.4-11a",
       "name": "Cold start to first scored rows (laptop, mocked feed) ≤ 2 s budget",
       "pass": true,
-      "evidence": "3795 ms incl. wizard"
+      "evidence": "5735 ms incl. wizard"
     },
     {
       "id": "M-20",
@@ -214,17 +257,17 @@
       "pass": true,
       "evidence": {
         "before": {
-          "list": 268,
+          "list": 249,
           "footerBottom": 844,
-          "footerH": 78,
+          "footerH": 65,
           "vh": 844,
           "scrollY": 0,
           "docH": 844
         },
         "after": {
-          "list": 696,
+          "list": 716,
           "footerBottom": 844,
-          "footerH": 78,
+          "footerH": 65,
           "vh": 844,
           "scrollY": 0,
           "docH": 844
@@ -239,7 +282,7 @@
       "pass": true,
       "evidence": {
         "before": {
-          "list": 202,
+          "list": 171,
           "footerBottom": 740,
           "footerH": 78,
           "vh": 740,
@@ -264,7 +307,7 @@
       "pass": true,
       "evidence": {
         "closed": {
-          "header": 215,
+          "header": 247,
           "watchVisible": false
         },
         "opened": {
@@ -435,7 +478,7 @@
             }
           }
         },
-        "bytes": 11656
+        "bytes": 11804
       }
     },
     {
@@ -473,11 +516,11 @@
       "evidence": {
         "cur": {
           "none": true,
-          "st": "Up to date. · Last checked 14 Nov 2026, 22:20"
+          "st": "Up to date. · Last checked 14 Dec 2026, 05:56"
         },
         "bad": {
           "none": true,
-          "st": "Could not check for updates. · Last checked 14 Nov 2026, 22:20"
+          "st": "Could not check for updates. · Last checked 14 Dec 2026, 05:56"
         }
       }
     },
@@ -497,8 +540,8 @@
       "name": "390px: update notice above the footer; footer pinned last; no page scroll",
       "pass": true,
       "evidence": {
-        "noticeBottom": 767,
-        "footerTop": 767,
+        "noticeBottom": 779,
+        "footerTop": 779,
         "footerBottom": 844,
         "vh": 844,
         "scrollY": 0,
@@ -594,7 +637,7 @@
         "hScroll": false,
         "brandWraps": false,
         "anim": "none",
-        "small": 27
+        "small": 26
       }
     },
     {
@@ -611,7 +654,7 @@
         "hScroll": false,
         "brandWraps": false,
         "anim": "none",
-        "small": 27
+        "small": 26
       }
     },
     {
@@ -642,7 +685,7 @@
       "id": "M-4",
       "name": "Scoring runs in a Web Worker",
       "pass": true,
-      "evidence": "http://127.0.0.1:8813/_next/static/chunks/turbopack-worker-2gqdcwp7k90ea.js#params=%5B%5B%22.%2F_next%2Fstatic%2Fchunks%"
+      "evidence": "http://localhost:4186/_next/static/chunks/turbopack-worker-2gqdcwp7k90ea.js#params=%5B%5B%22.%2F_next%2Fstatic%2Fchunks%"
     },
     {
       "id": "M-5",
@@ -701,6 +744,17 @@
       "pass": true
     },
     {
+      "id": "EX-5",
+      "name": "Detail sheet's last link is \"View on Binance Spot\" to the pair on binance.com, opening in a new tab",
+      "pass": true,
+      "evidence": {
+        "text": "View on Binance Spot",
+        "href": "https://www.binance.com/en/trade/BTC_USDT?type=spot",
+        "target": "_blank",
+        "rel": "noopener noreferrer"
+      }
+    },
+    {
       "id": "I-1",
       "name": "Detail chart offers an Indicators control",
       "pass": true,
@@ -750,7 +804,7 @@
       "id": "M-8b",
       "name": "Browser engine id equals the Node/replay engine id (bundle-independent)",
       "pass": true,
-      "evidence": "Engine 2c1a18ad8a61e9ab vs 2c1a18ad8a61e9ab"
+      "evidence": "Engine 5c30b5c39f5ba3f2 vs 5c30b5c39f5ba3f2"
     },
     {
       "id": "M-8",
@@ -762,7 +816,7 @@
       "id": "M-9",
       "name": "Ledger CSV export: header with config id + one line per row",
       "pass": true,
-      "evidence": "ConfluenceTerminal_PERS_ledger-binance-4h_20261114.csv · 4 rows"
+      "evidence": "ConfluenceTerminal_PERS_ledger-binance-4h_20261214.csv · 4 rows"
     },
     {
       "id": "M-10",
@@ -786,7 +840,7 @@
       "id": "M-16",
       "name": "Pre-registration fixes a decision date ≥ 90 days ahead and removes the button",
       "pass": true,
-      "evidence": "decision 2027-02-12 (89.2 days)"
+      "evidence": "decision 2027-03-14 (89.9 days)"
     },
     {
       "id": "M-17",
@@ -818,13 +872,13 @@
       "id": "M-19",
       "name": "Bitget perpetuals are offered as a data source",
       "pass": true,
-      "evidence": "Binance Spot | Bybit Spot | Bybit Perpetual | Bitget Spot | Bitget Perpetual | Coins.ph (PH)"
+      "evidence": "Binance Spot | Bybit Spot | Bybit Perpetual | Bitget Spot | Bitget Perpetual | Coins.ph (PH) | OKX Spot | OKX Perpetual "
     },
     {
       "id": "P-1",
       "name": "Paper dialog opens with the permanent 'simulated, no orders are sent' banner",
       "pass": true,
-      "evidence": "Paper tradingPractise the discipline the measurement gate asks for: strong signa"
+      "evidence": "Paper tradingPractise the discipline the measurement gate asks for: STRONG score"
     },
     {
       "id": "P-2",
@@ -853,13 +907,13 @@
       "id": "M-12",
       "name": "HTTP 429 halts the scan and shows a pause banner",
       "pass": true,
-      "evidence": "Exchange rate limit reached — scanning is paused for 60 s to protect your IP. Partial results are shown. | "
+      "evidence": "Exchange rate limit reached — scanning is paused for 59 s to protect your IP. Partial results are shown. | "
     },
     {
       "id": "M-13",
       "name": "Failed-feed symbol is not presented as a signal and not recorded",
       "pass": true,
-      "evidence": "SOL row: 3SOLSOLUSDTOpen detailsSAR 378.7500+1.00%SAR 3.75Binsufficient data0/0 · recorded 3"
+      "evidence": "SOL row: 3SOLnot updated · —SOLUSDTOpen detailsSAR 378.7500+1.00%SAR 3.75Binsuf · recorded 3"
     },
     {
       "id": "ID-8.8c",
@@ -944,7 +998,7 @@
       "id": "PH-11",
       "name": "The page reaches Coins.ph only through the same-origin /x/coinsph rewrite",
       "pass": true,
-      "evidence": "7 proxied, 0 direct"
+      "evidence": "4 proxied, 0 direct"
     },
     {
       "id": "PH-13",
@@ -985,13 +1039,13 @@
       "id": "FX-14",
       "name": "Rate sources lists 5 tested sources with their website and data address, last update, and a custom source marked not tested with a written request to the developer",
       "pass": true,
-      "evidence": "5 sources · 11 links · Last updated 14 Nov 2026, 22:23 · as of 2026-11-11"
+      "evidence": "5 sources · 11 links · Last updated 14 Dec 2026, 05:59 · as of 2026-11-11"
     },
     {
       "id": "FX-15",
       "name": "Choosing the ECB converts SAR at the ECB's own cross rate and names it",
       "pass": true,
-      "evidence": "Prices in SAR · 1 USD = 3.75 SAR · official peg (SAMA) · European Central Bank reference rates · as of 2026-11-10 · stablecoins at 1 USDT = 1 USD (USDT now —)ra"
+      "evidence": "Prices in SAR · 1 USD = 3.75 SAR · official peg (SAMA) · derived from ECB euro reference rates · as of 2026-11-10 · stablecoins at 1 USDT = 1 USD (USDT now —) · Source: ECB statistics (rebased to USD "
     },
     {
       "id": "CH-1",
@@ -1022,6 +1076,3558 @@
       "name": "Phone: pinching out on the chart zooms in (fewer bars), the page does not zoom",
       "pass": true,
       "evidence": "250 → 36"
+    },
+    {
+      "id": "FX-16",
+      "name": "ExchangeRate-API + SAR: \"Rates By Exchange Rate API\" link in normal mode, expanded list, the detail sheet and with chart replay open; none for the default source",
+      "pass": true,
+      "evidence": {
+        "defaultExpanded": 0,
+        "normal": {
+          "text": "Rates By Exchange Rate API",
+          "href": "https://www.exchangerate-api.com",
+          "visible": true
+        },
+        "expanded": {
+          "text": "Rates By Exchange Rate API",
+          "href": "https://www.exchangerate-api.com",
+          "visible": true
+        },
+        "detail": {
+          "text": "Rates By Exchange Rate API",
+          "href": "https://www.exchangerate-api.com",
+          "visible": true
+        },
+        "replay": {
+          "text": "Rates By Exchange Rate API",
+          "href": "https://www.exchangerate-api.com",
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "FT-1",
+      "name": "Fund trend ribbon and panel toggles sit in the Indicators menu, are off by default (nothing stored), and no ribbon is drawn at rest",
+      "pass": true,
+      "evidence": {
+        "both": true,
+        "offAtRest": true,
+        "drawnAtRest": 0,
+        "stored": null
+      }
+    },
+    {
+      "id": "FT-2",
+      "name": "Ribbon on with mocked daily bars (+1 %/day): 6 px segments, last one is the up colour at the expected alpha; a tokenised stock shows \"Fund trend: n/a for this asset class\" and no ribbon",
+      "pass": true,
+      "evidence": {
+        "segs": 250,
+        "last": {
+          "ft": 100,
+          "colour": "up",
+          "fill": "#34d399",
+          "opacity": 1,
+          "h": 6
+        },
+        "storedOn": "[\"fund-ribbon\"]",
+        "noteText": "Fund trend: n/a for this asset class",
+        "stockRibbons": 0
+      }
+    },
+    {
+      "id": "FT-3",
+      "name": "Panel off by default; on: Confluence and Fund trend lines plus the Fund size area, \"Fund rank 1 of N\", the last score equals the list's; short history shows \"Score shown for N of M bars\"; a failed daily load says so; Reset to defaults clears the opt-ins",
+      "pass": true,
+      "evidence": {
+        "offAtRest": true,
+        "noteEarly": 1,
+        "nEarly": 0,
+        "nLate": 250,
+        "stock": {
+          "score": 1,
+          "trend": 0,
+          "area": 0,
+          "note": "Fund trend: n/a for this asset class"
+        },
+        "lines": {
+          "score": 1,
+          "trend": 1,
+          "area": 1
+        },
+        "rankText": "Fund rank 1 of 3",
+        "lastScore": "46",
+        "listScore": "+46",
+        "noteFull": 0,
+        "heightAtRest": 332.7715759277344,
+        "heightOn": 390.140625,
+        "unavailable": "Fund trend: data unavailable, try again later",
+        "shortText": "Score shown for 1 of 250 bars (needs 1,000 earlier bars)",
+        "afterReset": {
+          "panelBox": false,
+          "ribbonBox": false,
+          "stored": "[]",
+          "drawn": 0
+        }
+      }
+    },
+    {
+      "id": "FT-4",
+      "name": "Disagreement: no list marker with the ribbon off; on, the marker (labelled) and a row outline appear and pulse 3 times, then stay without replay; chart bars get hatching and a diamond; reduced motion shows no animation; Keep pulsing runs until the coin is opened or Stop pulsing is pressed",
+      "pass": true,
+      "evidence": {
+        "offCount": 0,
+        "offOutline": 0,
+        "first": {
+          "count": 1,
+          "anim": {
+            "name": "ft-pulse",
+            "iter": "3"
+          },
+          "label": "Confluence and Fund trend disagree",
+          "out": {
+            "style": "solid",
+            "width": "1px",
+            "cls": true
+          }
+        },
+        "ethFirst": {
+          "count": 1,
+          "dir": "-1"
+        },
+        "hatchN": 247,
+        "hatchInfo": {
+          "fill": "url(#ft-hatch-_r_7u_)",
+          "pattern": true,
+          "diamond": true,
+          "title": "Confluence and Fund trend disagree"
+        },
+        "done": {
+          "name": "none",
+          "iter": "1"
+        },
+        "replay": {
+          "name": "none",
+          "iter": "1"
+        },
+        "reduced": {
+          "count": 1,
+          "anim": {
+            "name": "none",
+            "iter": "1"
+          },
+          "out": {
+            "style": "solid",
+            "width": "1px",
+            "cls": true
+          },
+          "stopKeepReduced": 0
+        },
+        "keepBefore": {
+          "btc": {
+            "name": "ft-pulse",
+            "iter": "infinite"
+          },
+          "eth": {
+            "name": "ft-pulse",
+            "iter": "infinite"
+          },
+          "stop": 1,
+          "stopText": "Stop pulsing"
+        },
+        "afterOpen": {
+          "btc": {
+            "name": "none",
+            "iter": "1"
+          },
+          "eth": {
+            "name": "ft-pulse",
+            "iter": "infinite"
+          },
+          "stop": 1
+        },
+        "afterStop": {
+          "eth": {
+            "name": "none",
+            "iter": "1"
+          },
+          "stop": 0,
+          "marks": 2
+        },
+        "modeChange": {
+          "before": 1,
+          "after": 0,
+          "marks": 2
+        }
+      }
+    },
+    {
+      "id": "FT-5",
+      "name": "Fund rank column: absent by default (and the pulse default is 3 pulses); when enabled, crypto rows show their rank (strongest Fund trend = 1) and other rows show a dash",
+      "pass": true,
+      "evidence": {
+        "colOff": {
+          "th": 0,
+          "td": 0
+        },
+        "defaults": {
+          "checked": false,
+          "pulse": "three"
+        },
+        "head": "Fund rank",
+        "nums": 4,
+        "ethCell": "1",
+        "btcCell": "4",
+        "stockCells": [
+          "—"
+        ]
+      }
+    },
+    {
+      "id": "SC-1",
+      "name": "Scenarios section sits after the Pattern panel, collapsed by default, nothing computed or drawn at rest",
+      "pass": true,
+      "evidence": {
+        "sections": 1,
+        "afterPattern": true,
+        "expanded": "false",
+        "controls": "scenarios-body",
+        "body": 0,
+        "sim": 0,
+        "controlsRow": 0,
+        "allowed": true
+      }
+    },
+    {
+      "id": "SC-2",
+      "name": "Expanded: fixed header, three scenarios with odds, Wilson range, cases and base rate, explanation without placeholders; base-rate line (fixture Fund trend +100 throughout) with n_eff and odds equal to the base rate; with a mixed Fund trend (ETH daily zig-zag) the \"N similar past moments · effective sample n\" line equals data-neff; 24-bar horizon has the smaller sample; a quick horizon switch never shows a stale result",
+      "pass": true,
+      "evidence": {
+        "header": "Possible scenarios from past data — not a forecast.",
+        "workers": 1,
+        "six": {
+          "h": "6",
+          "rows": [
+            {
+              "id": "continue",
+              "p": 0.9734693877551021,
+              "cells": [
+                "Continue",
+                "97.3 %",
+                "93.6–98.9 %",
+                "477",
+                "97.3 %"
+              ]
+            },
+            {
+              "id": "pause",
+              "p": 0.026530612244897958,
+              "cells": [
+                "Pause",
+                "2.7 %",
+                "1.1–6.4 %",
+                "13",
+                "2.7 %"
+              ]
+            },
+            {
+              "id": "reverse",
+              "p": 0,
+              "cells": [
+                "Reverse",
+                "0.0 %",
+                "0.0–2.3 %",
+                "0",
+                "0.0 %"
+              ]
+            }
+          ],
+          "sum": 1,
+          "neff": 163.3,
+          "sample": "Every past bar here is in the same Fund-trend state, so these odds equal the base rate · effective sample 163.3",
+          "explain": "Fund trend points up (+100). Confluence reads BUY · STRONG, but the mean-reversion bloc points the other way. Volatility is normal (percentile 61). A close belo"
+        },
+        "tf": {
+          "h": "24",
+          "neff": 40.1,
+          "sample": "Every past bar here is in the same Fund-trend state, so these odds equal the base rate · effective sample 40.1",
+          "rows": [
+            "Continue | 100.0 % | 91.3–100.0 % | 481 | 100.0 %",
+            "Pause | 0.0 % | 0.0–8.7 % | 0 | 0.0 %",
+            "Reverse | 0.0 % | 0.0–8.7 % | 0 | 0.0 %"
+          ]
+        },
+        "quick": {
+          "h": "6",
+          "neff": 163.3
+        },
+        "eth": {
+          "h": "6",
+          "neff": 58.3,
+          "sample": "175 similar past moments · effective sample 58.3",
+          "rows": [
+            "Continue | 96.6 % | 88.3–99.1 % | 169 | 95.7 %",
+            "Pause | 3.4 % | 0.9–11.7 % | 6 | 4.3 %",
+            "Reverse | 0.0 % | 0.0–6.2 % | 0 | 0.0 %"
+          ]
+        }
+      }
+    },
+    {
+      "id": "SC-6",
+      "name": "Short history (250 bars): the expanded section says \"Scenarios: not enough history (needs at least 300 closed bars).\" with no table and no Show on chart",
+      "pass": true,
+      "evidence": {
+        "solBars": "250",
+        "naText": "Scenarios: not enough history (needs at least 300 closed bars).",
+        "show": 0,
+        "table": 0
+      }
+    },
+    {
+      "id": "SC-3",
+      "name": "Show on chart: two band polygons, dotted median, SIMULATED label, now marker and six hollow dashed candles; tabs switch the path; turning it off restores the exact default chart",
+      "pass": true,
+      "evidence": {
+        "pressed": "true",
+        "showText": "Hide from chart",
+        "bands": 2,
+        "median": 1,
+        "label": "SIMULATED",
+        "now": 1,
+        "candles": 6,
+        "hollow": true,
+        "tabs": 3,
+        "otherId": "pause",
+        "tabChanged": true,
+        "expandedSame": true,
+        "offSame": true,
+        "len": [
+          163316,
+          163316
+        ]
+      }
+    },
+    {
+      "id": "SC-4",
+      "name": "Play draws the 24 simulated candles one at a time (~250 ms each, never backwards), Pause holds the count, Play resumes and Replay shows at the end; no long task ≥ 200 ms; reduced motion shows all 24 at once",
+      "pass": true,
+      "evidence": {
+        "labelAtRest": "▶ Play",
+        "first": 0,
+        "last": 24,
+        "tEnd": 6100,
+        "rising": true,
+        "minGap": 200,
+        "n": 61,
+        "labelEnd": "Replay",
+        "labelPlaying": "Pause",
+        "labelPaused": "▶ Play",
+        "held": [
+          6,
+          6
+        ],
+        "resumed": 7,
+        "labelEnd2": "Replay",
+        "longTasks": [],
+        "reduced": [
+          24,
+          24,
+          24,
+          24,
+          24,
+          24,
+          24,
+          24
+        ],
+        "reducedLabel": "Replay"
+      }
+    },
+    {
+      "id": "SC-5",
+      "name": "Projection with full screen (SIMULATED label visible), zoomed out to bucketed candles (1–24 drawn) and Heikin-Ashi (simulated and real candles, readout shows HA O); turning everything off gives the default SVG back",
+      "pass": true,
+      "evidence": {
+        "fsMode": "native",
+        "fsLabel": true,
+        "readout": "Dec 13, 19:00 · 2 bars per candleOSAR 18,760.87HSAR 18,936.1",
+        "bucketed": 12,
+        "haOn": {
+          "sim": 1,
+          "real": 1,
+          "readout": true
+        },
+        "back": true,
+        "len": [
+          163315,
+          163315
+        ]
+      }
+    },
+    {
+      "id": "RV-1",
+      "name": "Reflect view mirrors the first and last candle positions, the Reflected badge shows on the price pane and in full screen, and I toggles it",
+      "pass": true,
+      "evidence": {
+        "wN": [
+          [
+            305.3827214802664,
+            306.86242897232256
+          ],
+          [
+            36.12417958049325,
+            38.771619274092444
+          ]
+        ],
+        "wR": [
+          [
+            78.61727851973356,
+            77.13757102767744
+          ],
+          [
+            347.87582041950674,
+            345.2283807259075
+          ]
+        ],
+        "sumY": 384,
+        "badgeText": "Reflected",
+        "badgeVisible": true,
+        "attr": "1",
+        "badgeFull": true,
+        "keyOn": true,
+        "keyOff": true,
+        "vbH": 560
+      }
+    },
+    {
+      "id": "RV-2",
+      "name": "Reflect view keeps the real readout (candle 10 O/H/L/C identical), every candle body height, the MACD and volume boxes and the Heikin-Ashi simulated body heights unchanged",
+      "pass": true,
+      "evidence": {
+        "labelsOk": true,
+        "lblR": {
+          "top": 536,
+          "y0": 563,
+          "y200": 624
+        },
+        "lblN": {
+          "top": 536,
+          "y0": 624,
+          "y200": 563
+        },
+        "roN": "Nov 4, 03:00OSAR 7,332.07HSAR 7,372.58LSAR 7,317.40CSAR 7,357.86V1.76KH+0.91891",
+        "roR": "Nov 4, 03:00OSAR 7,332.07HSAR 7,372.58LSAR 7,317.40CSAR 7,357.86V1.76KH+0.91891",
+        "bodiesSame": true,
+        "macd": true,
+        "vol": true,
+        "simN": [
+          1.8370171130806767,
+          1,
+          1,
+          2.1137638020425484,
+          2.4755347118007407,
+          2.142722414925281
+        ],
+        "simR": [
+          1.8370171130806625,
+          1,
+          1,
+          2.1137638020425698,
+          2.4755347118007194,
+          2.142722414925288
+        ]
+      }
+    },
+    {
+      "id": "RV-3",
+      "name": "Reflect + Heikin-Ashi + projection with zoom and pan, then all off and Reset view, gives the default SVG back; Reflect is remembered across a reload (ct-chart-optin-v1) and Reset to defaults clears it",
+      "pass": true,
+      "evidence": {
+        "allOn": {
+          "simZoomed": 6,
+          "reflect": "1",
+          "ha": 1,
+          "sim": 0,
+          "zoomed": true
+        },
+        "back": true,
+        "len": [
+          163315,
+          163315
+        ],
+        "stored": "[\"reflect\"]",
+        "afterReload": "1",
+        "afterReset": null,
+        "storedReset": "[]"
+      }
+    },
+    {
+      "id": "CS-1",
+      "name": "Chart studies: four tick boxes (SuperTrend arrows, Darvas boxes, Auto Fibonacci, Elliott impulse), all off by default, nothing stored and nothing drawn",
+      "pass": true,
+      "evidence": {
+        "offAll": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "storedDefault": null,
+        "drawnDefault": 0,
+        "clipDefault": 0
+      }
+    },
+    {
+      "id": "CS-2",
+      "name": "Ticking each study draws it inside the price-pane clip (SuperTrend line and arrows, Darvas, Fibonacci, Elliott), and the note says studies never vote",
+      "pass": true,
+      "evidence": {
+        "drawn": {
+          "supertrend": {
+            "n": 1,
+            "clip": "url(#st-clip-_r_7v_)"
+          },
+          "darvas": {
+            "n": 1,
+            "clip": "url(#st-clip-_r_7v_)"
+          },
+          "fib": {
+            "n": 1,
+            "clip": "url(#st-clip-_r_7v_)"
+          },
+          "elliott": {
+            "n": 1,
+            "clip": "url(#st-clip-_r_7v_)"
+          }
+        },
+        "arrows": 9,
+        "lines": 10,
+        "note": "Chart studies are display only: they never vote or change the score. · Elliott: no count fits the rules"
+      }
+    },
+    {
+      "id": "CS-4",
+      "name": "Studies are display only: with all four on, the BTC row (score and signal) reads the same and the ledger engine id stays 5c30b5c39f5ba3f2",
+      "pass": true,
+      "evidence": {
+        "rowBefore": "1BTCBTCUSDTOpen detailsSAR 378.7500+1.00%SAR 3.75B6/6/6-15—15 mixedNEUTRAL",
+        "rowAfter": "1BTCBTCUSDTOpen detailsSAR 378.7500+1.00%SAR 3.75B6/6/6-15—15 mixedNEUTRAL",
+        "engine": "Engine 5c30b5c39f5ba3f2"
+      }
+    },
+    {
+      "id": "CS-5",
+      "name": "Chart replay with all four studies on: stepping forward 8 bars leaves every study mark still in view unchanged (no repaint)",
+      "pass": true,
+      "evidence": {
+        "before": 2,
+        "after": 4,
+        "mustStay": 2,
+        "lost": [],
+        "afterFrom": 1782806400000
+      }
+    },
+    {
+      "id": "CS-3",
+      "name": "All studies off gives the default SVG back (no empty group or clip path); a ticked study is remembered across a reload (ct-chart-optin-v1) and Reset to defaults clears it",
+      "pass": true,
+      "evidence": {
+        "back": true,
+        "len": [
+          164308,
+          164308
+        ],
+        "noteGone": true,
+        "stored": "[\"darvas\"]",
+        "afterReload": 1,
+        "afterReset": 0
+      }
+    },
+    {
+      "id": "SC-7",
+      "name": "Scenario check: collapsed section at the end of the ledger dialog; CSV export carries the scenario columns with values; with no closed outcomes it says so",
+      "pass": true,
+      "evidence": {
+        "rest": {
+          "sections": 1,
+          "last": "ledger-scenario-check",
+          "expanded": "false",
+          "allowed": true
+        },
+        "cols": 13,
+        "allScenario": true,
+        "lo95": -0.0153,
+        "none": "Scenario checkNo closed 6-bar outcomes for rows with Scenarios yet."
+      }
+    },
+    {
+      "id": "CV-3",
+      "name": "Ledger: collapsed Classic vs Confluence v2 section before the Scenario check; the browser's v2 config id equals the pinned one; rows carry v2 and the CSV exports its four columns",
+      "pass": true,
+      "evidence": {
+        "rest": {
+          "sections": 1,
+          "expanded": "false",
+          "next": "ledger-scenario-check",
+          "scenarioLast": true,
+          "allowed": true
+        },
+        "pin": "f5c94871f16f6673",
+        "shownId": "f5c94871f16f6673",
+        "pairsN": 4,
+        "expandedNow": "true",
+        "tail4": [
+          "v2_config_id",
+          "v2_score",
+          "v2_direction",
+          "v2_strength"
+        ],
+        "csvCfg": "f5c94871f16f6673",
+        "csvDir": "1",
+        "text": "Classic vs Confluence v2 (test) Confluence v2 engine f5c94871f16f6673 4 bars labelled by both engines (horizon +6); both are measured on the same outcomes No closed outcomes on these bars yet. Comparison only. Classic stays the engine for the list, labels, alerts and paper trading; nothing switches "
+      }
+    },
+    {
+      "id": "PG-1",
+      "name": "Throttled network: rows appear while the scan runs (before the progress bar reaches 100 %); at rest every row is live (no badge)",
+      "pass": true,
+      "evidence": {
+        "early": {
+          "rows": 1,
+          "done": 10,
+          "total": 30,
+          "width": "33.3333%"
+        },
+        "final": {
+          "rows": 30,
+          "badges": 0
+        }
+      }
+    },
+    {
+      "id": "PG-2",
+      "name": "Reopen: rows appear at once from on-device history marked \"updating · bar time\" before any candle arrives; at rest only the pair whose fetch failed says \"not updated · bar time\"",
+      "pass": true,
+      "evidence": {
+        "instant": {
+          "updating": 10,
+          "text": "updating · 13/12/2026, 23:00"
+        },
+        "rest": [
+          {
+            "state": "stale",
+            "text": "not updated · 13/12/2026, 23:00",
+            "row": "PGCAUSDT"
+          }
+        ]
+      }
+    },
+    {
+      "id": "FS-1",
+      "name": "Scanner filters at rest: one Filters button in the list toolbar (not pressed), no filter bar, no Rules column, every scanned row listed",
+      "pass": true,
+      "evidence": {
+        "toggle": 1,
+        "pressed": "false",
+        "bar": 0,
+        "col": 0,
+        "rows": 4
+      }
+    },
+    {
+      "id": "FS-2",
+      "name": "Preset Bullish trend: 4 condition chips, the status reads \"N of M match\" with M = every scanned row, the list shows exactly N rows, each marked ✓ in a Rules column; the Filters button shows as pressed",
+      "pass": true,
+      "evidence": {
+        "hint": "Add a condition or choose a preset. Filters never change a score.",
+        "status": "1 of 4 match",
+        "chips": 4,
+        "shown": 1,
+        "col": 1,
+        "pressed": "true",
+        "marks": [
+          "✓"
+        ]
+      }
+    },
+    {
+      "id": "FS-3",
+      "name": "+ Condition adds an RSI 0–100 chip tagged 4h; its × removes it; Clear empties the rules: every row listed again, no Rules column, the bar stays open",
+      "pass": true,
+      "evidence": {
+        "chipsAdded": 5,
+        "added": "4hRSI between 0 and 100",
+        "chipsRemoved": 4,
+        "rowsAfterClear": 4,
+        "col": 0,
+        "barStill": 1,
+        "pressed": "false"
+      }
+    },
+    {
+      "id": "FS-4",
+      "name": "Adding 1d to the 4h scan and an RSI 0–100 condition on 1d: the 1d candles are fetched without a prompt on Binance (within the budget), every row matches (none left unknown), each Rules cell carries a 4h and a 1d tag",
+      "pass": true,
+      "evidence": {
+        "status": "4 of 4 match",
+        "tfChips": 2,
+        "shown": 4,
+        "tags": [
+          [
+            "4h",
+            "1d"
+          ],
+          [
+            "4h",
+            "1d"
+          ]
+        ],
+        "limit": 0
+      }
+    },
+    {
+      "id": "FS-6",
+      "name": "The rules survive a reload (stored as scan-rules-v1), a saved scan carries them (Clear, then Apply brings both timeframes and the condition back), and at 390 px the bar stays inside the screen with no page-wide horizontal scroll",
+      "pass": true,
+      "evidence": {
+        "stored": [
+          "4h",
+          "1d"
+        ],
+        "afterReload": {
+          "chips": 1,
+          "tfs": 2,
+          "pressed": "true"
+        },
+        "cleared": 0,
+        "applied": {
+          "chips": 1,
+          "tfs": 2
+        },
+        "phone": {
+          "barRight": 377,
+          "barLeft": 13,
+          "docScroll": 390,
+          "vw": 390
+        }
+      }
+    },
+    {
+      "id": "SL-1",
+      "name": "Workspaces at rest: Scanner · Strategy Lab · Paper & Alerts · Multi-timeframe in the list toolbar (not the header), Scanner selected, no Strategy Lab (or Multi-timeframe) section",
+      "pass": true,
+      "evidence": {
+        "scanner": "true",
+        "lab": "false",
+        "section": 0,
+        "inToolbar": true,
+        "others": [
+          "false",
+          "false"
+        ],
+        "mtfSection": 0
+      }
+    },
+    {
+      "id": "SL-2",
+      "name": "Strategy Lab: replaces the list; Build shows Enter when, Exit when and Risk (defaults stop 2 × ATR, no target, no time limit, 0.5 % risk, 3 open); the universe is the scan's assets; Run is disabled until an entry condition exists",
+      "pass": true,
+      "evidence": {
+        "tableVisible": false,
+        "build": 1,
+        "entry": 1,
+        "exit": 1,
+        "risk": 1,
+        "universe": "4 assets from the current scan · Binance Spot · 4h",
+        "runDisabled": true,
+        "noEntry": 1,
+        "defaults": [
+          "2",
+          "",
+          "",
+          "0.5",
+          "3"
+        ]
+      }
+    },
+    {
+      "id": "SL-3",
+      "name": "Backtest (SuperTrend turned up → in, turned down → out): trades > 0 with win rate, average trade after fees, max drawdown, Sharpe, deflated Sharpe, periods positive of 5, strategy return and buy and hold; an equity curve; the costs line (10 bp fees + 5 bp slippage per side, next-candle open); \"Past results, not a forecast\"",
+      "pass": true,
+      "evidence": {
+        "stats": {
+          "trades": "51",
+          "win": "100 %",
+          "avg": "+15.78 %",
+          "dd": "0.0 %",
+          "sharpe": "13.63",
+          "dsr": "100 %",
+          "wf": "5 / 5",
+          "total": "+350.3 %",
+          "bh": "+75.1 %"
+        },
+        "notes": "Variants tried so far: 1. The deflated Sharpe already discounts them.Entries skipped by the open-position limit: 17.Past results, not a forecast. Paper only: nothing here places an order.",
+        "costsLine": "After 10 bp fees + 5 bp slippage per side, entries at the next candle's open.",
+        "curve": 1,
+        "trades": 10
+      }
+    },
+    {
+      "id": "SL-4",
+      "name": "Trials register: running the same strategy again stays 1 variant, a changed stop makes 2; a saved strategy survives a reload and loads back (entry, exit, stop 3 × ATR)",
+      "pass": true,
+      "evidence": {
+        "sameAgain": true,
+        "second": true,
+        "options": [
+          "Saved strategies",
+          "SL flips"
+        ],
+        "loaded": {
+          "entry": [
+            "4hSuperTrend turned up"
+          ],
+          "exit": [
+            "4hSuperTrend turned down"
+          ],
+          "stop": "3"
+        }
+      }
+    },
+    {
+      "id": "FT-1",
+      "name": "Start forward test (from a backtest): step 3 lists it as running, Day 1 of 90, decision date fixed 90 days ahead and the pass rule (≥ 30 closed trades, mean net > 0 % after costs); stored with those fixed fields; the button then reads \"Forward test running\" and is disabled",
+      "pass": true,
+      "evidence": {
+        "note": "Decision date 14 Mar 2027 and the pass rule are fixed when you start. From then on, every entry signal on a closed candle is logged to a separate test log automatically — no approval, no order.",
+        "items": 1,
+        "status": "running",
+        "day": "Day 1 of 90",
+        "decision": "Decision date 14 Mar 2027",
+        "expect": "2027-2-14",
+        "rule": 1,
+        "stored": {
+          "minDays": 90,
+          "span": 7776000000,
+          "rule": {
+            "minAvgNet": 0,
+            "minTrades": 30
+          },
+          "paper": false,
+          "universe": 4
+        },
+        "again": {
+          "text": "Forward test running",
+          "disabled": true
+        }
+      }
+    },
+    {
+      "id": "FT-2",
+      "name": "Alerts stay locked until the test passes; allowing them early asks first and is recorded with its date; Paper it survives a reload; Stop asks first, then the test is stopped (Paper it off and disabled, no Stop button) and stored with its stop time",
+      "pass": true,
+      "evidence": {
+        "locked": "Alert me unlocks when this test passes.",
+        "askAlerts": 1,
+        "early": "Alert me allowed early on 14 Dec 2026 (recorded).",
+        "afterReload": {
+          "paper": true,
+          "alerts": "Alert me allowed early on 14 Dec 2026 (recorded)."
+        },
+        "askStop": 1,
+        "stopped": {
+          "status": "stopped",
+          "paper": false,
+          "paperDisabled": true,
+          "stopBtn": 0
+        },
+        "storedStop": true,
+        "storedOverride": true,
+        "today": "2026-11-14"
+      }
+    },
+    {
+      "id": "FT-3",
+      "name": "A forward test started 20 days ago (seeded) replays its strategy on the scan's closed candles: Day 21 of 90, entries since the start logged by themselves (stored, all after the start, only its own assets); a record with an eased pass rule (5 trades) is refused and not shown",
+      "pass": true,
+      "evidence": {
+        "names": [
+          "FT always",
+          "FT past",
+          "FT flips"
+        ],
+        "day": "Day 21 of 90",
+        "trades": "7 closed · 1 open",
+        "logged": 8,
+        "afterStart": true,
+        "pairs": true
+      }
+    },
+    {
+      "id": "FT-4",
+      "name": "Paper it: the forward-tested strategy's entry on the newest closed candle shows as a paper proposal labelled \"Strategy: FT always\" with Approve / Reject (owner approval, same risk checks); opening it makes no order or private-API request",
+      "pass": true,
+      "evidence": {
+        "badges": 4,
+        "label": "Strategy: FT always",
+        "approve": 4,
+        "orderCalls": []
+      }
+    },
+    {
+      "id": "RPT-1",
+      "name": "Forward-test report: JSON (rsl-report v1, app version, engine 5c30b5c39f5ba3f2, pairs, rules, trades, pass rule, FAILED verdict with its failed checks, SHA-256) and A4 HTML of the same report (disclaimer banner, FAIL block, the JSON's checksum, no external URL); anonymised by default — no display name, customer code or strategy name in either file or in the neutral file names",
+      "pass": true,
+      "evidence": {
+        "files": [
+          "ConfluenceTerminal_forward-test-report_00000000000000c1_20261214.json",
+          "ConfluenceTerminal_forward-test-report_00000000000000c1_20261214.html"
+        ],
+        "schema": "rsl-report",
+        "version": 1,
+        "kind": "forward-test",
+        "engine": "5c30b5c39f5ba3f2",
+        "app": "2.9.0",
+        "status": "failed",
+        "checks": {
+          "avgNet": {
+            "havePct": -0.4,
+            "needAbovePct": 0,
+            "ok": false
+          },
+          "minClosedTrades": {
+            "have": 2,
+            "need": 30,
+            "ok": false
+          }
+        },
+        "pairs": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "trades": 2,
+        "strategyKind": "supertrend",
+        "notes": false,
+        "sha": true,
+        "leaksJson": [],
+        "leaksHtml": [],
+        "urls": [],
+        "banner": true,
+        "verdict": [
+          "verdict verdict-fail",
+          "failed"
+        ],
+        "a4": true,
+        "shaInHtml": true,
+        "msg": "Report saved: ConfluenceTerminal_forward-test-report_00000000000000c1_20261214.html"
+      }
+    },
+    {
+      "id": "RPT-2",
+      "name": "Verify a report: the saved JSON reads \"Checksum matches (SHA-256 …)… integrity check, not proof\"; after a one-byte edit it reads \"Checksum does not match: the report has changed since it was made\"; the hint says anyone can recompute it and to share the checksum separately; never \"tamper-proof\" or \"signed\"",
+      "pass": true,
+      "evidence": {
+        "okMsg": "Checksum matches (SHA-256 da5eff5297a8a416ece13b11c59e24375d42031aef1a5ff08d42d512fed43206): the report has not changed since it was made, or whoever edited it recomputed the checksum. It is an integrity check, not proof.",
+        "okTone": "ok",
+        "badMsg": "Checksum does not match: the report has changed since it was made.",
+        "edited": true,
+        "wording": true
+      }
+    },
+    {
+      "id": "RPT-3",
+      "name": "Import strategy (Strategy Lab): the forward-test report's strategy fills the editor (SuperTrend turned up, time limit 12) under a neutral name \"Imported strategy <id>\" (notes were left out); nothing runs and no trial is registered (ledger trials unchanged)",
+      "pass": true,
+      "evidence": {
+        "note": "Strategy imported into the editor. Nothing has run; a trial is registered only when you run a backtest.",
+        "name": "Imported strategy 6fb51ab0",
+        "entry": [
+          "4hSuperTrend turned up"
+        ],
+        "maxBars": "12",
+        "results": 0,
+        "busy": 0,
+        "trials": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "RPT-4",
+      "name": "Import strategy refuses a strategy on 5 timeframes (\"not valid: … 1 to 4 timeframes\"), a file over 5 MB and a file that is not a report, each with its message; the editor and the trials are unchanged",
+      "pass": true,
+      "evidence": {
+        "tf5": "The strategy in the file is not valid: entry: tfs: 1 to 4 timeframes",
+        "big": "The file is too large (over 5 MB).",
+        "other": "Not a report of this app.",
+        "name": "RP kept",
+        "entry": [
+          "4hSuperTrend turned up"
+        ],
+        "trials": 0
+      }
+    },
+    {
+      "id": "RPT-5",
+      "name": "Paper journal report: JSON and HTML (the same report: the HTML shows the JSON's checksum) with amounts in % of starting equity (no P&L, size or equity amounts, no proposal ids), no reason, tag, note, display name or customer code by default and neutral file names; with \"Include my notes\" ticked the pre-trade reason, setup tag and notes are in the report",
+      "pass": true,
+      "evidence": {
+        "files": [
+          "ConfluenceTerminal_paper-journal-report_20261214.json",
+          "ConfluenceTerminal_paper-journal-report_20261214.html",
+          "ConfluenceTerminal_paper-journal-report_20261214.json"
+        ],
+        "kind": "paper-journal",
+        "row": {
+          "closedAt": "2026-12-12T07:03:57.830Z",
+          "configId": "5c30b5c39f5ba3f2",
+          "entry": 100,
+          "exit": 102,
+          "feesPct": 0.002,
+          "fundingPct": 0,
+          "mae": null,
+          "mfe": null,
+          "notionalPct": 1,
+          "openedAt": "2026-12-12T03:03:57.830Z",
+          "pair": "BTCUSDT",
+          "pnlPct": 0.018,
+          "r": 1.8,
+          "reason": "target",
+          "side": "long",
+          "source": "binance",
+          "stop": 99,
+          "target": 102,
+          "tf": "4h"
+        },
+        "money": [],
+        "leaks": [],
+        "urls": [],
+        "banner": true,
+        "shaInHtml": true,
+        "notesRow": {
+          "preReason": "RP secret reason",
+          "tag": "breakout",
+          "notes": "RP secret note"
+        }
+      }
+    },
+    {
+      "id": "AL-1",
+      "name": "Workspaces Scanner · Strategy Lab · Paper & Alerts · Multi-timeframe in the list toolbar; Paper & Alerts replaces the list and shows the banner (information only, never an order; Telegram and webhooks only by the recorder), no alert rules (export disabled), recent alerts, the paper account (equity, no locks), forward tests and the ledger",
+      "pass": true,
+      "evidence": {
+        "tabs": [
+          "Scanner",
+          "Strategy Lab",
+          "Paper & Alerts",
+          "Multi-timeframe"
+        ],
+        "tableVisible": false,
+        "banner": "Alerts are information only: they never place or relay an order. The app writes alerts to its inbox; Telegram and signed webhooks are sent only by the recorder, with settings kept on that computer.",
+        "none": 1,
+        "exportDisabled": true,
+        "sections": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "equity": "Equity 10,000.00",
+        "locks": "No locks"
+      }
+    },
+    {
+      "id": "AL-2",
+      "name": "Alert me on a saved scan with filters (\"Up candles\": % change over 1 candle ≥ 0): \"Alert added\"; Paper & Alerts lists one Scan filters rule on Binance Spot · 4h for all scanned pairs, switched on, channel In-app inbox",
+      "pass": true,
+      "evidence": {
+        "notice": "Alert added. See Paper & Alerts.",
+        "rules": 1,
+        "kind": "rules",
+        "text": " OnUp candlesScan filtersBinance Spot · 4h · all scanned pairsChannelIn-app inboxTelegramWebhook (signed)Remove",
+        "on": true,
+        "channel": "inbox"
+      }
+    },
+    {
+      "id": "AL-3",
+      "name": "In-app: on the scan's closed candles every scanned pair where the rule just became true raises one alert (\"Up candles · filters matched\"), listed under Recent alerts and in the header's Alert inbox; scanning again adds none for the same candle",
+      "pass": true,
+      "evidence": {
+        "rowsN": 4,
+        "events": 4,
+        "again": 4,
+        "sample": "13/12/2026, 23:00 · BTCUSDT · binance · 4h · Up candles · filters matched",
+        "inbox": 4
+      }
+    },
+    {
+      "id": "AL-4",
+      "name": "Channel (Telegram) and on/off survive a reload; a strategy's Alert me is disabled while its forward test runs, becomes available after \"Allow alerts early\" (confirmed) and the rule records it; the chart read's \"Alert me on regime change\" adds a Regime change rule for that pair",
+      "pass": true,
+      "evidence": {
+        "kept": {
+          "channel": "telegram",
+          "on": true
+        },
+        "lockedBtn": true,
+        "unlocked": true,
+        "stratText": " OnAL strategyStrategy entryBinance Spot · 4h · Pairs: 2allowed before its test passed (14 Dec 2026)ChannelIn-app inboxTelegramWebhook (signed)Remove",
+        "readStatus": "Alert added. See Paper & Alerts.",
+        "kinds": [
+          "regime",
+          "rules",
+          "strategy"
+        ]
+      }
+    },
+    {
+      "id": "AL-5",
+      "name": "Export for the recorder: workspace-rules.json version 2 with only the switched-on rules (scan filters → Telegram, strategy → inbox; the switched-off regime rule left out), no token, secret or URL; the browser sent nothing to Telegram, a webhook or an order endpoint",
+      "pass": true,
+      "evidence": {
+        "name": "workspace-rules.json",
+        "version": 2,
+        "kinds": [
+          "rules:telegram",
+          "strategy:inbox"
+        ],
+        "secret": false,
+        "exported": "2 switched-on rules saved as workspace-rules.json. Place it in the recorder's output folder.",
+        "sent": []
+      }
+    },
+    {
+      "id": "MTF-1",
+      "name": "Multi-timeframe: four panes bias · signal · structure · entry — ladder A 1d · 4h · 1h · 15m, ladder B 1w · 1d · 4h · 1h (remembered on the device); switching keeps the shared panes (shown at once, no request for them); on desktop the strip and the 2 × 2 grid fit 1280 × 900 without scrolling",
+      "pass": true,
+      "evidence": {
+        "panesA": "1d:bias,4h:signal,1h:structure,15m:entry",
+        "panesB": "1w:bias,1d:signal,4h:structure,1h:entry",
+        "sharedAtSwitch": "1w:bias,1d:signal,4h:structure,1h:entry loading,ok,ok,ok",
+        "switchReqs": [
+          "1w"
+        ],
+        "ladderStored": "B",
+        "fit": {
+          "scroll": 0,
+          "doc": 0,
+          "bottom": 825,
+          "vh": 900,
+          "stripTop": 261,
+          "svgs": [
+            158,
+            158,
+            138,
+            138
+          ]
+        }
+      }
+    },
+    {
+      "id": "MTF-5",
+      "name": "Requests (Binance, rank-11 asset outside the prefetch): opening with an empty cache sends at most 4 candle requests (1d, 1h, 15m; 4h is the scan row's), a switch to ladder B exactly 1 (1w), back to A none (15m still fresh), and opening again with fresh series none",
+      "pass": true,
+      "evidence": {
+        "openReqs": [
+          "1h",
+          "15m"
+        ],
+        "switchReqs": [
+          "1w"
+        ],
+        "backReqs": [],
+        "reopenReqs": []
+      }
+    },
+    {
+      "id": "MTF-9",
+      "name": "The workspace sends nothing before it is opened; it opens on the top row, \"Open in Multi-timeframe\" in the detail sheet lands on that asset (sheet closed), and it reopens on the last detail-sheet asset",
+      "pass": true,
+      "evidence": {
+        "beforeOpen": 0,
+        "firstAsset": {
+          "value": "BTCUSDT",
+          "firstOption": "BTCUSDT",
+          "pressed": "true"
+        },
+        "topRow": "1BTCBTCUSDTOpen deta",
+        "landed": {
+          "value": "NEARUSDT",
+          "sheet": 0
+        },
+        "reopen": "NEARUSDT"
+      }
+    },
+    {
+      "id": "MTF-2",
+      "name": "Linked crosshair: hovering a 15m candle draws a guide on all four panes at the candle that contains it; higher candles still forming at that time are shaded from that candle (22:45 → 1h, 4h and 1d forming; 20:00 → only 1d, as the 1h and 4h candles closing at 20:00 are closed); the strip does not change on hover",
+      "pass": true,
+      "evidence": {
+        "h1": {
+          "hovered": "2026-12-08T22:30:00.000Z",
+          "panes": [
+            {
+              "tf": "1d",
+              "guide": 529.13,
+              "forming": 528.26,
+              "step": 1.74,
+              "bars": 300,
+              "want": 529.13
+            },
+            {
+              "tf": "4h",
+              "guide": 525.65,
+              "forming": 524.78,
+              "step": 1.74,
+              "bars": 300,
+              "want": 525.65
+            },
+            {
+              "tf": "1h",
+              "guide": 509.99,
+              "forming": 509.12,
+              "step": 1.74,
+              "bars": 300,
+              "want": 509.99
+            },
+            {
+              "tf": "15m",
+              "guide": 450.83,
+              "forming": null,
+              "step": 1.74,
+              "bars": 300,
+              "want": 450.83
+            }
+          ]
+        },
+        "h2": {
+          "hovered": "2026-12-08T19:45:00.000Z",
+          "panes": [
+            {
+              "tf": "1d",
+              "guide": 529.13,
+              "forming": 528.26,
+              "step": 1.74,
+              "bars": 300,
+              "want": 529.13
+            },
+            {
+              "tf": "4h",
+              "guide": 523.91,
+              "forming": null,
+              "step": 1.74,
+              "bars": 300,
+              "want": 523.91
+            },
+            {
+              "tf": "1h",
+              "guide": 504.77,
+              "forming": null,
+              "step": 1.74,
+              "bars": 300,
+              "want": 504.77
+            },
+            {
+              "tf": "15m",
+              "guide": 431.69,
+              "forming": null,
+              "step": 1.74,
+              "bars": 300,
+              "want": 431.69
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "MTF-3",
+      "name": "Structure levels: the 1h structure pane draws its confirmed swing highs and lows (confirmedSwings, size medium, on the candles the page loaded) and the nearest support and resistance (the prices named above it); the entry pane's dashed levels are the same levels (same prices and start times, from the same series); every level starts at the close of the candle that confirmed it (its confirmedAt candle, closing beyond the extreme, on the 1h grid, already closed — never the extreme's own time), drawn from that candle edge on both panes; highs and lows alternate",
+      "pass": true,
+      "evidence": {
+        "engineLevels": 35,
+        "cliStatus": 0,
+        "nH1": 1000,
+        "structureSet": 35,
+        "sameSet": true,
+        "engineSame": true,
+        "structureDrawn": 35,
+        "entryDrawn": 35,
+        "inSet": true,
+        "startOk": {
+          "structure": true,
+          "entry": true
+        },
+        "nearest": {
+          "info": {
+            "support": "89.800066656812",
+            "resistance": "111.64519709348248"
+          },
+          "drawn": [
+            {
+              "kind": "L",
+              "from": 1793275200000,
+              "price": "89.800066656812",
+              "nearest": "support",
+              "x1": 8
+            },
+            {
+              "kind": "H",
+              "from": 1793376000000,
+              "price": "111.64519709348248",
+              "nearest": "resistance",
+              "x1": 8
+            }
+          ]
+        },
+        "kinds": "LHLHLHLHLHLHLHLHLHLHLHLHLHLHLHLHLHL",
+        "bad": [],
+        "badStart": []
+      }
+    },
+    {
+      "id": "MTF-4",
+      "name": "Alignment strip matches the panes: the signal pane's Master Signal sets the direction, bias / structure break / entry triggers in the last 4 closed candles give ✓ or ✗ and the overall verdict (a neutral signal: no direction, the other steps \"–\"); a pane with fewer than 80 candles (young listing, 40 daily) or a missing newest closed candle (stale 1h) shows \"–\" in the strip and in the pane, never ✓ or ✗; a Neutral bias whose regime cannot be judged yet (150 daily candles) shows \"–\" (\"regime cannot be judged yet\"), never ✗",
+      "pass": true,
+      "evidence": {
+        "btc": {
+          "sig": {
+            "1d": "NEUTRAL · score -37 bear",
+            "4h": "NEUTRAL · score -32 mixed",
+            "1h": "NEUTRAL · score +47 bull",
+            "15m": "NEUTRAL · score +32 mixed"
+          },
+          "brk": "up",
+          "strip": {
+            "bias": "na",
+            "signal": "no",
+            "structure": "na",
+            "entry": "na",
+            "overall": "none"
+          },
+          "recent": []
+        },
+        "flipa": {
+          "sig": {
+            "1d": "STRONG BUY · score +72 bull",
+            "4h": "STRONG BUY · score +72 bull",
+            "1h": "SELL · score -76 bear",
+            "15m": "NEUTRAL · score +8 mixed"
+          },
+          "brk": "none",
+          "strip": {
+            "bias": "yes",
+            "signal": "yes",
+            "structure": "no",
+            "entry": "yes",
+            "overall": "none"
+          },
+          "recent": [
+            {
+              "kind": "flip",
+              "time": 1796806800000,
+              "dir": "up"
+            }
+          ]
+        },
+        "young": {
+          "strip": {
+            "bias": {
+              "mark": "na",
+              "reason": "mtf.r.short",
+              "glyph": "–",
+              "text": "–1D Bias not availablefewer than 80 candles on this timeframe▸"
+            },
+            "signal": {
+              "mark": "yes",
+              "reason": "mtf.r.signalLong",
+              "glyph": "✓",
+              "text": "✓4H Signal agreessignal timeframe says STRONG BUY▸"
+            },
+            "structure": {
+              "mark": "na",
+              "reason": "mtf.r.stale",
+              "glyph": "–",
+              "text": "–1H Structure not availablethe newest closed candle is missing▸"
+            },
+            "entry": {
+              "mark": "no",
+              "reason": "mtf.r.entryNone",
+              "glyph": "✗",
+              "text": "✗15m Entry does not agreeno entry trigger in the last 4 candles"
+            },
+            "overall": "none"
+          },
+          "short": 1,
+          "stale": 1,
+          "sig1d": "Master signal – · score –",
+          "sig1h": "Master signal – · score –"
+        },
+        "warm": {
+          "strip": {
+            "bias": {
+              "mark": "na",
+              "reason": "mtf.r.noRegime",
+              "glyph": "–",
+              "text": "–1D Bias not availableneutral, and its regime cannot be judged yet▸"
+            },
+            "signal": {
+              "mark": "yes",
+              "reason": "mtf.r.signalLong",
+              "glyph": "✓",
+              "text": "✓4H Signal agreessignal timeframe says STRONG BUY▸"
+            },
+            "structure": {
+              "mark": "no",
+              "reason": "mtf.r.structureOpposite",
+              "glyph": "✗",
+              "text": "✗1H Structure does not agreethe last break was the other way▸"
+            },
+            "entry": {
+              "mark": "no",
+              "reason": "mtf.r.entryNone",
+              "glyph": "✗",
+              "text": "✗15m Entry does not agreeno entry trigger in the last 4 candles"
+            },
+            "overall": "none"
+          },
+          "sig1d": "Master signal NEUTRAL · score +12",
+          "regime1d": "none",
+          "short": 0
+        }
+      }
+    },
+    {
+      "id": "MTF-10",
+      "name": "Entry triggers: SuperTrend flip (▲▼) and swing-level reclaim / rejection (◆) are drawn as separate markers and named separately; entry ✓ (\"SuperTrend flip in the last 4 candles\") when the flip is the 4th newest closed candle, ✗ when it is the 5th",
+      "pass": true,
+      "evidence": {
+        "legend": {
+          "flip": "▲▼ SuperTrend flip",
+          "level": "◆ Swing-level reclaim / rejection",
+          "flipN": 34,
+          "levelN": 32,
+          "flipMarks": 11,
+          "levelMarks": 10
+        },
+        "btcTrig": {
+          "flip": 11,
+          "level": 15
+        },
+        "fa": {
+          "signal": "mtf.r.signalLong",
+          "entry": "yes",
+          "reason": "mtf.r.entryFlip",
+          "flips": [
+            {
+              "time": 1796806800000,
+              "dir": "up"
+            }
+          ],
+          "levels": 0
+        },
+        "fb": {
+          "signal": "mtf.r.signalLong",
+          "entry": "no",
+          "reason": "mtf.r.entryNone",
+          "flips": [
+            {
+              "time": 1796805900000,
+              "dir": "up"
+            }
+          ],
+          "levels": 0
+        }
+      }
+    },
+    {
+      "id": "MTF-12",
+      "name": "Synced zoom (\"Sync zoom\" switch, on by default): zooming and panning the 15m pane puts every pane's newest visible candle on the candle containing the 15m pane's right-edge time and divides each pane's own starting count by the same zoom factor (min 20); Reset view on the 1h pane resets all four; switched off (remembered on the device) a 15m zoom moves only the 15m pane",
+      "pass": true,
+      "evidence": {
+        "sync12": {
+          "on": "true",
+          "label": "Sync zoom"
+        },
+        "factor": 1.25,
+        "endTime": "2026-12-08T16:00:00.000Z",
+        "v0": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 300,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 300,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 300,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 300,
+            "total": 1000
+          }
+        },
+        "v1": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 240,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796731200000,
+            "count": 240,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796742000000,
+            "count": 240,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796744700000,
+            "count": 240,
+            "total": 1000
+          }
+        },
+        "want": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 240
+          },
+          "4h": {
+            "end": 1796731200000,
+            "count": 240
+          },
+          "1h": {
+            "end": 1796742000000,
+            "count": 240
+          },
+          "15m": {
+            "end": 1796744700000,
+            "count": 240
+          }
+        },
+        "reset": true,
+        "off": {
+          "on": "false",
+          "stored": "0",
+          "restored": {
+            "on": "true",
+            "stored": "1"
+          }
+        },
+        "v3": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 300,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 300,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 300,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 240,
+            "total": 1000
+          }
+        }
+      }
+    },
+    {
+      "id": "MTF-15",
+      "name": "Synced zoom: zooming the 1d pane past its 20-candle minimum (extra presses change nothing) does not make it the leader: a 15m zoom-out then moves the 1d pane to 25 candles and the 15m pane stays on its newest candle; picking another asset starts all four panes at their newest candles and starting window",
+      "pass": true,
+      "evidence": {
+        "w0": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 300,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 300,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 300,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 300,
+            "total": 1000
+          }
+        },
+        "w1": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 20,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 20,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 20,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 20,
+            "total": 1000
+          }
+        },
+        "w2": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 25,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 25,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 25,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 25,
+            "total": 1000
+          }
+        },
+        "w3": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 300,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 300,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 300,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 300,
+            "total": 1000
+          }
+        }
+      }
+    },
+    {
+      "id": "MTF-11",
+      "name": "Four timeframes: the filter bar takes a 4th timeframe and then offers no 5th; on a 4h scan \"Test in Strategy Lab\" is disabled, hands nothing over and offers \"Switch the scan to 15m\"; after the switch it hands the ladder to the Strategy Lab as 15m, 1h, 4h, 1d (15m entry trigger on 1h swing levels, 4h Master Signal, 1d bias)",
+      "pass": true,
+      "evidence": {
+        "tfBar": {
+          "chips": [
+            "4h",
+            "8h",
+            "1d",
+            "1w"
+          ],
+          "add": 0,
+          "after": 1
+        },
+        "on4h": {
+          "disabled": true,
+          "switchText": "Switch the scan to 15m",
+          "note": "The Strategy Lab tests on the scan's timeframe: switch the scan to 15m (the entry timeframe) first.Switch the scan to 15m",
+          "lab": 0,
+          "stillMtf": "true"
+        },
+        "on15": {
+          "header": "15 minutes (intraday)",
+          "asset": "FLIPAUSDT",
+          "enabled": true,
+          "switch": 0,
+          "tfs": [
+            "15m",
+            "1h",
+            "4h",
+            "1d"
+          ],
+          "chips": [
+            "15m SuperTrend turned up or 15m Reclaimed a swing low (medium) · 1h",
+            "4hMaster Signal BUY or better",
+            "1dMaster Signal NEUTRAL or better"
+          ],
+          "universe": "11 assets from the current scan · Binance Spot · 15m",
+          "wsLab": "true"
+        }
+      }
+    },
+    {
+      "id": "MTF-14",
+      "name": "Synced zoom keeps following new candles: after a zoom at the newest candle (Sync zoom on), a new 15m candle closes and the scan refreshes — the 15m pane shows it at its right edge with the zoom kept, and every other pane stays on its own newest candle",
+      "pass": true,
+      "evidence": {
+        "y0": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 300,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 300,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 300,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 300,
+            "total": 1000
+          }
+        },
+        "y1": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 240,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 240,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 240,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796809500000,
+            "count": 240,
+            "total": 1000
+          }
+        },
+        "y2": {
+          "1d": {
+            "end": 1796688000000,
+            "count": 240,
+            "total": 1000
+          },
+          "4h": {
+            "end": 1796788800000,
+            "count": 240,
+            "total": 1000
+          },
+          "1h": {
+            "end": 1796806800000,
+            "count": 240,
+            "total": 1000
+          },
+          "15m": {
+            "end": 1796810400000,
+            "count": 240,
+            "total": 1000
+          }
+        },
+        "want14": 1796810400000
+      }
+    },
+    {
+      "id": "MTF-6",
+      "name": "Phone (390 px): one chart at a time with four tabs (Bias first) and the alignment strip always visible (pinned while the list scrolls); tapping Entry shows the 15m pane; no horizontal page scroll",
+      "pass": true,
+      "evidence": {
+        "panes": [
+          "mtf-pane-1d"
+        ],
+        "tabs": [
+          "true",
+          "false",
+          "false",
+          "false"
+        ],
+        "stripIn": true,
+        "hScroll": 0,
+        "afterTab": [
+          "mtf-pane-15m"
+        ],
+        "pinned": {
+          "scrolled": 400,
+          "top": 0,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "MTF-R",
+      "name": "Render time (fresh series in the cache): the four 300-candle panes on desktop under 3,000 ms, one pane and the strip on a phone under 2,000 ms",
+      "pass": true,
+      "evidence": "desktop 200 ms (4 panes, 1280 × 900), phone 117 ms (1 pane + strip, 390 × 844)"
+    },
+    {
+      "id": "MTF-7",
+      "name": "Rate-tight venue (Coins.ph): the workspace asks before loading (\"loading 1D, 1H, 15m … about 3 requests\") with Load and \"View on\" Binance, OKX, Bybit and Gate.io; declining sends nothing (panes wait); Load fetches only those series (at most 3: 1h and 15m, and 1d unless it is in the stored history) and fills the panes; \"View on Binance Spot\" switches the source",
+      "pass": true,
+      "evidence": {
+        "ask": {
+          "asset": "BTCPHP",
+          "requests": "3",
+          "text": "Coins.ph (PH) allows few requests here: loading 1D, 1H, 15m for this asset needs about 3 requests (about 1 min). Nothing is loaded until you choose.LoadView on Binance SpotView on OKX SpotView on Bybit SpotView on Gate.io Spot",
+          "buttons": [
+            "Load",
+            "View on Binance Spot",
+            "View on OKX Spot",
+            "View on Bybit Spot",
+            "View on Gate.io Spot"
+          ],
+          "panes": [
+            "1d:wait",
+            "4h:ok",
+            "1h:wait",
+            "15m:wait"
+          ],
+          "sent": []
+        },
+        "loaded": {
+          "asset": "ETHPHP",
+          "reqs": [
+            "15m",
+            "1h"
+          ],
+          "prompt": 0,
+          "panes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ]
+        },
+        "again": {
+          "prompt": 1,
+          "sentFirst": 0,
+          "source": "Binance Spot"
+        },
+        "feed": {
+          "done": true,
+          "daily": [
+            "BTCPHP",
+            "ETHPHP",
+            "SOLPHP",
+            "DOGEPHP"
+          ]
+        }
+      }
+    },
+    {
+      "id": "MTF-13",
+      "name": "\"View on …\" keeps the asset: Coins.ph → Binance Spot shows the same base asset under USDT (BTCPHP → BTCUSDT), never the top row instead; a pair the Binance scan does not list (DOGEPHP → DOGEUSDT) is named (\"DOGEUSDT is not listed in the Binance Spot scan\") with an asset picker",
+      "pass": true,
+      "evidence": {
+        "first": "BTCPHP",
+        "mapped": "BTCUSDT",
+        "m8a": {
+          "asset": "BTCUSDT",
+          "note": null,
+          "noteText": "",
+          "top": "BTCUSDT"
+        },
+        "m8b": {
+          "asset": "",
+          "note": "DOGEUSDT",
+          "noteText": "DOGEUSDT is not listed in the Binance Spot scan. Pick an asset to show.",
+          "top": ""
+        }
+      }
+    },
+    {
+      "id": "MTF-8",
+      "name": "Tokenised stock: every pane reads session candles only and says so; while the stock market is closed (Saturday) the entry pane is hidden with a note and the strip's entry step is \"–\" (market closed); on a weekday during New York hours the entry pane is drawn",
+      "pass": true,
+      "evidence": {
+        "closed": {
+          "asset": "TSLABUSDT",
+          "hidden": 1,
+          "entrySvg": 0,
+          "session": [
+            "mtf-1d-session",
+            "mtf-4h-session",
+            "mtf-1h-session",
+            "mtf-15m-session"
+          ],
+          "entry": "na:mtf.r.offSession",
+          "glyph": "–",
+          "signal": "mtf.r.signalLong"
+        },
+        "open": {
+          "asset": "TSLABUSDT",
+          "hidden": 0,
+          "entrySvg": 1,
+          "session": [
+            "mtf-1d-session",
+            "mtf-4h-session",
+            "mtf-1h-session",
+            "mtf-15m-session"
+          ],
+          "entry": "no:mtf.r.entryNone",
+          "glyph": "✗",
+          "signal": "mtf.r.signalLong"
+        }
+      }
+    },
+    {
+      "id": "LG-1",
+      "name": "Default: the language menu offers English only (no draft or machine-checked language) and says \"17 more languages appear after a native speaker has reviewed them (About).\"",
+      "pass": true,
+      "evidence": {
+        "options": [
+          "EnglishEnglish"
+        ],
+        "note": "17 more languages appear after a native speaker has reviewed them (About)."
+      }
+    },
+    {
+      "id": "LG-2",
+      "name": "A browser set to German (de-DE) opens the first run and the terminal in English while German is not certified (html lang en, English labels)",
+      "pass": true,
+      "evidence": {
+        "htmlLang": "en",
+        "refresh": 1
+      }
+    },
+    {
+      "id": "LG-3",
+      "name": "About → \"Show draft translations (not reviewed by a native speaker)\" is off by default; on: all 18 languages, the 17 uncertified ones marked; Deutsch can be chosen; off again: English at once and after a reload; on again: German comes back (the choice is kept)",
+      "pass": true,
+      "evidence": {
+        "before": false,
+        "all": 18,
+        "marked": 17,
+        "german": "de",
+        "offLang": "en",
+        "afterReload": "en",
+        "back": "de"
+      }
+    },
+    {
+      "id": "CR-1",
+      "name": "Chart read at rest: one collapsed section after the price chart; its summary shows \"Chart read\", the regime badge (Regime: Bullish trend on a steady uptrend) and \"Rule-based · display only · not a forecast\"; no sentences visible",
+      "pass": true,
+      "evidence": {
+        "open": false,
+        "after": true,
+        "summary": "Chart readRegime: Bullish trendRule-based · display only · not a forecast",
+        "itemsVisible": false,
+        "regime": "bull"
+      }
+    },
+    {
+      "id": "CR-2",
+      "name": "Chart read opened: sentences for the trend (SuperTrend up), the trend strength (trending, efficiency ratio and ADX) and the owner's ledger (no setup with a known outcome yet in a fresh ledger)",
+      "pass": true,
+      "evidence": {
+        "items": [
+          [
+            "trend",
+            "Trend: SuperTrend up since the start of the loaded candles"
+          ],
+          [
+            "strength",
+            "Strength: trending (efficiency ratio 1.00, ADX 100.0)"
+          ],
+          [
+            "ledger",
+            "Your ledger: no BUY setup on this asset and timeframe with a known outcome yet"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CR-4",
+      "name": "Copy for Claude: the clipboard holds the chart read as JSON (kind chart-read, v 1, pair, source, timeframe, engine id, the read with its items, a display-only note) and nothing secret; the sheet confirms",
+      "pass": true,
+      "evidence": {
+        "keys": [
+          "app",
+          "kind",
+          "v",
+          "pair",
+          "source",
+          "timeframe",
+          "engine",
+          "barClose",
+          "signal",
+          "read",
+          "note"
+        ],
+        "items": [
+          "trend",
+          "strength"
+        ],
+        "copied": "Copied. Paste it into Claude to ask about this chart."
+      }
+    },
+    {
+      "id": "CR-3",
+      "name": "Scan for this setup: the sheet closes and the filter bar holds the Bullish trend preset (4 conditions) on the chart's 4h timeframe; the list is filtered (\"N of M match\", BTC among the matches)",
+      "pass": true,
+      "evidence": {
+        "dialog": 0,
+        "chips": 4,
+        "tfs": [
+          "4h"
+        ],
+        "status": "4 of 4 match",
+        "pressed": "true"
+      }
+    },
+    {
+      "id": "SL-5",
+      "name": "Test in Strategy Lab (chart read): the sheet closes, the Strategy Lab workspace opens with the Bullish trend preset (4 conditions) as the entry on the chart's 4h timeframe and shows the strategy's 16-hex id",
+      "pass": true,
+      "evidence": {
+        "lab": 1,
+        "pressed": "true",
+        "entry": 4,
+        "tfs": [
+          "4h"
+        ],
+        "id": "id 92d4708fa14fe7e9"
+      }
+    },
+    {
+      "id": "FS-5",
+      "name": "Upbit (KR) with Origin pacing: rules that need the 1d candles stop before fetching, say how many requests and about how many minutes they take, and leave those rows unknown; \"View on\" offers Binance, OKX, Bybit and Gate.io and runs the same rules on Binance without a prompt",
+      "pass": true,
+      "evidence": {
+        "text": "Upbit (KR) allows few requests here: checking 1d for 2 pairs needs about 2 requests (about 1 min).Check anywayView on Binance SpotView on OKX SpotView on Bybit SpotView on Gate.io Spot",
+        "buttons": [
+          "Check anyway",
+          "View on Binance Spot",
+          "View on OKX Spot",
+          "View on Bybit Spot",
+          "View on Gate.io Spot"
+        ],
+        "statusAsk": "0 of 2 match · 2 could not be checked",
+        "after": {
+          "source": "Binance Spot",
+          "chips": 1,
+          "limit": 0,
+          "status": "4 of 4 match"
+        },
+        "held": 0
+      }
+    },
+    {
+      "id": "EX-1",
+      "name": "OKX Spot: the scan completes with ≥ 3 rows on mocked venue data; the detail chart ends on the last closed bar; no row is scored from the open bar",
+      "pass": true,
+      "evidence": {
+        "rows": 5,
+        "readout": "Dec 13, 20:00",
+        "expected": "Dec 13, 20:00",
+        "ledgerRows": 5,
+        "openRows": 0,
+        "tooNew": 0,
+        "openBarsServed": 18
+      }
+    },
+    {
+      "id": "EX-2",
+      "name": "OKX Perpetual: the scan completes with ≥ 3 rows on mocked venue data; the detail chart ends on the last closed bar; no row is scored from the open bar",
+      "pass": true,
+      "evidence": {
+        "rows": 5,
+        "readout": "Dec 13, 20:00",
+        "expected": "Dec 13, 20:00",
+        "ledgerRows": 5,
+        "openRows": 0,
+        "tooNew": 0,
+        "openBarsServed": 18
+      }
+    },
+    {
+      "id": "EX-3",
+      "name": "Coinbase (US): the scan completes with ≥ 3 rows on mocked venue data; the detail chart ends on the last closed bar; no row is scored from the open bar",
+      "pass": true,
+      "evidence": {
+        "rows": 5,
+        "readout": "Dec 13, 20:00",
+        "expected": "Dec 13, 20:00",
+        "ledgerRows": 5,
+        "openRows": 0,
+        "tooNew": 0,
+        "openBarsServed": 12
+      }
+    },
+    {
+      "id": "EX-4",
+      "name": "Upbit (KR): the scan completes with ≥ 3 rows on mocked venue data; the detail chart ends on the last closed bar; no row is scored from the open bar",
+      "pass": true,
+      "evidence": {
+        "rows": 5,
+        "readout": "Dec 13, 20:00",
+        "expected": "Dec 13, 20:00",
+        "ledgerRows": 5,
+        "openRows": 0,
+        "tooNew": 0,
+        "openBarsServed": 20
+      }
+    },
+    {
+      "id": "EX-6",
+      "name": "Switching the source to Upbit (KR) requests only the same-origin /x/upbit/ relay, never https://api.upbit.com",
+      "pass": true,
+      "evidence": "93 via /x/upbit, 0 direct"
+    },
+    {
+      "id": "EX-7",
+      "name": "Gate.io Spot: the scan completes with ≥ 3 rows on mocked venue data; the detail chart ends on the last closed bar; no row is scored from the open bar",
+      "pass": true,
+      "evidence": {
+        "rows": 5,
+        "readout": "Dec 13, 20:00",
+        "expected": "Dec 13, 20:00",
+        "ledgerRows": 5,
+        "openRows": 0,
+        "tooNew": 0,
+        "openBarsServed": 10
+      }
+    },
+    {
+      "id": "EX-8",
+      "name": "Switching the source to Gate.io Spot requests only the same-origin /x/gate/ relay on its four read paths, never https://api.gateio.ws",
+      "pass": true,
+      "evidence": "25 via /x/gate, 0 direct"
+    },
+    {
+      "id": "RD-1",
+      "name": "Radar tab at rest: one right-edge tab labelled Radar, centred vertically, outside header/main/footer, panel closed; with no interaction no request goes to fapi.binance.com, publicreporting.cftc.gov, stablecoins.llama.fi, the Coinbase ticker or the Upbit /v1/ticker (DS-1/DS-2 checked separately)",
+      "pass": true,
+      "evidence": {
+        "geo": {
+          "tabs": 1,
+          "inShell": false,
+          "parentIsBody": true,
+          "text": "Radar",
+          "right": 0,
+          "midY": 400,
+          "vh": 800
+        },
+        "hits": [],
+        "unmockedRadarHosts": [],
+        "otherUnmocked": []
+      }
+    },
+    {
+      "id": "RD-2",
+      "name": "R opens and Esc closes the panel; R is ignored while typing in the Filter field; the open state survives a reload; with reduced motion there is no slide transition; 800 px wide it is a bottom sheet (≤ 80 vh), 1280 px a 420 px right sheet below the header; opening moves focus into the panel, closing returns it to the tab; the tab is hidden while it is open",
+      "pass": true,
+      "evidence": {
+        "ignoredWhileTyping": true,
+        "ignoredInDialog": true,
+        "ignoredWithModifier": true,
+        "tabAttrs": {
+          "name": "Radar — open or close the market radar",
+          "controls": "radar-panel",
+          "expanded": "false"
+        },
+        "desktop": {
+          "side": "right",
+          "id": "radar-panel",
+          "w": 420,
+          "rightGap": 0,
+          "top": 116,
+          "bottom": 800,
+          "hb": 116,
+          "vh": 800,
+          "anim": "none",
+          "transProp": "none",
+          "transDur": "1e-05s",
+          "focusInside": true,
+          "labelledName": "Market radar",
+          "tabCount": 0,
+          "headerReachable": true
+        },
+        "focusBack": true,
+        "remembered": true,
+        "narrow": {
+          "side": "bottom",
+          "w": 800,
+          "bottomGap": 0,
+          "h": 560,
+          "vh": 700
+        },
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "RD-3",
+      "name": "Radar open on mocked data: US premium +1.00 %, Korea formula value +1.20 %, PH +0.50 %, CFTC report date 3 Nov 2026 with net positions, futures positioning figures, 24 taker-share bars and the supply jump match the fixtures; each of the five data sections says Updated",
+      "pass": true,
+      "evidence": {
+        "us": "+1.00 %",
+        "kr": "+1.20 %",
+        "ph": "+0.50 %",
+        "krNote": "Upbit KRW-BTC ÷ (Upbit KRW-USDT × Binance BTCUSDT) − 1. It leaves out the won's own premium on USDT.",
+        "cotDate": "Positions as of 3 Nov 2026 · published Friday",
+        "cotAm": "Asset managerslong 3,100 · short 1,200 · net +1,900 (Δ +400)",
+        "cotLf": "Leveraged fundslong 5,400 · short 9,100 · net -3,700 (Δ -700)",
+        "funding": "Funding-0.0018 % · 30-day percentile 3",
+        "oi": "Open interest93,828 BTC · +4.25 % in 24 h",
+        "ls": "Long/short accounts2.92 · long 74 %",
+        "taker": "Taker buy/sell1.11",
+        "basis": "Basis (mark vs index)-0.05 %",
+        "bars": 24,
+        "sessions": "Session shares of the last week's volume: Asia 46 % · Europe 25 % · US 29 %",
+        "supply": "Total stablecoin supply grew by US$5bn (1.71 %) in a day, above the 99th percentile of the last 90 days.since 03:00Source",
+        "status": [
+          "Updated 06:08",
+          "Updated 06:08",
+          "Updated 06:08",
+          "Updated 06:08",
+          "Updated 06:08"
+        ],
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "RD-4",
+      "name": "Live ETF flows and Large transfers say \"Available with a key on the desktop gateway\"; importing a sample ETF CSV shows the daily totals; a hostile CSV shows a rejected count and adds nothing",
+      "pass": true,
+      "evidence": {
+        "live": "Live ETF flows — Available with a key on the desktop gateway",
+        "whale": "Large transfers — Available with a key on the desktop gateway",
+        "ok": "Imported 3 rows · 0 rejected · 0 duplicates",
+        "days": [
+          "11 Nov 2026+US$50m",
+          "10 Nov 2026+US$90m"
+        ],
+        "bad": "Imported 0 rows · 4 rejected · 0 duplicates",
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "RD-5",
+      "name": "Fixtures with Coinbase +1.5 % for 2 closed bars raise an alert naming Coinbase, the threshold and a source link; raising the break-away threshold clears it at once with no request (thresholds labelled \"Starting values\"); the threshold field takes typed decimals (2.5), arrow keys and shows an invalid state out of range",
+      "pass": true,
+      "evidence": {
+        "before": "Coinbase BTC is +1.50 % from the median of the other venues for 2 closed 1h bars, after removing its standing premium.Threshold: 1.0 % for 2 closed 1h barssince 05:00Source",
+        "thBefore": "Threshold: 1.0 % for 2 closed 1h bars",
+        "href": "https://docs.cdp.coinbase.com/exchange/introduction/welcome",
+        "cleared": true,
+        "none": 0,
+        "note": "Starting values. Adjust them to taste; they are stored on this device.",
+        "typed": "2.5",
+        "stillFocused": true,
+        "stored": 2.5,
+        "invalid": {
+          "aria": "true",
+          "msg": "Enter a value from 0.2 to 10.",
+          "min": "0.2",
+          "max": "10",
+          "stored": 5
+        },
+        "arrow": {
+          "value": "2.1",
+          "focused": true
+        },
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "RD-6",
+      "name": "Arabic (right-to-left): the Radar tab sits at the physical left edge, vertically centred, its accessible name starting with the visible word; the sheet opens on the left below the header, the close button does not overlap the title, and the close label is translated",
+      "pass": true,
+      "evidence": {
+        "closed": {
+          "left": 0,
+          "right": 1239,
+          "label": "الرادار — فتح رادار السوق أو إغلاقه",
+          "text": "الرادار",
+          "midY": 400,
+          "vh": 800
+        },
+        "open": {
+          "side": "left",
+          "left": 0,
+          "w": 420,
+          "top": 121,
+          "hb": 121,
+          "titleRight": 371,
+          "xLeft": 387,
+          "xRight": 403,
+          "xLabel": "إغلاق رادار السوق",
+          "tabs": 0
+        },
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "RD-7",
+      "name": "Record radar context: off by default, after scans there is no radar host request and every ledger row has rad null; switched on (panel closed) the radar hosts are requested and rows recorded afterwards carry rad - the newest logged context at or before the bar close, at most 2 h old (the one just before the close here) - while rows recorded earlier keep rad null",
+      "pass": true,
+      "evidence": {
+        "offDefault": false,
+        "off4": 4,
+        "off1": 4,
+        "offRad": [
+          "null"
+        ],
+        "offHits": [],
+        "on4Rad": [
+          "null"
+        ],
+        "panelClosed": true,
+        "fetched": [
+          "fapi.binance.com/fapi/v1/premiumIndex",
+          "fapi.binance.com/fapi/v1/premiumIndex",
+          "publicreporting.cftc.gov/resource/gpe5-46if.json",
+          "publicreporting.cftc.gov/resource/gpe5-46if.json"
+        ],
+        "seeded": true,
+        "on1": 4,
+        "radOn": [
+          {
+            "t": 1797217140000,
+            "frp": 77.7,
+            "oi24": 1.5,
+            "ls": 1.2,
+            "tk": 0.52,
+            "usP": 0.1,
+            "krP": 0.2,
+            "phP": 0.3,
+            "al": [
+              "BREAKAWAY_COINBASE"
+            ]
+          },
+          {
+            "t": 1797217140000,
+            "frp": 77.7,
+            "oi24": 1.5,
+            "ls": 1.2,
+            "tk": 0.52,
+            "usP": 0.1,
+            "krP": 0.2,
+            "phP": 0.3,
+            "al": [
+              "BREAKAWAY_COINBASE"
+            ]
+          }
+        ],
+        "seedT": 1797217140000,
+        "unmocked": [],
+        "appEntryAfterSwitchMs": 3642,
+        "bothKept": true,
+        "closeFromLedger": 1797217200000,
+        "on1Close": 1797217200000
+      }
+    },
+    {
+      "id": "RD-8",
+      "name": "Liquidations: no websocket at rest; open with mocked Bybit/Binance streams shows last-hour long/short per venue (Binance labelled sampled) and the cascade baseline as collecting; closing the panel closes both sockets",
+      "pass": true,
+      "evidence": {
+        "restHits": [],
+        "bybit": "Bybit: long US$100k · short US$0",
+        "binance": "Binance: long US$3k · short US$0",
+        "binanceSampled": 1,
+        "bybitSampled": 0,
+        "bybitCascade": "Cascade check: collecting the baseline (0 of 720 hours logged on this device)",
+        "binanceCascade": "Cascade check: collecting the baseline (0 of 720 hours logged on this device)",
+        "opened": {
+          "urls": [
+            "wss://stream.bybit.com/v5/public/linear",
+            "wss://fstream.binance.com/market/ws/!forceOrder@arr"
+          ],
+          "subscribes": [
+            [
+              "allLiquidation.BTCUSDT",
+              "allLiquidation.ETHUSDT"
+            ]
+          ]
+        },
+        "rowsMs": 1022,
+        "preOpen": {
+          "bybit": true,
+          "binance": true
+        },
+        "connects": {
+          "bybit": 1,
+          "binance": 1
+        },
+        "closed": true,
+        "closeMs": 25
+      }
+    },
+    {
+      "id": "RD-9",
+      "name": "Provider keys: CoinGlass and Whale Alert connect through the mocked gateway, the key field is cleared and no browser storage holds the key; the panel shows live BTC/ETH ETF flows and a large transfer alert; a 401 shows the reconnect message and the rest of the radar keeps updating",
+      "pass": true,
+      "evidence": {
+        "whaleFieldEmpty": true,
+        "cgFieldEmpty": true,
+        "keysSent": true,
+        "bad": [],
+        "dataCallsBeforeOpen": 0,
+        "keyHits": 0,
+        "stores": 11,
+        "etfTitle": "ETF flows (CoinGlass, via your gateway)Bitcoin spot ETFs, net flow per day13 Dec 2026+US$402mIBIT+US$302mFBTC+US$100m12 Dec 2026+US$401mIBIT+US$301mFBTC+US$100m11 Dec 2026+US$400mIBIT+US$300mFBTC+US$100mEther spot ETFs, net flow per day13 Dec 2026+US$20mETHA+US$30mFETH-US$10m12 Dec 2026+US$20mETHA+US$30mFETH-US$10m11 Dec 2026+US$20mETHA+US$30mFETH-US$10mPer fund ticker. A fund with no figure for a day is left out, not counted as zero. The latest day may still be revised.",
+        "btcDays": [
+          {
+            "date": "2026-12-13",
+            "total": "+US$402m",
+            "tickers": [
+              "+US$402m",
+              "IBIT",
+              "+US$302m",
+              "FBTC",
+              "+US$100m"
+            ]
+          },
+          {
+            "date": "2026-12-12",
+            "total": "+US$401m",
+            "tickers": [
+              "+US$401m",
+              "IBIT",
+              "+US$301m",
+              "FBTC",
+              "+US$100m"
+            ]
+          },
+          {
+            "date": "2026-12-11",
+            "total": "+US$400m",
+            "tickers": [
+              "+US$400m",
+              "IBIT",
+              "+US$300m",
+              "FBTC",
+              "+US$100m"
+            ]
+          }
+        ],
+        "ethDays": [
+          {
+            "date": "2026-12-13",
+            "total": "+US$20m"
+          },
+          {
+            "date": "2026-12-12",
+            "total": "+US$20m"
+          },
+          {
+            "date": "2026-12-11",
+            "total": "+US$20m"
+          }
+        ],
+        "whaleRows": [
+          "06:04 · 380 BTC (US$25m) · Coinbase → unknown wallet · bitcoin"
+        ],
+        "alertText": "380 BTC (US$25m) moved from Coinbase to unknown wallet on bitcoin.since 06:04Source",
+        "whaleMinInput": 1,
+        "dataCalls": [
+          "GET /providers/etf-flows",
+          "GET /providers/whale-alerts?min=10000000"
+        ],
+        "lostWhale": "The gateway did not accept the token. Reconnect with the API button in the header.",
+        "lostEtf": "The gateway did not accept the token. Reconnect with the API button in the header.",
+        "statuses": [
+          "Updated 06:09",
+          "Updated 06:09",
+          "Updated 06:09",
+          "Updated 06:09",
+          "Updated 06:09"
+        ],
+        "alertsAfter": 0,
+        "unmockedRadarHosts": []
+      }
+    },
+    {
+      "id": "FG-1",
+      "name": "Fear & Greed at rest: one collapsed chip at the end of the counts line, no panel, no request to api.alternative.me; the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
+      "pass": true,
+      "evidence": {
+        "geo": {
+          "toggles": 1,
+          "expanded": "false",
+          "controls": "fng-panel",
+          "text": "Fear & Greed",
+          "inHeader": true,
+          "isLast": true,
+          "hasStat": true,
+          "panels": 0,
+          "chipH": 16,
+          "statH": 16.5,
+          "rowH": 25.5,
+          "sameLine": true,
+          "endOfLine": true
+        },
+        "wrap": {
+          "360": {
+            "shown": 46,
+            "hidden": 46,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 0,
+            "teleWHidden": 0,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": false
+          },
+          "640": {
+            "shown": 46,
+            "hidden": 46,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 439,
+            "teleWHidden": 439,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "900": {
+            "shown": 46,
+            "hidden": 46,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 439,
+            "teleWHidden": 439,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "1024": {
+            "shown": 45.5,
+            "hidden": 25.5,
+            "grow": 20,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 439,
+            "teleWHidden": 439,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "1280": {
+            "shown": 25.5,
+            "hidden": 25.5,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 439,
+            "teleWHidden": 439,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "1366": {
+            "shown": 25.5,
+            "hidden": 25.5,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 439,
+            "teleWHidden": 439,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          }
+        },
+        "wrapInj": {
+          "640": {
+            "shown": 86.5,
+            "hidden": 66.5,
+            "grow": 20,
+            "sameText": true,
+            "over": true,
+            "overHidden": true,
+            "teleW": 616,
+            "teleWHidden": 616,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "700": {
+            "shown": 66.5,
+            "hidden": 66.5,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 665,
+            "teleWHidden": 665,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          },
+          "900": {
+            "shown": 66.5,
+            "hidden": 66.5,
+            "grow": 0,
+            "sameText": true,
+            "over": false,
+            "overHidden": false,
+            "teleW": 665,
+            "teleWHidden": 665,
+            "covered": 0,
+            "docOver": false,
+            "chipOut": false,
+            "titled": true,
+            "teleShown": true
+          }
+        },
+        "noTrunc": true,
+        "stable": true,
+        "oneLineMax": true,
+        "injOk": true,
+        "hits": []
+      }
+    },
+    {
+      "id": "FG-2",
+      "name": "Fear & Greed open on mocked data: gauge 10 Extreme Fear with date, 31 history bars, Alternative.me attribution next to the gauge, one request, remembered open with cache on reload, collapsing restores the list position, unavailable state on HTTP 500, fits at 390 px with the list keeping at least 40 % of the screen or 3 whole rows, a 24 px chip hit box and the gauge facts as 11 px+ text (also for one valid row), stale cache + HTTP 500 shows the cached value with the dated notice and one request, one valid row draws no history, the history text alternative carries the values",
+      "pass": true,
+      "evidence": {
+        "open": {
+          "role": "region",
+          "id": "fng-panel",
+          "labelled": true,
+          "expanded": "true",
+          "top": 114.765625,
+          "bottom": 405.421875,
+          "mainTop": 497.921875,
+          "aria": "Fear & Greed 10, Extreme Fear, 14 Dec 2026",
+          "gaugeRole": "img",
+          "bars": 31,
+          "attrVisible": true,
+          "attrText": "Data: Alternative.me Crypto Fear & Greed Index",
+          "href": "https://alternative.me/crypto/fear-and-greed-index/",
+          "nextToGauge": true,
+          "inPanel": true,
+          "histAria": "Last 31 days, oldest to newest: from 50 to 10, low 10, high 79",
+          "captionHidden": true
+        },
+        "below": true,
+        "gaugeOk": true,
+        "oneRequest": true,
+        "reloaded": {
+          "stillOpen": true,
+          "expanded": "true",
+          "hits": 1
+        },
+        "collapsed": {
+          "panels": 0,
+          "top1": 207.3,
+          "top0": 207.3
+        },
+        "narrow": {
+          "right": 378,
+          "left": 12,
+          "iw": 390,
+          "ih": 844,
+          "docScroll": 390,
+          "panelScroll": 366,
+          "panelClient": 366,
+          "wide": 0,
+          "mainH": 263,
+          "rowsVisible": 3,
+          "rowsBottom": [
+            140,
+            193,
+            246,
+            298
+          ],
+          "rowH": 53,
+          "headH": 45,
+          "mainTop": 516,
+          "panelH": 127,
+          "gaugeW": 120,
+          "chipH": 16,
+          "hitUp": true,
+          "hitDown": true,
+          "hit0": true,
+          "readout": {
+            "font": 12,
+            "text": "10 · Extreme Fear · Updated 14 Dec 2026",
+            "shown": true
+          },
+          "svgTextShown": 0
+        },
+        "phone": true,
+        "stale": {
+          "text": "Showing the last value from 14 Dec 2026",
+          "aria": "Fear & Greed 10, Extreme Fear, 14 Dec 2026",
+          "underGauge": true
+        },
+        "staleOk": true,
+        "oneRow": {
+          "readout": {
+            "font": 12,
+            "text": "10 · Extreme Fear · Updated 14 Dec 2026"
+          },
+          "readoutOk": true,
+          "history": 0,
+          "caption": false
+        },
+        "histOk": true,
+        "summary": "Last 31 days, oldest to newest: from 50 to 10, low 10, high 79",
+        "unavailable": true,
+        "badText": "Crypto Fear & GreedThe index is unavailable right now."
+      }
+    },
+    {
+      "id": "BK-1",
+      "name": "Cloud backup: collapsed in About, nothing rendered or requested at rest; default build shows Google desktop-only, OneDrive/pCloud not set up, B2/R2 needing a gateway key",
+      "pass": true,
+      "evidence": {
+        "origin": "http://localhost:4186",
+        "closedAtRest": true,
+        "rowsAtRest": 0,
+        "title": "Cloud backup (encrypted)",
+        "hitsAtRest": 0,
+        "hits": [],
+        "states": {
+          "gdrive": "desktop-only",
+          "onedrive": "not-set-up",
+          "pcloud": "not-set-up",
+          "b2": "needs-gateway",
+          "r2": "needs-gateway"
+        },
+        "actions": 0,
+        "inputs": [
+          "password/new-password",
+          "password/new-password"
+        ],
+        "axe": []
+      }
+    },
+    {
+      "id": "BK-2",
+      "name": "Backup round trip through a mocked B2 gateway: encrypted upload without plaintext, restore shows the backup time, the record counts and asks before replacing newer settings, ledger and settings come back, no secret stored, no long task of 200 ms or more while it runs",
+      "pass": true,
+      "evidence": {
+        "secretsCleared": true,
+        "keySent": true,
+        "b2State": "ready",
+        "doneText": "Backed up confluence-backup-20261214T031030Z.json (2.1 KB).",
+        "passCleared": true,
+        "files": 1,
+        "envelopeOk": true,
+        "noPlain": true,
+        "tfBefore": "4 hours",
+        "tfChanged": "1 hour",
+        "tfAfter": "4 hours",
+        "clearedTo": 0,
+        "listText": "Backblaze B2confluence-backup-20261214T031030Z.json14 Dec 2026, 06:102.1 KBOpen",
+        "planText": "Backup made 14 Dec 2026, 06:10.Ledger: 4 rows, 4 new. Paper journal: 0 trades, 0 new. Pre-registrations: 0, 0 new.Measured outcomes: 0 rows, 0 new. Universe snapshots: 1, 1 new. Recorded gaps: 0, 0 new. Trade notes: 0, 0 new.Your settings were changed after this backup (14 Dec 2026, 06:10). Restoring them replaces your newer settings.Also restore settings and the scoring profileRestoreCancel",
+        "settingsUnchecked": true,
+        "planFocus": {
+          "inside": true,
+          "on": "bk-cancel",
+          "described": true
+        },
+        "ledgerBeforeConfirm": 0,
+        "prefsUnchangedBeforeConfirm": true,
+        "btcAtBackup": true,
+        "ledger": "4 → 4",
+        "ledgerBack": true,
+        "audit": {
+          "upload": 1,
+          "restore": 1,
+          "shown": 12,
+          "stored": 12,
+          "reads": [
+            "12/12"
+          ]
+        },
+        "secretsStored": 0,
+        "gatewayAuthFailures": 0,
+        "cloudHits": [],
+        "longTasks": {
+          "worst": 0,
+          "probe": [
+            80
+          ],
+          "backup": [],
+          "open": [],
+          "restore": []
+        }
+      }
+    },
+    {
+      "id": "BK-3",
+      "name": "Cloud restore refuses a wrong passphrase and a tampered file (one ciphertext character changed) with the same message; no plan is shown, the ledger is unchanged and the page does not reload (a cancelled plan returns focus to Restore…)",
+      "pass": true,
+      "evidence": {
+        "focusInPlan": true,
+        "focusBack": "bk-restore-b2",
+        "cancelled": true,
+        "wrong": "This backup could not be opened: the passphrase is wrong or the file was changed.",
+        "tampered": "This backup could not be opened: the passphrase is wrong or the file was changed.",
+        "wrongPlan": 0,
+        "tamperedPlan": 0,
+        "ledger": "4 → 4",
+        "noReload": true
+      }
+    },
+    {
+      "id": "BK-4",
+      "name": "Cloud restore refuses a 20 MB + 1 download and a valid envelope whose payload has an unknown schema (ledger and preferences unchanged, no reload); a sign-in return this page did not start leaves no code in the address bar and says so in Cloud backup",
+      "pass": true,
+      "evidence": {
+        "oversize": "The file is larger than 20 MB and was not opened.",
+        "invalid": "This is not a Confluence Terminal backup, or it was made by a newer version.",
+        "plans": 0,
+        "ledger": "4 → 4",
+        "prefsSame": true,
+        "noReload": true,
+        "href": "http://localhost:4186/",
+        "foreignOpen": true,
+        "foreign": "This sign-in was meant for the phone app or has expired. Start it again from Cloud backup."
+      }
+    },
+    {
+      "id": "CV-1",
+      "name": "Defaults: no Confluence v2 line in the detail sheet; the setting exists, unchecked, in the Scoring profile popover",
+      "pass": true,
+      "evidence": {
+        "cv1Lines": 0,
+        "cv1Exists": 1,
+        "cv1Checked": false,
+        "cv1Stored": false
+      }
+    },
+    {
+      "id": "CV-2",
+      "name": "Setting on: the detail sheet shows the Confluence v2 (test) line; list rows and the Classic score are unchanged; the choice persists and turning it off removes the line",
+      "pass": true,
+      "evidence": {
+        "lineText": "Confluence v2 (test): BUY · STRONG · score +74 A challenger recorded for comparison only. It never changes the list, signals, alerts or paper trades.",
+        "listRows": 4,
+        "listSame": true,
+        "miniBefore": "+76",
+        "miniAfter": "+76",
+        "persisted": 1,
+        "stillChecked": true,
+        "goneLines": 0,
+        "storedOff": false
+      }
+    },
+    {
+      "id": "TOUR-1",
+      "name": "Guided tour: offered once right after the first-run wizard (finished or skipped) as a dialog \"Take a short tour?\" with Not now / Start the tour; Not now or Esc dismisses it (remembered in this browser) and it is not shown again after a reload",
+      "pass": true,
+      "evidence": {
+        "before": null,
+        "offered": true,
+        "offerState": "offer",
+        "offerText": "Take a short tour?Five steps on the market data loaded now: a multi-timeframe scan, a chart read, two strategies backtes",
+        "gone": true,
+        "dismissed": "dismissed",
+        "again": 0,
+        "tourAgain": 0,
+        "skipOffered": true,
+        "skipGone": true,
+        "skipState": "dismissed"
+      }
+    },
+    {
+      "id": "TOUR-2",
+      "name": "Guided tour walk-through (Start the tour): a dialog of 5 steps, focus on each step's heading — a multi-timeframe scan (Bullish trend on 4h with a 1d condition, \"N of M pairs match\"), the chart read of a pair from it, two proposed strategies (trend, mean reversion) backtested after 10 bp fees + 5 bp slippage, the forward-test rule replayed on past candles labelled \"replay, not a forward test\" with its real verdict (PASS only with ≥ 30 closed trades and mean net > 0 after costs), and Paper & Alerts with \"the bot stays off\"; axe clean; Finish closes it",
+      "pass": true,
+      "evidence": {
+        "steps": [
+          {
+            "step": "Step 1 of 5",
+            "title": "1 · A multi-timeframe scan",
+            "focus": "tour-title",
+            "role": "dialog",
+            "what": "Timeframes 4h + 1d. On 4h: Bullish trend (above the 200 EMA, EMAs stacked up, SuperTrend up, ADX ≥ 20). On the higher timeframe: above its 200 EMA with SuperTrend up.",
+            "result": "1 of 4 pairs match · 0 not decided yet",
+            "matches": [
+              "BTCUSDT"
+            ]
+          },
+          {
+            "step": "Step 2 of 5",
+            "title": "2 · Reading a chart",
+            "focus": "tour-title",
+            "role": "dialog",
+            "pair": "BTCUSDT on 4h",
+            "regime": "Regime: Bullish trend",
+            "items": 3
+          },
+          {
+            "step": "Step 3 of 5",
+            "title": "3 · Two strategies, backtested after fees",
+            "focus": "tour-title",
+            "role": "dialog",
+            "trend": {
+              "name": "Trend",
+              "trades": "9",
+              "avg": "+1.00 %",
+              "costs": "After 10 bp fees + 5 bp slippage per side, entries at the next candle's open."
+            },
+            "meanRev": {
+              "name": "Mean reversion",
+              "trades": "7",
+              "avg": "+0.20 %",
+              "costs": "After 10 bp fees + 5 bp slippage per side, entries at the next candle's open."
+            },
+            "note": "Past results, not a forecast. Paper only: nothing here places an order. Not saved, and not counted as a Strategy Lab trial."
+          },
+          {
+            "step": "Step 4 of 5",
+            "title": "4 · The forward-test rule, replayed",
+            "focus": "tour-title",
+            "role": "dialog",
+            "label": "replay, not a forward test",
+            "rule": "Pass rule, as for forward tests: a mean net result per trade above 0 % after costs, with at least 30 closed trades in the 90-day window.",
+            "trend": {
+              "v": "failed",
+              "label": "FAIL",
+              "stats": "6 closed trades · mean net -0.34 % after costs · 4 pairs · 15 Sept 2026 to 14 Dec 2026"
+            },
+            "meanRev": {
+              "v": "failed",
+              "label": "FAIL",
+              "stats": "6 closed trades · mean net +0.08 % after costs · 4 pairs · 15 Sept 2026 to 14 Dec 2026"
+            }
+          },
+          {
+            "step": "Step 5 of 5",
+            "title": "5 · Paper & Alerts: the bot stays off",
+            "focus": "tour-title",
+            "role": "dialog",
+            "bot": "The bot stays off: no live trading bot is built (live bots are reserved, ADR-0025), and nothing in the app places an order.",
+            "counts": "On this device now: 0 alert rules · 0 forward tests."
+          }
+        ],
+        "axTour": [],
+        "closed": true,
+        "done": "done",
+        "errors": []
+      }
+    },
+    {
+      "id": "TOUR-4",
+      "name": "About → Help → \"Take the tour\" closes About and opens the tour at Step 1 of 5 with focus on its heading; Tab stays inside the tour, Esc closes it and focus returns to the About button; Skip tour closes it mid-way; no offer after a reload",
+      "pass": true,
+      "evidence": {
+        "fromAbout": {
+          "step": "Step 1 of 5",
+          "focus": "tour-title",
+          "aboutOpen": 0
+        },
+        "tabInside": true,
+        "escClosed": true,
+        "returned": {
+          "label": "About",
+          "inDialog": false,
+          "body": false
+        },
+        "escState": "dismissed",
+        "skipClosed": true,
+        "offerAfter": 0
+      }
+    },
+    {
+      "id": "TOUR-3",
+      "name": "No side effects on existing data: with a saved strategy, a Strategy Lab trial, a saved scan, a forward test with its log, an alert rule and a closed paper trade made beforehand, every record (trials, saved strategies and scans, scanner rules, forward tests, alert rules and inbox, the paper book, the signal ledger) is identical after a finished tour and after a tour skipped at step 4; the tour used no network host the app had not already used",
+      "pass": true,
+      "evidence": {
+        "seeded": {
+          "trials": 1,
+          "keys": [
+            "alert-rules-v1",
+            "forward-log-v1|00000000000000e5|binance|4h|1795489889310",
+            "forward-tests-v1",
+            "lab-strategies-v1",
+            "saved-scans",
+            "scan-rules-v1"
+          ],
+          "journal": 1,
+          "ledger": 1,
+          "logged": [
+            160
+          ],
+          "strategy": true,
+          "scan": true
+        },
+        "manualRefresh": true,
+        "changedByFinish": [],
+        "changedBySkip": [],
+        "newHosts": [],
+        "during": [
+          "localhost:4186"
+        ]
+      }
+    },
+    {
+      "id": "TOUR-6",
+      "name": "Closing the tour while its Lab is still calculating stops the work: the tour's own backtest worker is terminated, nothing of the tour is left on screen, and every record is unchanged 3 s and 6 s later (no late write)",
+      "pass": true,
+      "evidence": {
+        "workerStarted": true,
+        "calculating": 1,
+        "closed": true,
+        "stopped": true,
+        "workers": {
+          "before": 1,
+          "after": 1
+        },
+        "leftovers": 0,
+        "changed3s": [],
+        "changed6s": [],
+        "errors": []
+      }
+    },
+    {
+      "id": "HSW-4",
+      "name": "How scoring works leaves no trace: with the same seeded records as TOUR-3, opening it, its worked example and its strategy replay (labelled \"replay, not a forward test\", a real verdict PASS / FAIL / NOT DECIDED for each of the 2 strategies) leave every record identical (trials, strategies, scans, forward tests, alert rules, paper book, signal ledger), load no candles and use no new host",
+      "pass": true,
+      "evidence": {
+        "changed": [],
+        "candleReq": 0,
+        "newHosts": [],
+        "exMatch": "1",
+        "hswReplay": {
+          "label": "replay, not a forward test",
+          "verdicts": [
+            [
+              "failed",
+              "FAIL"
+            ],
+            [
+              "failed",
+              "FAIL"
+            ]
+          ]
+        },
+        "hswClosed": true,
+        "errors": []
+      }
+    },
+    {
+      "id": "TOUR-7",
+      "name": "Monthly scan: steps 1, 3 and 4 say plainly that they are not available on 1M (rule sets do not support it) instead of a scan, \"0 trades\" or a verdict; nothing stays on \"Calculating…\", the label \"replay, not a forward test\" stays, Next and Finish work and no page error occurs",
+      "pass": true,
+      "evidence": {
+        "steps": [
+          {
+            "step": "Step 1 of 5",
+            "unsupported": "Not available on 1M: rule sets — the scanner's filters, the Strategy Lab and forward tests — do not support 1M candles, so this step cannot be worked out. Switch the scan to 1w or shorter to see it.",
+            "calculating": 0,
+            "labCards": 0,
+            "verdicts": 0,
+            "label": ""
+          },
+          {
+            "step": "Step 2 of 5",
+            "unsupported": "",
+            "calculating": 0,
+            "labCards": 0,
+            "verdicts": 0,
+            "label": ""
+          },
+          {
+            "step": "Step 3 of 5",
+            "unsupported": "Not available on 1M: rule sets — the scanner's filters, the Strategy Lab and forward tests — do not support 1M candles, so this step cannot be worked out. Switch the scan to 1w or shorter to see it.",
+            "calculating": 0,
+            "labCards": 0,
+            "verdicts": 0,
+            "label": ""
+          },
+          {
+            "step": "Step 4 of 5",
+            "unsupported": "Not available on 1M: rule sets — the scanner's filters, the Strategy Lab and forward tests — do not support 1M candles, so this step cannot be worked out. Switch the scan to 1w or shorter to see it.",
+            "calculating": 0,
+            "labCards": 0,
+            "verdicts": 0,
+            "label": "replay, not a forward test"
+          },
+          {
+            "step": "Step 5 of 5",
+            "unsupported": "",
+            "calculating": 0,
+            "labCards": 0,
+            "verdicts": 0,
+            "label": ""
+          }
+        ],
+        "finished": true,
+        "errors": []
+      }
+    },
+    {
+      "id": "TOUR-8",
+      "name": "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
+      "pass": true,
+      "evidence": {
+        "gaps": 0,
+        "offerVsHeaderMs": 0,
+        "state": "dismissed",
+        "offers": 0,
+        "about": true
+      }
+    },
+    {
+      "id": "TOUR-5",
+      "name": "Phone (390 px) in Arabic: each of the 5 tour steps fits the screen with no sideways scrolling, lays out right to left with Arabic text, and axe finds no critical/serious violation",
+      "pass": true,
+      "evidence": {
+        "steps": [
+          {
+            "left": 13,
+            "right": 377,
+            "vw": 390,
+            "overflowX": 0,
+            "dir": "rtl",
+            "title": "1 · مسح على عدة أطر زمنية"
+          },
+          {
+            "left": 12,
+            "right": 378,
+            "vw": 390,
+            "overflowX": 0,
+            "dir": "rtl",
+            "title": "2 · قراءة رسم بياني"
+          },
+          {
+            "left": 12,
+            "right": 378,
+            "vw": 390,
+            "overflowX": 0,
+            "dir": "rtl",
+            "title": "3 · استراتيجيتان مختبرتان بعد الرسوم"
+          },
+          {
+            "left": 12,
+            "right": 378,
+            "vw": 390,
+            "overflowX": 0,
+            "dir": "rtl",
+            "title": "4 · قاعدة الاختبار الأمامي، معادة التشغيل"
+          },
+          {
+            "left": 12,
+            "right": 378,
+            "vw": 390,
+            "overflowX": 0,
+            "dir": "rtl",
+            "title": "5 · الورقي والتنبيهات: يبقى الروبوت متوقفاً"
+          }
+        ],
+        "ax": [],
+        "label": ""
+      }
+    },
+    {
+      "id": "HSW-1",
+      "name": "\"How scoring works\" opens from About → Help (next to \"Take the tour\"; About closes) and from the scoring profile editor, as a dialog with focus on its heading; Tab stays inside, Esc closes it and focus returns to the control that opened it; it links to Scoring maths and back",
+      "pass": true,
+      "evidence": {
+        "helpButtons": [
+          "Take the tour",
+          "How scoring works"
+        ],
+        "fromAbout": {
+          "focus": "hsw-title",
+          "title": "How scoring works",
+          "aboutOpen": 0,
+          "role": "dialog"
+        },
+        "tabInside": true,
+        "escClosed": true,
+        "backToAbout": "About",
+        "fromProfile": {
+          "focus": "hsw-title",
+          "editorOpen": 0
+        },
+        "links": {
+          "toMaths": true,
+          "hswGone": true,
+          "back": true,
+          "mathsGone": true
+        }
+      }
+    },
+    {
+      "id": "HSW-2",
+      "name": "The page is the live engine: 18 voting indicators in 4 blocs (trend 9, mean reversion 4, breakout 2, flow 3; every bloc weight 1, mean reversion 1 − g), 3 informational indicators, the closed-candle rule over 1,000 candles, the engine id equal to the one the scoring profile shows (5c30b5c39f5ba3f2), Confluence v2 cv2-1.0.0 named as a separate score, the volatility cap (STRONG at most MODERATE while ATR 14 is in the bottom 10 % of its range, not for currencies) and the 13-of-18 floor, \"never a vote, never an order\", the credit last",
+      "pass": true,
+      "evidence": {
+        "voters": [
+          "sma",
+          "ema",
+          "macd",
+          "adx",
+          "psar",
+          "ichimoku",
+          "supertrend",
+          "cci",
+          "ao",
+          "rsi",
+          "stochastic",
+          "williams",
+          "mfi",
+          "bollinger",
+          "keltner",
+          "vwap",
+          "obv",
+          "cmf"
+        ],
+        "info": [
+          "ATR 14",
+          "Std Dev 20",
+          "FVG (imbalance)"
+        ],
+        "blocs": [
+          [
+            "trend",
+            9,
+            "equal"
+          ],
+          [
+            "meanReversion",
+            4,
+            "gated"
+          ],
+          [
+            "breakout",
+            2,
+            "equal"
+          ],
+          [
+            "flow",
+            3,
+            "equal"
+          ]
+        ],
+        "id": "5c30b5c39f5ba3f2",
+        "v2": "Confluence v2 (cv2-1.0.0, id f5c94871f16f6673) is a separate, second score of the same indicators, recorded for comparison only. It never changes this score, the list, signals, alerts or paper trades.",
+        "closed": "1. Only closed candles voteA pair is scored on its last 1000 closed candles (fewer while it is young; with fewer than 80 it gets no score). The candle still forming never votes: it is dropped before scoring, so a score does not move while a candle is building, and the same candles always give the same score.",
+        "never": "Scanner rules, chart studies, the chart read, Pattern and Confluence v2 never vote in this score. Nothing in the app places an order: trading is on paper only, and each paper trade needs your approval.",
+        "scoreRule": "Score = 100 × the weighted average of the bloc scores, rounded: from −100 to +100. BUY or SELL from ±55, STRONG from ±70 — except while volatility is compressed (ATR 14 in the bottom 10 % of its own range; not for currencies): then the label is at most MODERATE, and the score itself does not change. With fewer than 13 of the 18 voting indicators in use valid, there is no score (NO DATA).",
+        "sections": [
+          "1. Only closed candles vote",
+          "2. 18 voting indicators in 4 blocs",
+          "3. 3 indicators shown, never voting",
+          "4. Which engine",
+          "5. A worked example",
+          "6. A strategy, replayed",
+          "7. Never a vote, never an order"
+        ],
+        "last": "Created by rsLozano",
+        "editorId": "5c30b5c39f5ba3f2"
+      }
+    },
+    {
+      "id": "HSW-3",
+      "name": "Worked example on a real closed candle: the scan's top row by default, and another pair when chosen — its 18 votes grouped by bloc, each bloc's contribution adding up to the final score, the final score equal to the score the list shows for that pair, and the forming candle drawn greyed out (dashed) and labelled \"not counted\"",
+      "pass": true,
+      "evidence": {
+        "ex1": {
+          "pair": "BTCUSDT",
+          "blocs": [
+            {
+              "bloc": "trend",
+              "c": 25.925926,
+              "votes": 9
+            },
+            {
+              "bloc": "meanReversion",
+              "c": 0,
+              "votes": 4
+            },
+            {
+              "bloc": "breakout",
+              "c": 16.666667,
+              "votes": 2
+            },
+            {
+              "bloc": "flow",
+              "c": 33.333333,
+              "votes": 3
+            }
+          ],
+          "score": 76,
+          "scoreText": "Score: +75.9 → +76 · BUY · STRONG",
+          "match": "1",
+          "forming": {
+            "counted": "false",
+            "text": "Forming candle (14 Dec 2026, 03:00 – 14 Dec 2026, 07:00): greyed out and not counted — it has not closed."
+          },
+          "formingCandle": {
+            "opacity": 0.55,
+            "dashed": true
+          },
+          "candles": 12
+        },
+        "list1": "+76",
+        "ex2": {
+          "pair": "ETHUSDT",
+          "blocs": [
+            {
+              "bloc": "trend",
+              "c": -25.925926,
+              "votes": 9
+            },
+            {
+              "bloc": "meanReversion",
+              "c": 0,
+              "votes": 4
+            },
+            {
+              "bloc": "breakout",
+              "c": -16.666667,
+              "votes": 2
+            },
+            {
+              "bloc": "flow",
+              "c": -33.333333,
+              "votes": 3
+            }
+          ],
+          "score": -76,
+          "scoreText": "Score: -75.9 → -76 · SELL · MODERATE",
+          "match": "1",
+          "forming": {
+            "counted": "false",
+            "text": "Forming candle (14 Dec 2026, 03:00 – 14 Dec 2026, 07:00): greyed out and not counted — it has not closed."
+          },
+          "formingCandle": {
+            "opacity": 0.55,
+            "dashed": true
+          },
+          "candles": 12
+        },
+        "list2": "-76",
+        "top": "BTCUSDT"
+      }
+    },
+    {
+      "id": "HSW-5",
+      "name": "Accessible on desktop and on a phone in Arabic: axe finds no critical/serious violation on the whole page (worked example and replay shown) at 1366 px and at 390 px right to left; at 390 px the page fits the screen with no sideways scrolling, reads right to left with Arabic text, and the credit stays untranslated",
+      "pass": true,
+      "evidence": {
+        "axDesk": [],
+        "axPhone": [],
+        "phone": {
+          "left": 12,
+          "right": 378,
+          "vw": 390,
+          "overflowX": 0,
+          "wide": 0,
+          "dir": "rtl",
+          "title": "كيف يُحسب التقييم",
+          "credit": "Created by rsLozano",
+          "pageX": 0
+        },
+        "errors": []
+      }
+    },
+    {
+      "id": "HSW-6",
+      "name": "Before any scan data is loaded the worked example says so (\"No scan data … this page never shows made-up numbers\") with a Run the scan button (Scanning… while the scan runs) and shows no votes or score — checked while the mock holds every candle request (no timing); once released, the example shows a real candle whose score matches the list",
+      "pass": true,
+      "evidence": {
+        "rowsBefore": 0,
+        "none": {
+          "shown": 1,
+          "text": "No scan data from Binance Spot is loaded yet, so there is no real candle to show. Run the scan first — this page never shows made-up numbers.Scanning…",
+          "example": 0,
+          "button": "Scanning…",
+          "rows": 0
+        },
+        "still": {
+          "shown": 1,
+          "text": "No scan data from Binance Spot is loaded yet, so there is no real candle to show. Run the scan first — this page never shows made-up numbers.Scanning…",
+          "example": 0,
+          "button": "Scanning…",
+          "rows": 0
+        },
+        "heldBefore": 4,
+        "appeared": true,
+        "ex": {
+          "pair": "BTCUSDT",
+          "score": 76,
+          "match": "1"
+        },
+        "list": "+76",
+        "errors": []
+      }
+    },
+    {
+      "id": "HSW-7",
+      "name": "A pair the list shows as NO DATA (40 candles): the worked example agrees with the scan (\"Same as the scan, which shows NO DATA\"), gives the engine's reason with its numbers (40 closed candles; scores from 80) and shows no score or votes — not the \"other settings\" mismatch line",
+      "pass": true,
+      "evidence": {
+        "listRow": "5NEWNEWNEWUSDTOpen detailsSAR 378.7500+1.00%SAR 3.75Binsufficient data0/0/00——NO DATA",
+        "shown": {
+          "agree": "sameNoScore",
+          "scan": "Same as the scan, which shows NO DATA for NEWUSDT.",
+          "reasonCode": "history",
+          "reason": "Why: NEWUSDT has 40 closed candles here; the engine scores from 80.",
+          "score": 0,
+          "votes": 0
+        },
+        "errors": []
+      }
+    },
+    {
+      "id": "SM-1",
+      "name": "Scoring profile → Scoring maths: the 18 voting indicators (blocs 9/4/2/3) and 3 informational ones with parameters and vote rules from the live engine, trend gate 0.3–0.6 over 40 bars, bands 55/70, 13 of 18 valid, engine 2.4.0 id 5c30b5c39f5ba3f2 (= the active engine), Confluence v2 cv2-1.0.0 named separately, link to docs/scoring-maths.md; no serious axe violation; Escape closes; list rows unchanged",
+      "pass": true,
+      "evidence": {
+        "rows": 21,
+        "blocs": "trend:9,meanReversion:4,breakout:2,flow:3",
+        "title": "Scoring maths",
+        "activeId": "5c30b5c39f5ba3f2",
+        "rsi": {
+          "id": "rsi",
+          "voting": true,
+          "bull": "RSI ≤ 30",
+          "bear": "RSI ≥ 70"
+        },
+        "gate": "Trend gate g = clamp((ER − 0.3) ÷ (0.6 − 0.3), 0, 1), where ER is the efficiency ratio over 40 bars. The mean-reversion bloc weighs 1 − g; the other blocs weigh 1.",
+        "bands": "Score ±55 or beyond: BUY or SELL; ±70 or beyond: STRONG. Fewer than 13 of 18 valid votes: no score.",
+        "v2": "Confluence v2 (cv2-1.0.0, id f5c94871f16f6673) is a separate test score recorded beside Classic. It is not this voting score and never drives signals, alerts or paper trades.",
+        "doc": "https://github.com/pbl-rslozano/rsl-confluence-v2/blob/main/docs/scoring-maths.md",
+        "axe": "none",
+        "closed": 0,
+        "listSame": true,
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "SM-3",
+      "name": "Scoring maths with a custom scoring profile: the indicator list and the default engine id 5c30b5c39f5ba3f2 stay, and a line names the active custom engine id (none with the default profile)",
+      "pass": true,
+      "evidence": {
+        "defaultActive": 0,
+        "customId": "39a43d292b50805f",
+        "activeText": "Your active engine (custom scoring profile): 39a43d292b50805f. Everything on this page applies, except the indicators you switched off.",
+        "rows": 21
+      }
+    },
+    {
+      "id": "SM-2",
+      "name": "390 px, Arabic (RTL): Scoring maths opens from More controls → Scoring profile with translated labels, all 21 indicators, formulas and rules left to right, no horizontal overflow, no serious axe violation",
+      "pass": true,
+      "evidence": {
+        "axe": "none",
+        "title": "رياضيات التقييم",
+        "openerText": "رياضيات التقييم",
+        "dir": "rtl",
+        "rows": 21,
+        "blocs": "trend:9,meanReversion:4,breakout:2,flow:3",
+        "formulasLtr": true,
+        "overflowX": 0,
+        "pageOverflowX": 0
+      }
+    },
+    {
+      "id": "HD-1",
+      "name": "Header control ribbon: exactly 2 rows at 1280/1366/1440/1920 px in en, de, ar and ru, and at 1280 px in ru/de/fr with a 24-character workspace name; every control kept with its accessible name in keyboard = visual order (theme radios → one button cycling System → Light → Dark); icon buttons have hover (title) and keyboard-focus tooltips, not announced twice; nothing overflows; at 1024 px every control box (±1 px, DS pinned environment, text masked) and title state unchanged; 1024 and 390 px header height, row count and names unchanged",
+      "pass": true,
+      "evidence": {
+        "rows": {
+          "1280x800-en": "116px/2",
+          "1280x800-de": "116px/2",
+          "1280x800-ar": "121px/2",
+          "1280x800-ru": "136px/2",
+          "1366x768-en": "116px/2",
+          "1366x768-de": "116px/2",
+          "1366x768-ar": "121px/2",
+          "1366x768-ru": "116px/2",
+          "1440x900-en": "116px/2",
+          "1440x900-de": "116px/2",
+          "1440x900-ar": "121px/2",
+          "1440x900-ru": "116px/2",
+          "1920x1080-en": "116px/2",
+          "1920x1080-de": "116px/2",
+          "1920x1080-ar": "121px/2",
+          "1920x1080-ru": "116px/2",
+          "1024x768-en": "178px/3",
+          "1024x768-de": "178px/3",
+          "1024x768-ar": "163px/3",
+          "1024x768-ru": "178px/3",
+          "390x844-en": "247px/3",
+          "390x844-de": "247px/3",
+          "390x844-ar": "247px/3",
+          "390x844-ru": "267px/3",
+          "1280x800-ru-long": "136px/2",
+          "1280x800-de-long": "136px/2",
+          "1280x800-fr-long": "136px/2"
+        },
+        "theme": "system → light → dark → system",
+        "focusTips": 10
+      }
+    },
+    {
+      "id": "DS-1",
+      "name": "Main screen at rest: header, controls, list toolbar, columns, rows and footer within ±2 px of the baseline (v2.7.0; re-captured 16 Nov 2026 for the two-line header, spec §3 item 9); default colours unchanged (text masked, clock frozen, FX mocked)",
+      "pass": true,
+      "evidence": "92 boxes"
+    },
+    {
+      "id": "DS-2",
+      "name": "Detail sheet (top + chart layers), paper dialog and ledger dialog at rest within ±2 px of v2.7.0; default colours unchanged; only the §3 allowed additions excluded (text masked, clock frozen, FX mocked)",
+      "pass": true,
+      "evidence": "detail 106, paper 151, ledger 160 boxes"
     }
   ]
 }

@@ -6,6 +6,10 @@ The rsL Confluence Terminal is a multi-indicator market scanner. For every asset
 > **Important.** The Terminal is an analysis tool, not financial advice. It reads public market prices only and never places an order on any exchange. Paper trading is simulated.
 
 **New in 2.10.0** (in progress — not released yet; each item links to its section):
+- **Arabic withdrawn; English only by default** (owner decision, 14 Dec 2026, ADR-0030): Arabic stays in the app with its
+  approved strings but is hidden until a native speaker reviews its pending ones, like every other language that is not
+  certified. Only English is offered by default; the other 17 languages are drafts behind **About → Show draft
+  translations**. A release is checked against the languages shown by default.
 - [**Multi-timeframe workspace**](#wp41): a fourth workspace shows one asset on four linked charts, from the slowest
   timeframe to the fastest (ladder A: 1D · 4H · 1H · 15m, or B: 1W · 1D · 4H · 1H), with an alignment strip and the two
   entry triggers. Display only: it never votes and never places an order. Filters and alerts can now use up to four
@@ -111,9 +115,9 @@ Updates after v2.7.0 install over it normally and keep your data.
 ## 3. First start
 The first time you open the Terminal, a short three-step setup appears. **Skip** ends the setup and keeps the defaults. You can change the workspace and your name later in **About → Edit identity**, and the language at any time from the **Language** menu.
 
-![Step 1: choose one of 18 languages. Each language shows its review status.](images/first-start-language.webp)
+![Step 1: choose a language. English by default; the 17 draft languages show their review status.](images/first-start-language.webp)
 
-1. **Language.** From v2.9 only **English** (and any language a native speaker has certified) is offered until the other translations are reviewed; the rest appear when **Show draft translations** is on in About (section 15). With it on, pick from 18 languages. English and Arabic are *approved*; while new Arabic strings are still drafts, About shows *approved — N new strings await native-speaker review* for Arabic. A language marked *certified* was checked by a named native-speaker reviewer; *machine-checked* means automated checks only.
+1. **Language.** From v2.9 only **English** (and any language a native speaker has certified) is offered until the other translations are reviewed; the rest appear when **Show draft translations** is on in About (section 15). With it on, pick from 18 languages. English is the source language; Arabic is withdrawn until a native speaker reviews its pending strings (owner decision, 14 Dec 2026, ADR-0030), so it too appears only as a draft. A language marked *certified* was checked by a named native-speaker reviewer; *machine-checked* means automated checks only.
 2. **Workspace.** Your desk name (default *rsLozano — Personal trading desk*), a short name, a 2–6 letter code (A–Z) and an optional logo (PNG, JPEG or plain SVG). The code appears in exported file names.
 3. **Your name.** Used in the greeting when the app opens.
 
@@ -1168,7 +1172,7 @@ A failed source never borrows another source's candles. Missing rows are listed,
 ![The language menu with each language's review status.](images/language-menu.webp)
 
 - **Certified languages only, by default (v2.9, owner decision 5 Dec 2026):** a language appears in the menu only once a named native-speaking reviewer has certified it with no string pending review; until then the app runs in **English**, even when the device or a saved preference asks for another language (the preference is kept). The menu says how many languages are waiting. **About → Show draft translations (not reviewed by a native speaker)** — off by default, kept on this device — brings back every language, marked *draft* or *machine-checked*; turning it off returns to English at once.
-- **Language**: 18 languages (with draft translations shown), in this order: English, العربية, 日本語, Filipino, বাংলা, اردو, Русский, हिन्दी, 中文（简体）, 한국어, Bahasa Indonesia, Bahasa Melayu, Türkçe, Français, Deutsch, Español, Português, Italiano. Type in **Search languages…** to find one quickly. Arabic and Urdu switch the layout to right-to-left. Brand names, symbols and numbers stay as they are. About lists each language's review status. The new v2.7 labels are translated in all 18 languages; the chart toolbar is in English.
+- **Language**: English by default; 17 more as drafts behind **About → Show draft translations** until each is certified by a native speaker. With the switch on, the 18 languages in this order: English, العربية, 日本語, Filipino, বাংলা, اردو, Русский, हिन्दी, 中文（简体）, 한국어, Bahasa Indonesia, Bahasa Melayu, Türkçe, Français, Deutsch, Español, Português, Italiano. Type in **Search languages…** to find one quickly. Arabic and Urdu switch the layout to right-to-left. Brand names, symbols and numbers stay as they are. About lists each language's review status. The new v2.7 labels are translated in all 18 languages; the chart toolbar is in English.
 - **Theme**: **System** follows your phone or computer; or choose **Light** or **Dark**.
 
 ![The dark theme.](images/terminal-dark.webp)

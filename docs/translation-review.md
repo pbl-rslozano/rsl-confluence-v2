@@ -5,16 +5,27 @@
 > switch **About → Show draft translations (not reviewed by a native speaker)** shows the others, labelled. Certifying
 > a catalog through the process below releases it automatically. ADR-0026.
 
-English (source) and Arabic are **APPROVED**. The other 16 languages (ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it) are **MACHINE-CHECKED** as of v2.5: they pass every automated check, but no native speaker has reviewed them yet. The app shows each language's real state in the language menu and in About.
+> **Arabic withdrawn; releases gated on what users see (owner decision, 14 Dec 2026, ADR-0030).** "Drop the Arabic language
+> since no native speaker is available to verify for now." Arabic is withdrawn from the product until a native speaker
+> reviews its pending strings: it stays in the repository (approved strings, `@pendingReview` list, right-to-left support)
+> and is hidden by default like every uncertified language. Release check **R25** now fails a release only when a language
+> *offered by default* is not English and not CERTIFIED with a named reviewer and an empty `@pendingReview`, or when a
+> catalog claims CERTIFIED without a named reviewer; strings pending in a hidden catalog are reported as a count and do
+> not block. To bring Arabic or any language back, a named native speaker certifies it with the process below. Since
+> ADR-0030 a tier-1 catalog may be CERTIFIED (reviewer, GitHub login, date and hash as for any language) once its
+> `@pendingReview` list is empty; the validator rejects a tier-1 CERTIFIED with strings still pending. The app and R25 read
+> the same raw catalog metadata.
+
+English (source) is **APPROVED**; Arabic was owner-approved for its reviewed strings and is now withdrawn (see above). The other 16 languages (ja, fil, bn, ur, ru, hi, zh, ko, id, ms, tr, fr, de, es, pt, it) are **MACHINE-CHECKED** as of v2.5: they pass every automated check, but no native speaker has reviewed them yet. The app shows each language's real state in the language menu and in About.
 
 | Status | Meaning | Who sets it |
 |---|---|---|
-| APPROVED | Source (en) or reviewed tier-1 (ar) | Owner |
+| APPROVED | Source (en), or the tier-1 catalog (ar) with its owner-approved strings — hidden by default while strings are pending or until it is CERTIFIED | Owner |
 | CERTIFIED | A named native-speaker reviewer approved the catalog in a GitHub pull request | Reviewer's approval; CI enforces it |
 | MACHINE-CHECKED | All automated checks pass (below); not a human review | Developer, after the checks pass |
 | DRAFT | Not yet machine-checked | — |
 
-**Tier-1 drafts pending review (v2.8, final review I-1).** A tier-1 catalog (ar) never shows English: every string is translated, except the keys in `TIER1_SAME_AS_EN` (tickers and technical tokens such as `PSR`, `SHA-256 {sha}`). New or changed strings get an Arabic machine draft and their key goes into the catalog's `@pendingReview` list. The catalog stays APPROVED for its reviewed strings, and About shows *approved — N new strings await native-speaker review*. The validator rejects an English-identical tier-1 string and a malformed list (unknown, metadata or repeated keys; any list on a tier-2 catalog). Release check **R25** fails a **release** while any list is non-empty. CI passes `--release` only on release builds (version tags, manual dispatch, `[release…]` commits on main); a merge run only reports the count. After the native reviewer passes a string, remove its key from `@pendingReview`. **2.8.0 owner waiver (ADR-0020, 17 Nov 2026):** 2.8.0 ships with the Arabic v2.8 strings still pending; R25 still counts them and passes a 2.8.0 release only as `WAIVED`, on `tools/r25-waiver.json` (owner, date, reason, and `version` equal to the app version) whose ADR exists, names that version and says "owner waiver". Deleting the waiver, or any other version, re-blocks a release.
+**Tier-1 drafts pending review (v2.8, final review I-1).** A tier-1 catalog (ar) never shows English: every string is translated, except the keys in `TIER1_SAME_AS_EN` (tickers and technical tokens such as `PSR`, `SHA-256 {sha}`). New or changed strings get an Arabic machine draft and their key goes into the catalog's `@pendingReview` list. The catalog stays APPROVED for its reviewed strings, and About shows *withdrawn until reviewed — N strings await native-speaker review* (ADR-0030). The validator rejects an English-identical tier-1 string and a malformed list (unknown, metadata or repeated keys; any list on a tier-2 catalog). Release check **R25** (ADR-0030) fails a **release** only for a language that is offered by default or claims CERTIFIED; a non-empty list on a hidden catalog (Arabic) is only counted. CI passes `--release` only on release builds (version tags, manual dispatch, `[release…]` commits on main); a merge run only reports the count. After the native reviewer passes a string, remove its key from `@pendingReview`. **Owner waiver (ADR-0020, 17 Nov 2026; kept for any future case):** 2.8.0 shipped with the Arabic v2.8 strings still pending; R25 still counts them and passes a 2.8.0 release only as `WAIVED`, on `tools/r25-waiver.json` (owner, date, reason, and `version` equal to the app version) whose ADR exists, names that version and says "owner waiver". The waiver only matters while R25 fails; deleting it, or any other version, re-blocks a release. The file `tools/r25-waiver.json` still names 2.9.0 and is **live while the root version is 2.9.0** (ADR-0030): a waivable R25 failure in a `--release` run passes as WAIVED until the version moves to 2.10.0, when it is retired or replaced. It never covers a CERTIFIED claim without a named reviewer or an uncertified language offered by default.
 
 **LanguageTool (informational, 2.8.0, owner decision 17 Nov 2026).** Workflow `languagetool`
 (`.github/workflows/languagetool.yml`; pull requests that touch the catalogs, and manual dispatch) runs LanguageTool

@@ -37,6 +37,19 @@ test("tier-1 catalogs stay APPROVED", () => {
   assert.match(statusErrors("ar", { "@status": "DRAFT", ...base }, 1)[0], /APPROVED/);
 });
 
+// WP44 review I-2: Arabic (tier 1) can come back only if a tier-1 catalog can be certified by a named native speaker.
+const cert1 = { "@status": "CERTIFIED", "@reviewer": "Ana López", "@reviewerGithub": "ana-lopez", "@certifiedAt": "2027-01-10", "@certifiedHash": catalogHash(base), ...base };
+test("tier-1 CERTIFIED with a named reviewer, GitHub login, date, hash and nothing pending is accepted", () => {
+  assert.deepEqual(statusErrors("ar", cert1, 1), []);
+  assert.deepEqual(statusErrors("ar", { ...cert1, "@pendingReview": [] }, 1), []);
+});
+test("tier-1 CERTIFIED is rejected without a reviewer, with pending strings, or with a stale hash; English stays APPROVED", () => {
+  assert.match(statusErrors("ar", { ...cert1, "@reviewer": "" }, 1).join(" "), /named @reviewer/);
+  assert.match(statusErrors("ar", { ...cert1, "@pendingReview": ["a.one"] }, 1).join(" "), /pending|@pendingReview/);
+  assert.match(statusErrors("ar", { ...cert1, "b.two": "Tres" }, 1).join(" "), /catalog changed since certification/);
+  assert.match(statusErrors("en", cert1, 1)[0], /APPROVED/);
+});
+
 test("safety strings are locked: an edit fails until the lock is renewed", () => {
   const cat = { "paper.banner": "Simulado — no se envían órdenes", "status.disclaimer": "No es asesoría financiera" };
   const lock = { es: Object.fromEntries(SAFETY_KEYS.map((k) => [k, catalogHash({ [k]: cat[k] })])) };
