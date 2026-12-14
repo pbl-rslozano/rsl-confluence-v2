@@ -1,8 +1,8 @@
 /**
  * catalog-status.mjs — v2.5 translation status rules (WP4).
  *
- *   APPROVED         en (source) and ar (tier 1)
- *   CERTIFIED        tier 2, approved by a named native-speaker reviewer in a GitHub PR;
+ *   APPROVED         en (source); ar (tier 1) while it has owner-approved strings (hidden by default, ADR-0030)
+ *   CERTIFIED        tier 2, or tier 1 (not en) with an empty @pendingReview (ADR-0030); approved by a named native-speaker reviewer in a GitHub PR;
  *                    needs @reviewer, @reviewerGithub (login), @certifiedAt (YYYY-MM-DD) and
  *                    @certifiedHash = catalogHash(catalog). CI (tools/check-certification-pr.mjs) requires
  *                    an approval from @reviewerGithub on the PR's head commit.

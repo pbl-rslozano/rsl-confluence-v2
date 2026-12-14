@@ -61,3 +61,16 @@ test("a lock renewal without a named reviewer accepts any collaborator other tha
 test("nothing to approve passes", () => {
   assert.equal(checkApprovals({ needs: [], reviews: [], author: "owner", headSha: "HEAD" }).ok, true);
 });
+
+// WP44 (ADR-0030): Arabic (tier 1) comes back through the same sign-off — no code change in this check is needed.
+const ar1 = (m = msgs, extra = {}) => ({ ...m, "@status": "APPROVED", "@reviewer": "rsLozano (tier 1)", "@pendingReview": ["a.b"], ...extra });
+test("certifying a tier-1 catalog (ar) needs its named reviewer's approval, like any language", () => {
+  const head = { ar: cert(msgs, { "@reviewerGithub": "native-ar" }) };
+  const needs = approvalsNeeded({ base: { ar: ar1() }, head, baseLock: lock, headLock: lock });
+  assert.deepEqual(needs.map((n) => [n.code, n.reviewer, n.why]), [["ar", "native-ar", "newly certified"]]);
+  assert.equal(checkApprovals({ needs, reviews: [], author: "dev", headSha: "HEAD" }).ok, false);
+  assert.equal(checkApprovals({ needs, reviews: [APPROVED("native-ar")], author: "dev", headSha: "HEAD" }).ok, true);
+});
+test("a tier-1 catalog that is only APPROVED (with pending strings) needs no sign-off", () => {
+  assert.deepEqual(approvalsNeeded({ base: { ar: ar1() }, head: { ar: ar1(msgs, { "@pendingReview": ["a.b", "x"] }) }, baseLock: lock, headLock: lock }), []);
+});
