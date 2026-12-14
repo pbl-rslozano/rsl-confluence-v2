@@ -12,6 +12,7 @@
 import { useMemo } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { scoringMathsModel, type IndicatorMaths } from "@/lib/scoring-maths";
+import { requestHowScoring } from "@/lib/how-scoring-request";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -81,6 +82,9 @@ export function ScoringMathsDialog({ open, onOpenChange, t, activeId }: {
               <a data-testid="sm-doc" className="text-cyan-300 underline-offset-2 hover:underline" href={m.docUrl} target="_blank" rel="noopener noreferrer">{t("sm.doc")}</a>
               {" "}<code dir="ltr">{m.docPath}</code>
             </p>
+            {/* v2.10 (WP37): the plain-language page, with a worked example on a real candle. */}
+            <p><button type="button" data-testid="sm-open-hsw" className="h-8 rounded border border-zinc-700 px-2 text-zinc-200 hover:bg-zinc-800"
+              onClick={() => { onOpenChange(false); window.setTimeout(() => requestHowScoring(null), 0); }}>{t("hsw.title")}</button></p>
           </div>
         )}
       </DialogContent>

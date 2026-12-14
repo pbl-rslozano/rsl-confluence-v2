@@ -46,3 +46,18 @@ test("tree scan: a clean tree passes, a tree with a guarded word in a built file
   assert.equal(r.findings.length, 1, "only the file with a whole guarded word");
   assert.match(r.findings[0], /chunk2\.js/);
 });
+
+test("video files are binary (not decoded as text); caption files (.vtt) and other text are still scanned", () => {
+  // WP37 review m-7: a recorded WebM (or MP4/MKV/MOV) under the 8 MB text cap was read and word-hashed as text.
+  const root = mkdtempSync(join(tmpdir(), "r22v-"));
+  mkdirSync(join(root, "tools", "video", "out"), { recursive: true });
+  for (const ext of ["webm", "mp4", "mkv", "mov", "WEBM"]) writeFileSync(join(root, "tools", "video", "out", `clip.${ext}`), `binary ${SAMPLE}\n`);
+  writeFileSync(join(root, "README.md"), "Created by rsLozano\n");
+  const clean = checkNoOrgIds(root);
+  assert.equal(clean.ok, true, clean.findings.join("; "));
+  assert.match(clean.summary, /^1 text files/);
+  writeFileSync(join(root, "tools", "video", "out", "clip.vtt"), `WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\n${GROUP}\n`);
+  const caption = checkNoOrgIds(root);
+  assert.equal(caption.ok, false);
+  assert.match(caption.findings.join(" "), /clip\.vtt/);
+});

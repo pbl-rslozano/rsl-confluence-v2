@@ -15,6 +15,26 @@
   "range" before its trend can be judged (F1); the Strategy Lab and forward tests charge Upbit KRW pairs the KRW fee
   (F2); weekly candles that do not open Monday 00:00 UTC are skipped on Binance, Bybit, Bitget, OKX and Coins.ph, as
   Upbit and Gate.io already do (F3).
+- **How scoring works (WP37):** a plain-language page under **About → Help → How scoring works** and in the
+  **Scoring profile** panel, built from the live engine — never a typed copy (`lib/how-scoring.ts`): the closed-candle
+  rule over the 1,000-candle window (the forming candle never votes), the 18 voting and 3 informational indicators, the
+  four voting blocs (9 / 4 / 2 / 3) and their weights (equal; mean reversion × (1 − g) of the efficiency-ratio gate, probed
+  from the engine), engine id `5c30b5c39f5ba3f2` and Confluence v2 `cv2-1.0.0` named as a separate score. A worked example
+  on a real closed candle of the current scan (or a chosen pair): the 18 votes by bloc, g, each bloc's contribution and
+  the final score, equal to the list's, through the scan's own `scoreSeries` on the candles it already holds (no request);
+  the forming candle is greyed out and not counted; before any scan data it says so and offers the scan. The strategy
+  replay is WP40's (one shared hook and view, `useTourReplay` / `ReplayResults`): "replay, not a forward test", real
+  verdict, no trial, nothing saved. A 60–90 s WebM of the page with captions from its own text and no voice is recorded by
+  `tools/video/how-scoring-works.mjs` (pinned Playwright, the acceptance run's exchange mock — moved to
+  `tools/e2e/exchange-mock.cjs` — every other request refused) as an optional release-run step; it is a release asset,
+  not in the app bundle or in git (docs/github-platform-releases.md). The score rule names the engine's volatility cap
+  (ATR 14 in the bottom 10 % of its range caps STRONG at MODERATE, not for FX; values read from the engine) and the
+  evidence floor of the voters in use; a pair with no score shows the engine's reason (too few candles, a split, too few
+  valid voters, no weighted bloc) and agrees with a NO DATA row. R22 treats video files (.webm, .mp4, .mkv, .mov) as
+  binary; .vtt captions stay scanned. Acceptance HSW-1 … HSW-7 (HSW-4 extends TOUR-3's seeded no-side-effect comparison;
+  HSW-6 holds the mocked candles until it releases them: `holdKlines`); 51 new keys in all 18 catalogs (Arabic drafts
+  pending review). It links to
+  **Scoring maths** (WP38) and Scoring maths links back (HSW-1).
 - **Guided first run (WP40):** after the first-run wizard (finished or skipped) the app offers an optional five-step
   tour, also under **About → Help → Take the tour**; Esc, Close or Skip ends it at any step and a declined or closed
   tour is not offered again in that browser. Each step uses the data loaded now, never a script: a multi-timeframe scan

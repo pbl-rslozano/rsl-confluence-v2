@@ -9,6 +9,7 @@
  * v2.8 (owner request, 15 Nov 2026): a collapsed, optional rsL Coffee Kit tip card (CoffeeSection) just above it.
  * v2.8 (WP28): a collapsed "Cloud backup (encrypted)" section right after the Backup section (components/cloud-backup.tsx).
  * v2.10 (WP40): Help → "Take the tour" closes About and opens the guided tour (components/guided-tour.tsx).
+ * v2.10 (WP37): Help → "How scoring works" closes About the same way and opens that page (components/how-scoring-works.tsx).
  */
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { LANGUAGES } from "@rsl/core-kit/core/rsl-i18n.js";
@@ -32,13 +33,14 @@ import { BUILD_COMMIT } from "@/lib/build-info";
 import { PROVIDERS } from "@/lib/providers";
 import { CloudBackupSection, type CloudBackupProps } from "@/components/cloud-backup";
 import { requestTour } from "@/lib/tour-state";
+import { requestHowScoring } from "@/lib/how-scoring-request";
 
 const STAMP_APP = { name: APP.name, version: APP.version, year: APP.year, build: APP.build };
 
 export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean; onOpenChange: (o: boolean) => void; cloudBackup?: CloudBackupProps }) {
   // v2.10 (WP40): "Take the tour" opens the tour once About has closed; the tour's Esc / Close then returns focus to
   // the control that opened About.
-  const tourNext = useRef<{ opener: HTMLElement | null } | null>(null);
+  const tourNext = useRef<{ opener: HTMLElement | null; page?: "tour" | "scoring" } | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] w-[min(100vw-1.5rem,40rem)] max-w-[min(100vw-1.5rem,40rem)] overflow-y-auto border-zinc-800 bg-zinc-900 text-zinc-100"
@@ -47,16 +49,16 @@ export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean
           if (!next) return;
           tourNext.current = null;
           if (next.opener?.isConnected) { e.preventDefault(); next.opener.focus(); }
-          window.setTimeout(() => requestTour(next.opener), 0);
+          window.setTimeout(() => (next.page === "scoring" ? requestHowScoring(next.opener) : requestTour(next.opener)), 0);
         }}>
         {/* Mounted only while open, so every opening starts from fresh state. */}
-        {open && <AboutBody cloudBackup={cloudBackup} onTour={(opener) => { tourNext.current = { opener }; onOpenChange(false); }} />}
+        {open && <AboutBody cloudBackup={cloudBackup} onTour={(opener, page) => { tourNext.current = { opener, page }; onOpenChange(false); }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; onTour: (opener: HTMLElement | null) => void }) {
+function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; onTour: (opener: HTMLElement | null, page?: "tour" | "scoring") => void }) {
   const rsl = useRsl();
   // The control that opened About (focused before the dialog moves focus inside).
   const [opener] = useState<HTMLElement | null>(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
@@ -175,7 +177,10 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
 
         <section className="pt-3" data-testid="about-help">
           <h3 className="mb-2 text-sm font-semibold">{t("about.help")}</h3>
-          <button type="button" data-testid="tour-open" className={btn} onClick={() => onTour(opener)}>{t("about.tour")}</button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" data-testid="tour-open" className={btn} onClick={() => onTour(opener)}>{t("about.tour")}</button>
+            <button type="button" data-testid="hsw-open" className={btn} onClick={() => onTour(opener, "scoring")}>{t("hsw.title")}</button>
+          </div>
         </section>
 
         <section className="pt-3">

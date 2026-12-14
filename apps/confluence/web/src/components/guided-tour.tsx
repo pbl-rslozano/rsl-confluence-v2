@@ -96,14 +96,13 @@ export function GuidedTour(props: {
 }
 
 type LabState = { status: "idle" | "running" } | { status: "done"; n: number; runs: { kind: TourStrategyKind; result: BacktestResult }[] } | { status: "error"; error: string };
-type ReplayState = { status: "done"; n: number; runs: { kind: TourStrategyKind; v: ReplayVerdict }[] } | { status: "error"; error: string };
+export type ReplayState = { status: "done"; n: number; runs: { kind: TourStrategyKind; v: ReplayVerdict }[] } | { status: "error"; error: string };
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function TourDialog({ rows, source, sourceLabel, tf, cache, profile, venueState, alertRules, forwardTests, t, formatDate, returnTo, onClose }: Parameters<typeof GuidedTour>[0] & { returnTo: HTMLElement | null; onClose: (finished: boolean) => void }) {
   const [step, setStep] = useState(1);
   const [pick, setPick] = useState<string | null>(null);
   const [lab, setLab] = useState<LabState>({ status: "idle" });
-  const [replay, setReplay] = useState<ReplayState | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   // Focus goes back where it was (the control that opened About, when the tour came from there).
   const [focusBack] = useState<HTMLElement | null>(() => returnTo ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
@@ -151,21 +150,9 @@ function TourDialog({ rows, source, sourceLabel, tf, cache, profile, venueState,
   }, [step, universe, strategies, source, ms, profile, support.lab]);
 
   // Step 4: the replay, once when first reached (errors shown, never an endless "Calculating…").
-  useEffect(() => {
-    if (step !== 4 || replay || !universe.length || support.lab !== "ok") return;
-    const timer = window.setTimeout(() => {
-      try {
-        const assets = universe.map((r) => ({ pair: r.pair, klines: contiguousTail(r.klines, ms), costs: costsForPair(source, r.assetClass, r.pair), assetClass: r.assetClass }));
-        setReplay({ status: "done", n: assets.length, runs: strategies.map((s) => ({ kind: s.kind, v: replayForwardRule(s.strategy, assets, { tf, source, profile }) })) });
-      } catch (e) {
-        setReplay({ status: "error", error: errText(e) });
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [step, replay, universe, strategies, source, tf, ms, profile, support.lab]);
+  const replay = useTourReplay({ enabled: step === 4, rows: universe, source, tf, profile });
 
   const close = (finished: boolean) => onClose(finished);
-  const fmtDay = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
   const box = "grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3";
   const titles = ["tour.s1.title", "tour.s2.title", "tour.s3.title", "tour.s4.title", "tour.s5.title"];
   const venueNote = venueState === "rate-limited" ? t("tour.venue.rateLimited", { source: sourceLabel })
@@ -279,26 +266,8 @@ function TourDialog({ rows, source, sourceLabel, tf, cache, profile, venueState,
 
         {step === 4 && (
           <section className="grid gap-2" data-testid="tour-replay">
-            <p><span data-testid="tour-replay-label" className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200">{t("tour.s4.label")}</span></p>
-            <p className="text-zinc-300">{t("tour.s4.intro", { days: PREREG_MIN_DAYS, n: replay?.status === "done" ? replay.n : Math.min(universe.length, TOUR_MAX_ASSETS) })}</p>
-            <p className="text-xs text-zinc-400" data-testid="tour-replay-rule">{t("tour.s4.rule", { n: FT_MIN_TRADES, days: PREREG_MIN_DAYS })}</p>
-            {support.lab !== "ok" ? unsupported : noRows ?? (!replay ? <p data-testid="tour-calculating" className="text-xs text-zinc-400">{t("tour.s3.running")}</p>
-              : replay.status === "error" ? <p data-testid="tour-error" className="text-xs text-rose-300">{t("tour.s4.error", { error: replay.error })}</p>
-              : replay.runs.map(({ kind, v }) => (
-              <div key={kind} className={box} data-testid={`tour-replay-${kind}`} data-verdict={v.status}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold">{t(kindKey(kind))}</h3>
-                  <span data-testid="tour-verdict" className={`rounded px-2 py-0.5 text-xs font-bold ${v.status === "passed" ? "bg-emerald-600 text-white" : v.status === "failed" ? "bg-rose-600 text-white" : "bg-zinc-700 text-zinc-100"}`}>
-                    {t(verdictKey(v))}
-                  </span>
-                </div>
-                {v.status === "passed" || v.status === "failed"
-                  ? <p className="text-xs text-zinc-300">{t("tour.s4.stats", { closed: v.closed, avg: pct(v.avgNet), count: v.pairs, from: fmtDay(v.from), to: fmtDay(v.to) })}</p>
-                  : v.status === "short" ? <p className="text-xs text-zinc-300">{t("tour.s4.shortWhy", { days: v.days, n: v.haveDays })}</p>
-                  : <p className="text-xs text-zinc-300">{t("tour.unsupportedTf", { tf })}</p>}
-                {v.left > 0 && (v.status === "passed" || v.status === "failed") && <p className="text-[11px] text-zinc-500">{t("tour.s4.left", { n: v.left })}</p>}
-              </div>
-            )))}
+            <ReplayResults replay={replay} n={Math.min(universe.length, TOUR_MAX_ASSETS)} supported={support.lab === "ok"} hasRows={rows.length > 0}
+              tf={tf} sourceLabel={sourceLabel} t={t} formatDate={formatDate} />
           </section>
         )}
 
@@ -345,6 +314,75 @@ function TourChartRead({ row, tf, source, cache, fallback, t }: { row: TourRow; 
         {read.items.map((it, i) => <li key={i}>{readSentence(it, t, "")}</li>)}
       </ul>
       <p className="text-xs text-zinc-400">{t("read.note")}</p>
+    </>
+  );
+}
+
+/** The pairs the tour's Lab and replay use (also the "How scoring works" replay): the scan's first rows by rank. */
+export function tourUniverse<R extends TourRow>(rows: readonly R[]): R[] {
+  return [...rows].sort((a, b) => a.rank - b.rank).slice(0, TOUR_MAX_ASSETS);
+}
+
+/**
+ * Step 4's replay of a forward test's rule on past candles (v2.10 WP37: shared with "How scoring works", one code path).
+ * Runs once when first `enabled` and keeps its result while mounted; errors end in a message, never an endless
+ * "Calculating…". Reads only the rows' candles: no trial, nothing saved, paper-traded or alerted.
+ */
+export function useTourReplay({ enabled, rows, source, tf, profile }: { enabled: boolean; rows: readonly TourRow[]; source: DataSource; tf: string; profile: ScoringProfile | null }): ReplayState | null {
+  const [replay, setReplay] = useState<ReplayState | null>(null);
+  const strategies = useMemo(() => tourStrategies(tf), [tf]);
+  const supported = useMemo(() => tourSupport(tf).lab === "ok", [tf]);
+  const ms = tfMs(tf) ?? 0;
+  useEffect(() => {
+    if (!enabled || replay || !rows.length || !supported) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const assets = rows.map((r) => ({ pair: r.pair, klines: contiguousTail(r.klines, ms), costs: costsForPair(source, r.assetClass, r.pair), assetClass: r.assetClass }));
+        setReplay({ status: "done", n: assets.length, runs: strategies.map((s) => ({ kind: s.kind, v: replayForwardRule(s.strategy, assets, { tf, source, profile }) })) });
+      } catch (e) {
+        setReplay({ status: "error", error: errText(e) });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [enabled, replay, rows, strategies, source, tf, ms, profile, supported]);
+  return replay;
+}
+
+/** Step 4's view: "replay, not a forward test", the pass rule and each strategy's real verdict (PASS / FAIL / NOT DECIDED). */
+export function ReplayResults({ replay, n, supported, hasRows, tf, sourceLabel, t, formatDate, heading: H = "h3" }: {
+  replay: ReplayState | null; n: number; supported: boolean; hasRows: boolean; tf: string; sourceLabel: string; t: T;
+  /** Level of each strategy's heading: h3 in the tour, h4 where the replay sits under an h3 section (WP37 review m-9). */
+  heading?: "h3" | "h4";
+  formatDate: (d: Date, o?: Intl.DateTimeFormatOptions) => string;
+}) {
+  const fmtDay = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
+  const box = "grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3";
+  const verdictKey = (v: ReplayVerdict) => (v.status === "passed" ? "tour.s4.passed" : v.status === "failed" ? "tour.s4.failed" : "tour.s4.short");
+  const kindKey = (k: TourStrategyKind) => (k === "trend" ? "tour.s3.trend" : "tour.s3.meanRev");
+  return (
+    <>
+      <p><span data-testid="tour-replay-label" className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200">{t("tour.s4.label")}</span></p>
+      <p className="text-zinc-300">{t("tour.s4.intro", { days: PREREG_MIN_DAYS, n: replay?.status === "done" ? replay.n : n })}</p>
+      <p className="text-xs text-zinc-400" data-testid="tour-replay-rule">{t("tour.s4.rule", { n: FT_MIN_TRADES, days: PREREG_MIN_DAYS })}</p>
+      {!supported ? <p data-testid="tour-unsupported" className="text-sm text-amber-200">{t("tour.unsupportedTf", { tf })}</p>
+        : !hasRows ? <p data-testid="tour-no-rows" className="text-sm text-amber-200">{t("tour.noRows", { source: sourceLabel })}</p>
+        : !replay ? <p data-testid="tour-calculating" className="text-xs text-zinc-400">{t("tour.s3.running")}</p>
+        : replay.status === "error" ? <p data-testid="tour-error" className="text-xs text-rose-300">{t("tour.s4.error", { error: replay.error })}</p>
+        : replay.runs.map(({ kind, v }) => (
+          <div key={kind} className={box} data-testid={`tour-replay-${kind}`} data-verdict={v.status}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <H className="font-semibold">{t(kindKey(kind))}</H>
+              <span data-testid="tour-verdict" className={`rounded px-2 py-0.5 text-xs font-bold ${v.status === "passed" ? "bg-emerald-600 text-white" : v.status === "failed" ? "bg-rose-600 text-white" : "bg-zinc-700 text-zinc-100"}`}>
+                {t(verdictKey(v))}
+              </span>
+            </div>
+            {v.status === "passed" || v.status === "failed"
+              ? <p className="text-xs text-zinc-300">{t("tour.s4.stats", { closed: v.closed, avg: pct(v.avgNet), count: v.pairs, from: fmtDay(v.from), to: fmtDay(v.to) })}</p>
+              : v.status === "short" ? <p className="text-xs text-zinc-300">{t("tour.s4.shortWhy", { days: v.days, n: v.haveDays })}</p>
+              : <p className="text-xs text-zinc-300">{t("tour.unsupportedTf", { tf })}</p>}
+            {v.left > 0 && (v.status === "passed" || v.status === "failed") && <p className="text-[11px] text-zinc-500">{t("tour.s4.left", { n: v.left })}</p>}
+          </div>
+        ))}
     </>
   );
 }

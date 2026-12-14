@@ -77,6 +77,25 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk > /dev/null
           (cd apps/confluence/web/out && python3 -m http.server 8770 --bind 127.0.0.1 &) ; sleep 2
           pnpm e2e
+      # v2.10 (WP37, D1): the "How scoring works" video — a release asset, never in the app bundle or in git. Release runs
+      # only, optional (a failure here never blocks a release). Same static build and mocked exchanges as the acceptance
+      # run, every other request refused: no new host, no secret. Attach it to the release by hand
+      # (docs/github-platform-releases.md, "How scoring works video").
+      - name: How scoring works video (optional release asset, WP37)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release'))
+        continue-on-error: true
+        # Every wait in the script is bounded; this also bounds a hung browser (review m-8).
+        timeout-minutes: 10
+        run: |
+          (cd apps/confluence/web/out && python3 -m http.server 8771 --bind 127.0.0.1 &) ; sleep 2
+          node tools/video/how-scoring-works.mjs http://127.0.0.1:8771/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release'))
+        continue-on-error: true
+        with:
+          name: how-scoring-works-video
+          path: tools/video/out/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pwa-sbom-evidence
