@@ -22,6 +22,9 @@ const DS_ONLY = process.argv.includes("--ds-only");
 const HD_ONLY = process.argv.includes("--hd-only");
 // v2.8 (WP28): `--bk-only` runs just BK-1…BK-4 (Cloud backup).
 const BK_ONLY = process.argv.includes("--bk-only");
+// v2.10 (WP43): `--rd7-only [--repeat N]` runs just RD-7 (Record radar context), N times in a row (default 1).
+const RD7_ONLY = process.argv.includes("--rd7-only");
+const RD7_REPEAT = Math.max(1, Number(argAfter("--repeat")) || 1);
 const OUT = path.join(__dirname, "evidence");
 fs.mkdirSync(OUT, { recursive: true });
 const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -246,6 +249,133 @@ async function rdMock(ctx, o = {}) {
     return json(route, rows);
   });
   return st;
+}
+/** v2.10 (WP43): the radar checks' shared helpers (RD-1 … RD-9 and `--rd7-only`). */
+function rdHelpers(browser) {
+  const radarContext = async (extra = {}, pre = null) => {
+    const c = await newContext(browser, { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", serviceWorkers: "block", deviceScaleFactor: 1, ...extra });
+    const st = await rdMock(c);
+    if (pre) await pre(c); // e.g. context.routeWebSocket mocks: they must be in place before the page navigates
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, { operator: "R" });
+    await waitRows(p);
+    return { c, p, st };
+  };
+  const radarHits = (st) => st.requests.filter((r) => RD_HOSTS.some((h) => r.startsWith(h)) || r.startsWith("api.exchange.coinbase.com/products/BTC-USD/ticker") || r.endsWith("/x/upbit/v1/ticker"));
+  const unknownRadar = (st) => st.unknown.filter((h) => /binance|cftc|llama|coinbase|upbit|coins\.ph|bybit|bitget|okx/.test(h));
+  const panel = (p) => p.getByTestId("radar-panel");
+  return { radarContext, radarHits, unknownRadar, panel };
+}
+/* RD-7: Record radar context. Off (default): after scans there is no radar host request and every ledger row has rad null.
+   On (panel closed): the radar hosts are requested and rows recorded afterwards carry rad (newest logged context at or before the bar close, at most 2 h old).
+   The context log entry just before the bar close is written into the device's log first: a real entry is made at the moment recording is switched on,
+   i.e. after the newest closed bar, and a row never takes a later one (no look-ahead), so a test cannot wait for the next bar close.
+   v2.10 (WP43): a function, so `--rd7-only [--repeat N]` can run it alone; the seed waits for the app's own entry and its
+   bar close comes from the ledger rows (ID and assertion unchanged). */
+async function checkRd7(browser) {
+  const { radarContext, radarHits, unknownRadar, panel } = rdHelpers(browser);
+  const ledgerRows = (p, tf) => p.evaluate((frame) => new Promise((resolve) => {
+    const req = indexedDB.open("rsl-conf-ledger");
+    req.onerror = () => resolve([]);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("ledger")) { db.close(); return resolve([]); }
+      const all = db.transaction("ledger", "readonly").objectStore("ledger").getAll();
+      all.onsuccess = () => { db.close(); resolve(all.result.flatMap((d) => (d && d.rows) || []).filter((r) => r.tf === frame && r.src === "binance").map((r) => ({ pair: r.pair, t: r.t, tc: r.tc, rad: r.rad === undefined ? "absent" : r.rad }))); };
+      all.onerror = () => { db.close(); resolve([]); };
+    };
+  }), tf);
+  const waitLedger = async (p, tf) => { let rows = []; for (let i = 0; i < 80 && rows.length < 3; i++) { rows = await ledgerRows(p, tf); if (rows.length < 3) await p.waitForTimeout(500); } return rows; };
+  const toHourly = async (p) => {
+    await p.getByRole("combobox", { name: "Timeframe" }).click();
+    await p.getByRole("option", { name: "1 hour", exact: true }).click();
+  };
+  const seedLog = (p, entry) => p.evaluate((e) => new Promise((resolve) => {
+    const req = indexedDB.open("rsl-conf");
+    req.onerror = () => resolve(false);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("meta")) { db.close(); return resolve(false); }
+      const id = `radar-log-${new Date(e.t).toISOString().slice(0, 10)}`;
+      const tx = db.transaction("meta", "readwrite"); const store = tx.objectStore("meta");
+      const g = store.get(id);
+      g.onsuccess = () => {
+        const doc = g.result && Array.isArray(g.result.entries) ? g.result : { day: id.slice(10), entries: [] };
+        doc.entries.push(e); doc.entries.sort((a, b) => a.t - b.t);
+        store.put(doc, id);
+      };
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onerror = () => { db.close(); resolve(false); };
+    };
+  }), entry);
+  // v2.10 (WP43): the entries of the radar log docs of the UTC days of the given times, read in one transaction (no write).
+  const logEntries = (p, times) => p.evaluate((ids) => new Promise((resolve) => {
+    const req = indexedDB.open("rsl-conf");
+    req.onerror = () => resolve([]);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("meta")) { db.close(); return resolve([]); }
+      const tx = db.transaction("meta", "readonly"); const store = tx.objectStore("meta");
+      const out = [];
+      for (const id of new Set(ids)) { const g = store.get(id); g.onsuccess = () => { if (g.result && Array.isArray(g.result.entries)) out.push(...g.result.entries); }; }
+      tx.oncomplete = () => { db.close(); resolve(out); };
+      tx.onerror = () => { db.close(); resolve([]); };
+    };
+  }), times.filter(Number.isFinite).map((t) => `radar-log-${new Date(t).toISOString().slice(0, 10)}`));
+  const radarFetched = (st) => radarHits(st).filter((r) => r.startsWith("fapi.binance.com/fapi/v1/premiumIndex") || r.startsWith("stablecoins.llama.fi/") || r.startsWith("publicreporting.cftc.gov/"));
+
+  /* off (the default) */
+  const off = await radarContext();
+  const offDefault = await off.p.getByRole("button", { name: /^Scoring profile/ }).click().then(() => off.p.locator('[data-testid="record-radar"]').isChecked());
+  await off.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  const off4 = await waitLedger(off.p, "4h");
+  await toHourly(off.p);
+  const off1 = await waitLedger(off.p, "1h");
+  await off.p.waitForTimeout(3000);
+  const offHits = radarHits(off.st);
+  await off.c.close();
+
+  /* on, panel closed */
+  const on = await radarContext();
+  const on4 = await waitLedger(on.p, "4h"); // recorded before the setting was on: no rad
+  await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  const switchAt = await on.p.evaluate(() => Date.now()); // the app's clock, just before recording is switched on
+  await on.p.locator('[data-testid="record-radar"]').check();
+  await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  const panelClosed = (await panel(on.p).count()) === 0;
+  let fetched = [];
+  for (let i = 0; i < 120 && fetched.length < 3; i++) { fetched = radarFetched(on.st); if (fetched.length < 3) await on.p.waitForTimeout(500); }
+  // v2.10 (WP43): wait until the app's own switch-on entry is stored. The app's runner reads and rewrites the same day doc
+  // (appendRadarContext, in separate transactions); seeding while that write is pending would lose one of the two entries.
+  // Its next refresh is 5 min later, so after this the seed below is the only writer.
+  let appEntry = null;
+  for (let i = 0; i < 180 && !appEntry; i++) {
+    appEntry = (await logEntries(on.p, [switchAt, switchAt + 3e5])).find((e) => e && e.t >= switchAt) ?? null;
+    if (!appEntry) await on.p.waitForTimeout(500);
+  }
+  // review m-7: without the app's entry the seed below can race the app's write again; say so, for a later flake's diagnosis
+  if (!appEntry) console.log("WARN  RD-7: the app's own radar context entry was not seen within 90 s of switching recording on; seeding anyway");
+  // v2.10 (WP43): the bar close comes from the ledger — the 1h rows recorded with recording off are on the newest closed 1h
+  // candle — not from the wall clock. If an hour closes before the rows below are recorded, their close is one hour later:
+  // the seed is then 61 min old (still within 2 h) and the app's own entry, now before that close, is the newer one.
+  const tc1h = off1.length ? Math.max(...off1.map((r) => r.tc)) : NaN;
+  const seedT = tc1h - 60e3;
+  const seeded = Number.isFinite(seedT) && await seedLog(on.p, { t: seedT, frp: 77.7, oi24: 1.5, ls: 1.2, tk: 0.52, usP: 0.1, krP: 0.2, phP: 0.3, al: ["BREAKAWAY_COINBASE"] });
+  const logged = await logEntries(on.p, [seedT, switchAt, switchAt + 3e5]);
+  const bothKept = !!appEntry && logged.some((e) => e.t === seedT) && logged.some((e) => e.t === appEntry.t);
+  await toHourly(on.p);
+  const on1 = await waitLedger(on.p, "1h");
+  const radOn = on1.map((r) => r.rad);
+  const okRad = (r) => r && typeof r === "object" && r.t <= on1[0].tc && on1[0].tc - r.t <= 2 * 36e5 && r.frp >= 0 && r.frp <= 100 && Array.isArray(r.al);
+  await on.c.close();
+
+  record("RD-7", "Record radar context: off by default, after scans there is no radar host request and every ledger row has rad null; switched on (panel closed) the radar hosts are requested and rows recorded afterwards carry rad - the newest logged context at or before the bar close, at most 2 h old (the one just before the close here) - while rows recorded earlier keep rad null",
+    offDefault === false && off4.length >= 3 && off1.length >= 3 && off4.concat(off1).every((r) => r.rad === null) && offHits.length === 0 && unknownRadar(off.st).length === 0
+      && on4.length >= 3 && on4.every((r) => r.rad === null) && panelClosed && fetched.length >= 3 && seeded
+      && on1.length >= 3 && radOn.every(okRad) && radOn.every((r) => r.t === seedT ? r.frp === 77.7 && r.al.join() === "BREAKAWAY_COINBASE" : true),
+    { offDefault, off4: off4.length, off1: off1.length, offRad: [...new Set(off4.concat(off1).map((r) => JSON.stringify(r.rad)))], offHits, on4Rad: [...new Set(on4.map((r) => JSON.stringify(r.rad)))], panelClosed, fetched: fetched.slice(0, 4), seeded, on1: on1.length, radOn: radOn.slice(0, 2), seedT, unmocked: unknownRadar(on.st),
+      appEntryAfterSwitchMs: appEntry ? appEntry.t - switchAt : null, bothKept, closeFromLedger: tc1h, on1Close: on1[0]?.tc ?? null });
 }
 
 /* ---------- helpers ---------- */
@@ -793,6 +923,14 @@ async function hdPinnedBoxes(w, h, lang) {
     await dsBrowserClose();
     await browser.close();
     return;
+  }
+  if (RD7_ONLY) {
+    for (let i = 1; i <= RD7_REPEAT; i++) { console.log(`RD-7 run ${i} of ${RD7_REPEAT}`); await checkRd7(browser); }
+    await dsBrowserClose();
+    await browser.close();
+    const failed = results.filter((r) => !r.pass);
+    console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    process.exit(failed.length ? 1 : 0);
   }
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
   const requests = [];
@@ -5109,21 +5247,9 @@ async function hdPinnedBoxes(w, h, lang) {
   /* acceptance-ids: RD-1, RD-2, RD-3, RD-4, RD-5, RD-6, RD-7, RD-8, RD-9 */
   {
     const shotDir = process.env.RD_SHOT_DIR || OUT;
-    const radarContext = async (extra = {}, pre = null) => {
-      const c = await newContext(browser, { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", serviceWorkers: "block", deviceScaleFactor: 1, ...extra });
-      const st = await rdMock(c);
-      if (pre) await pre(c); // e.g. context.routeWebSocket mocks: they must be in place before the page navigates
-      const p = await c.newPage();
-      await p.goto(BASE, { waitUntil: "domcontentloaded" });
-      await completeFirstRun(p, { operator: "R" });
-      await waitRows(p);
-      return { c, p, st };
-    };
-    const radarHits = (st) => st.requests.filter((r) => RD_HOSTS.some((h) => r.startsWith(h)) || r.startsWith("api.exchange.coinbase.com/products/BTC-USD/ticker") || r.endsWith("/x/upbit/v1/ticker"));
-    const unknownRadar = (st) => st.unknown.filter((h) => /binance|cftc|llama|coinbase|upbit|coins\.ph|bybit|bitget|okx/.test(h));
+    const { radarContext, radarHits, unknownRadar, panel } = rdHelpers(browser); // v2.10 (WP43): shared with --rd7-only
     const waitSections = (p) => p.waitForFunction(() =>
       ["positioning", "buyer", "regional", "institutions", "alerts"].every((id) => /^Updated /.test(document.querySelector(`[data-testid="radar-status-${id}"]`)?.textContent || "")), null, { timeout: 90000, polling: 300 });
-    const panel = (p) => p.getByTestId("radar-panel");
 
     /* RD-1: at rest the tab exists and the panel is closed; no radar host is contacted without interaction */
     {
@@ -5327,82 +5453,8 @@ async function hdPinnedBoxes(w, h, lang) {
       await c.close();
     }
 
-    /* RD-7: Record radar context. Off (default): after scans there is no radar host request and every ledger row has rad null.
-       On (panel closed): the radar hosts are requested and rows recorded afterwards carry rad (newest logged context at or before the bar close, at most 2 h old).
-       The context log entry just before the bar close is written into the device's log first: a real entry is made at the moment recording is switched on,
-       i.e. after the newest closed bar, and a row never takes a later one (no look-ahead), so a test cannot wait for the next bar close. */
-    {
-      const ledgerRows = (p, tf) => p.evaluate((frame) => new Promise((resolve) => {
-        const req = indexedDB.open("rsl-conf-ledger");
-        req.onerror = () => resolve([]);
-        req.onsuccess = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains("ledger")) { db.close(); return resolve([]); }
-          const all = db.transaction("ledger", "readonly").objectStore("ledger").getAll();
-          all.onsuccess = () => { db.close(); resolve(all.result.flatMap((d) => (d && d.rows) || []).filter((r) => r.tf === frame && r.src === "binance").map((r) => ({ pair: r.pair, t: r.t, tc: r.tc, rad: r.rad === undefined ? "absent" : r.rad }))); };
-          all.onerror = () => { db.close(); resolve([]); };
-        };
-      }), tf);
-      const waitLedger = async (p, tf) => { let rows = []; for (let i = 0; i < 80 && rows.length < 3; i++) { rows = await ledgerRows(p, tf); if (rows.length < 3) await p.waitForTimeout(500); } return rows; };
-      const toHourly = async (p) => {
-        await p.getByRole("combobox", { name: "Timeframe" }).click();
-        await p.getByRole("option", { name: "1 hour", exact: true }).click();
-      };
-      const seedLog = (p, entry) => p.evaluate((e) => new Promise((resolve) => {
-        const req = indexedDB.open("rsl-conf");
-        req.onerror = () => resolve(false);
-        req.onsuccess = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains("meta")) { db.close(); return resolve(false); }
-          const id = `radar-log-${new Date(e.t).toISOString().slice(0, 10)}`;
-          const tx = db.transaction("meta", "readwrite"); const store = tx.objectStore("meta");
-          const g = store.get(id);
-          g.onsuccess = () => {
-            const doc = g.result && Array.isArray(g.result.entries) ? g.result : { day: id.slice(10), entries: [] };
-            doc.entries.push(e); doc.entries.sort((a, b) => a.t - b.t);
-            store.put(doc, id);
-          };
-          tx.oncomplete = () => { db.close(); resolve(true); };
-          tx.onerror = () => { db.close(); resolve(false); };
-        };
-      }), entry);
-      const radarFetched = (st) => radarHits(st).filter((r) => r.startsWith("fapi.binance.com/fapi/v1/premiumIndex") || r.startsWith("stablecoins.llama.fi/") || r.startsWith("publicreporting.cftc.gov/"));
-
-      /* off (the default) */
-      const off = await radarContext();
-      const offDefault = await off.p.getByRole("button", { name: /^Scoring profile/ }).click().then(() => off.p.locator('[data-testid="record-radar"]').isChecked());
-      await off.p.getByRole("button", { name: /^Scoring profile/ }).click();
-      const off4 = await waitLedger(off.p, "4h");
-      await toHourly(off.p);
-      const off1 = await waitLedger(off.p, "1h");
-      await off.p.waitForTimeout(3000);
-      const offHits = radarHits(off.st);
-      await off.c.close();
-
-      /* on, panel closed */
-      const on = await radarContext();
-      const on4 = await waitLedger(on.p, "4h"); // recorded before the setting was on: no rad
-      await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
-      await on.p.locator('[data-testid="record-radar"]').check();
-      await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
-      const panelClosed = (await panel(on.p).count()) === 0;
-      let fetched = [];
-      for (let i = 0; i < 120 && fetched.length < 3; i++) { fetched = radarFetched(on.st); if (fetched.length < 3) await on.p.waitForTimeout(500); }
-      const tc1h = Math.floor(Date.now() / 36e5) * 36e5;
-      const seedT = tc1h - 60e3;
-      const seeded = await seedLog(on.p, { t: seedT, frp: 77.7, oi24: 1.5, ls: 1.2, tk: 0.52, usP: 0.1, krP: 0.2, phP: 0.3, al: ["BREAKAWAY_COINBASE"] });
-      await toHourly(on.p);
-      const on1 = await waitLedger(on.p, "1h");
-      const radOn = on1.map((r) => r.rad);
-      const okRad = (r) => r && typeof r === "object" && r.t <= on1[0].tc && on1[0].tc - r.t <= 2 * 36e5 && r.frp >= 0 && r.frp <= 100 && Array.isArray(r.al);
-      await on.c.close();
-
-      record("RD-7", "Record radar context: off by default, after scans there is no radar host request and every ledger row has rad null; switched on (panel closed) the radar hosts are requested and rows recorded afterwards carry rad - the newest logged context at or before the bar close, at most 2 h old (the one just before the close here) - while rows recorded earlier keep rad null",
-        offDefault === false && off4.length >= 3 && off1.length >= 3 && off4.concat(off1).every((r) => r.rad === null) && offHits.length === 0 && unknownRadar(off.st).length === 0
-          && on4.length >= 3 && on4.every((r) => r.rad === null) && panelClosed && fetched.length >= 3 && seeded
-          && on1.length >= 3 && radOn.every(okRad) && radOn.every((r) => r.t === seedT ? r.frp === 77.7 && r.al.join() === "BREAKAWAY_COINBASE" : true),
-        { offDefault, off4: off4.length, off1: off1.length, offRad: [...new Set(off4.concat(off1).map((r) => JSON.stringify(r.rad)))], offHits, on4Rad: [...new Set(on4.map((r) => JSON.stringify(r.rad)))], panelClosed, fetched: fetched.slice(0, 4), seeded, on1: on1.length, radOn: radOn.slice(0, 2), seedT, unmocked: unknownRadar(on.st) });
-    }
+    /* RD-7: Record radar context (checkRd7, defined beside rdMock so `--rd7-only` can repeat it alone). */
+    await checkRd7(browser);
 
     /* RD-8: Step 4b live liquidation websockets (mocked with context.routeWebSocket, installed before navigation) */
     {
