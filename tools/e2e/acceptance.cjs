@@ -986,7 +986,8 @@ async function hdPinnedBoxes(w, h, lang) {
   const auditN = Number((about.match(/intact \((\d+) entries\)/) || [])[1]);
   record("BLD-9.4-6", "Audit trail intact and chained (app.start, migration.import, identity events)", auditN >= 4, `intact (${auditN})`);
   // v2.5 (WP4): the 16 tier-2 catalogs are MACHINE-CHECKED (automated checks pass; awaiting native-speaker certification).
-  record("ID-8.7a", "About shows 18 catalogs; 16 machine-checked (awaiting review), en+ar approved", (about.match(/machine-checked — awaiting native-speaker review/g) || []).length === 16 && (about.match(/approved/g) || []).length === 2);
+  // WP44 (ADR-0030): Arabic is withdrawn, so About says so instead of "approved"; English is the only approved catalog.
+  record("ID-8.7a", "About shows 18 catalogs; 16 machine-checked (awaiting review), en approved, ar withdrawn until reviewed", (about.match(/machine-checked — awaiting native-speaker review/g) || []).length === 16 && (about.match(/approved/g) || []).length === 1 && (about.match(/withdrawn until reviewed/g) || []).length === 1);
   record("BLD-9.4-2", "PWA shows best-effort storage (IndexedDB) — not SQLite in a browser", /browser IndexedDB/.test(about), (about.match(/Storage:[^A-Z]*/) || [""])[0]);
   const has3d = await page.locator('[data-testid="rsl-monogram-3d"] canvas').count();
   const hasFallback = await page.locator('[role="dialog"] svg.rsl-mono').count();
