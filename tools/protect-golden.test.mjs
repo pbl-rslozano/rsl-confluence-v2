@@ -44,7 +44,9 @@ test("any changed result fails BG-4", () => {
 });
 
 test("identical but much slower fails BG-5", () => {
-  const slow = "(()=>{let z=0;for(let k=0;k<20000;k++)z+=k%3;return s+z*0;})()";
+  // About 70× slower than the plain engine (20,000 iterations made it about 4×, which a few milliseconds of CPU
+  // contention on the fast side could hide); the suite also runs alone, in run-suites' timed phase.
+  const slow = "(()=>{let z=0;for(let k=0;k<1000000;k++)z+=k%3;return s+z*0;})()";
   const r = compareEngines(fakeBuild("s"), fakeBuild(slow, { hideName: true }));
   assert.equal(r.identical, r.series);
   assert.equal(r.pass, false);

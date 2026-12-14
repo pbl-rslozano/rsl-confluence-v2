@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { ROOT, TIMED, suiteList, runSuites, baselineFindings, stepTestFiles } from "./run-suites.mjs";
-import { timingUpperBounds } from "./checks/timing-bounds.mjs";
+import { timingComparisons, timingUpperBounds, stepTimingHits } from "./checks/timing-bounds.mjs";
 
 const BASELINE = JSON.parse(readFileSync(new URL("./run-suites-previous.json", import.meta.url), "utf8"));
 const pkg = (dir) => JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8"));
@@ -78,7 +78,8 @@ test("each step with a wall-clock budget is in the list and runs in the timed ph
 test("no parallel step asserts an upper bound on elapsed time; every timed step does", () => {
   for (const s of suiteList()) {
     const files = stepTestFiles(ROOT, s);
-    const hits = files.flatMap((f) => timingUpperBounds(readFileSync(f, "utf8")).map((h) => `${f.slice(ROOT.length + 1)}:${h}`));
+    // The test files' own assertions, and timing comparisons in the local modules they import (e.g. BG-5's compareEngines).
+    const hits = stepTimingHits(ROOT, files);
     if (s.timed) assert.ok(hits.length > 0, `${s.id} is timed but no wall-clock upper bound was found in ${files.join(", ") || "(no files)"}`);
     else assert.deepEqual(hits, [], `${s.id} runs in parallel but asserts elapsed time — add it to TIMED`);
   }
@@ -92,6 +93,23 @@ test("the step → test files map finds the files each kind of step runs", () =>
   assert.ok(rel("apps/confluence/recorder#test").includes("apps/confluence/recorder/test/recorder.test.mjs"));
   assert.ok(rel("apps/confluence/mcp#test").includes("apps/confluence/mcp/test/tools.test.mjs"));
   assert.ok(rel(".#test:protect").includes("tools/protect-build.test.mjs"));
+});
+
+test("BG-5's relative timing (compareEngines: the protected engine ≤ 15 % slower) is found, so .#test:protect is timed", () => {
+  const step = suiteList().find((s) => s.id === ".#test:protect");
+  const hits = stepTimingHits(ROOT, stepTestFiles(ROOT, { ...step, timed: false }));
+  assert.ok(hits.some((h) => /^tools\/protect-golden\.mjs:\d+: .*deltaPct <= maxSlowdownPct/.test(h)), `not found: ${hits.join(" | ")}`);
+  assert.ok(TIMED.includes(".#test:protect") && step.timed, "BG-5 compares two timings and must run alone, after the parallel phase");
+});
+
+test("the timing-comparison detector: a ratio of two measured durations compared to a cap is found; printed timings are not", () => {
+  const rel = "const timed = (f) => { const t0 = performance.now(); const r = f(); return [r, performance.now() - t0]; };\nlet ta = 0, tb = 0;\nfor (const j of jobs) { const [ra, da] = timed(a); const [rb, db] = timed(b); ta += da; tb += db; }\nconst pct = (tb / ta - 1) * 100;\nconst fast = pct <= cap;\n";
+  assert.equal(timingComparisons(rel).length, 1);
+  assert.equal(timingComparisons("const t0 = Date.now();\na();\nconst ta = Date.now() - t0;\nconst t1 = Date.now();\nb();\nconst tb = Date.now() - t1;\nif (tb > ta * 1.15) throw new Error('slower');\n").length, 1);
+  // Absolute clock arithmetic in app code (a cache age, a rate-limit pause) does not measure how fast code runs.
+  assert.equal(timingComparisons("if (cached && Date.now() - cached.at < TTL) return cached.v;\nconst wait = until - Date.now();\nif (wait > 0) await sleep(wait);\n").length, 0);
+  assert.equal(timingComparisons("const t0 = performance.now();\nwork();\nconsole.log(`took ${performance.now() - t0} ms`);\nconst big = n > 7;\n").length, 0);
+  assert.equal(timingComparisons("const at = Date.now();\nconst late = at > deadline;\n").length, 0);
 });
 
 test("the elapsed-time detector: upper bounds found, lower bounds and reported-only timings not", () => {

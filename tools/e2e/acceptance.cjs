@@ -24,6 +24,9 @@ const HD_ONLY = process.argv.includes("--hd-only");
 const BK_ONLY = process.argv.includes("--bk-only");
 // v2.10 (WP43): `--rd7-only [--repeat N]` runs just RD-7 (Record radar context), N times in a row (default 1).
 const RD7_ONLY = process.argv.includes("--rd7-only");
+// v2.10 (WP40): `--tour8-only [--repeat N]` runs just TOUR-8 (tour offer on a CPU-throttled first run), N times in a row
+// (the same `--repeat` as `--rd7-only`).
+const TOUR8_ONLY = process.argv.includes("--tour8-only");
 const RD7_REPEAT = Math.max(1, Number(argAfter("--repeat")) || 1);
 const OUT = path.join(__dirname, "evidence");
 fs.mkdirSync(OUT, { recursive: true });
@@ -273,6 +276,49 @@ function rdHelpers(browser) {
    i.e. after the newest closed bar, and a row never takes a later one (no look-ahead), so a test cannot wait for the next bar close.
    v2.10 (WP43): a function, so `--rd7-only [--repeat N]` can run it alone; the seed waits for the app's own entry and its
    bar close comes from the ledger rows (ID and assertion unchanged). */
+/* v2.10 (WP40) TOUR-8: on a slow device (CPU throttled 20×) the tour offer comes with the terminal itself — there is no
+ * moment when the page is shown while the offer is pending — and once it is answered the page takes clicks (CI run
+ * 49146928619). The observer is installed before navigation and records DOM updates by sequence number: one number per
+ * MutationObserver callback (one page update). An earlier version compared two separate performance.now() readings taken
+ * in the same callback; under throttling they could differ by one 0.1 ms clock tick, so "offer ≤ header" failed although
+ * both appeared in the same update (main 3c071be). `--tour8-only [--repeat N]` runs just this check, N times. */
+async function checkTour8(browser) {
+  let c = null;
+  try {
+    c = await newContext(browser);
+    await mockExchanges(c);
+    await c.addInitScript(() => {
+      const t = (window.__tour8 = { updates: 0, gaps: 0, header: null, offer: null, headerAt: null, offerAt: null });
+      const pending = () => { try { return localStorage.getItem("ct-tour-v1") === "offer"; } catch { return false; } };
+      new MutationObserver(() => {
+        const n = ++t.updates, now = performance.now();
+        const header = !!document.querySelector("header .rsl-brand-host"), offer = !!document.querySelector('[data-testid="tour-offer"]');
+        if (header && t.header === null) { t.header = n; t.headerAt = now; }
+        if (offer && t.offer === null) { t.offer = n; t.offerAt = now; }
+        if (header && !offer && pending()) t.gaps++;
+      }).observe(document, { subtree: true, childList: true });
+    });
+    const p = await c.newPage();
+    const cdp = await c.newCDPSession(p);
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#wiz-title", { timeout: 30000 });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+    await completeFirstRun(p, { operator: "R" });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    const t = await p.evaluate(() => window.__tour8);
+    const state = await p.evaluate(() => { try { return localStorage.getItem("ct-tour-v1"); } catch { return "blocked"; } });
+    await p.getByRole("button", { name: "About" }).click({ timeout: 15000 });
+    const about = await p.getByTestId("tour-open").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    const offers = await p.getByTestId("tour-offer").count();
+    record("TOUR-8", "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
+      t.gaps === 0 && t.header !== null && t.offer !== null && t.offer <= t.header && state === "dismissed" && offers === 0 && about,
+      { updates: t.updates, headerUpdate: t.header, offerUpdate: t.offer, gaps: t.gaps, offerVsHeaderMs: t.headerAt !== null && t.offerAt !== null ? t.offerAt - t.headerAt : null, state, offersAfterAnswer: offers, about });
+  } catch (e) {
+    record("TOUR-8", "Guided tour check could not finish", false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
+  } finally {
+    if (c) await c.close().catch(() => null);
+  }
+}
 async function checkRd7(browser) {
   const { radarContext, radarHits, unknownRadar, panel } = rdHelpers(browser);
   const ledgerRows = (p, tf) => p.evaluate((frame) => new Promise((resolve) => {
@@ -923,6 +969,14 @@ async function hdPinnedBoxes(w, h, lang) {
     await dsBrowserClose();
     await browser.close();
     return;
+  }
+  if (TOUR8_ONLY) {
+    for (let i = 1; i <= RD7_REPEAT; i++) { console.log(`TOUR-8 run ${i} of ${RD7_REPEAT}`); await checkTour8(browser); }
+    await dsBrowserClose();
+    await browser.close();
+    const failed = results.filter((r) => !r.pass);
+    console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    process.exit(failed.length ? 1 : 0);
   }
   if (RD7_ONLY) {
     for (let i = 1; i <= RD7_REPEAT; i++) { console.log(`RD-7 run ${i} of ${RD7_REPEAT}`); await checkRd7(browser); }
@@ -6799,38 +6853,8 @@ async function hdPinnedBoxes(w, h, lang) {
         { steps, finished, errors });
     });
 
-    // TOUR-8: on a slow device (CPU throttled 20×) the offer comes with the terminal itself — there is no moment when the
-    // page is shown while the offer is pending — and once it is answered the page takes clicks (CI run 49146928619).
-    await guard(["TOUR-8"], async (open) => {
-      const c = await newContext(browser);
-      open.push(c);
-      await mockExchanges(c);
-      await c.addInitScript(() => {
-        window.__tour8 = { gaps: 0, header: null, offer: null };
-        const pending = () => { try { return localStorage.getItem("ct-tour-v1") === "offer"; } catch { return false; } };
-        new MutationObserver(() => {
-          const t = window.__tour8, header = !!document.querySelector("header .rsl-brand-host"), offer = !!document.querySelector('[data-testid="tour-offer"]');
-          if (header && t.header === null) t.header = performance.now();
-          if (offer && t.offer === null) t.offer = performance.now();
-          if (header && !offer && pending()) t.gaps++;
-        }).observe(document, { subtree: true, childList: true });
-      });
-      const p = await c.newPage();
-      const cdp = await c.newCDPSession(p);
-      await p.goto(BASE, { waitUntil: "domcontentloaded" });
-      await p.waitForSelector("#wiz-title", { timeout: 30000 });
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
-      await completeFirstRun(p, { operator: "R" });
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-      const t = await p.evaluate(() => window.__tour8);
-      const state = await tourState(p);
-      await p.getByRole("button", { name: "About" }).click({ timeout: 15000 });
-      const about = await p.getByTestId("tour-open").waitFor({ timeout: 10000 }).then(() => true, () => false);
-      const offers = await p.getByTestId("tour-offer").count();
-      record("TOUR-8", "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
-        t.gaps === 0 && t.header !== null && t.offer !== null && t.offer <= t.header && state === "dismissed" && offers === 0 && about,
-        { gaps: t.gaps, offerVsHeaderMs: t.header !== null && t.offer !== null ? Math.round(t.offer - t.header) : null, state, offers, about });
-    });
+    // TOUR-8: on a slow device (CPU throttled 20×) the offer comes with the terminal itself (checkTour8).
+    await checkTour8(browser);
 
     // TOUR-5: phone width (390 px) and Arabic (right to left): the tour fits the screen and reads right to left.
     await guard(["TOUR-5"], async (open) => {
