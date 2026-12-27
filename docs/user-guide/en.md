@@ -1182,6 +1182,11 @@ A failed source never borrows another source's candles. Missing rows are listed,
 - **Certified languages only, by default (v2.9, owner decision 5 Dec 2026):** a language appears in the menu only once a named native-speaking reviewer has certified it with no string pending review; until then the app runs in **English**, even when the device or a saved preference asks for another language (the preference is kept). The menu says how many languages are waiting. **About → Show draft translations (not reviewed by a native speaker)** — off by default, kept on this device — brings back every language, marked *draft* or *machine-checked*; turning it off returns to English at once.
 - **Language**: English by default; 17 more as drafts behind **About → Show draft translations** until each is certified by a native speaker. With the switch on, the 18 languages in this order: English, العربية, 日本語, Filipino, বাংলা, اردو, Русский, हिन्दी, 中文（简体）, 한국어, Bahasa Indonesia, Bahasa Melayu, Türkçe, Français, Deutsch, Español, Português, Italiano. Type in **Search languages…** to find one quickly. Arabic and Urdu switch the layout to right-to-left. Brand names, symbols and numbers stay as they are. About lists each language's review status. The new v2.7 labels are translated in all 18 languages; the chart toolbar is in English.
 - **Theme**: **System** follows your phone or computer; or choose **Light** or **Dark**.
+<!-- wp:WP45 -->
+<a id="wp45"></a>
+- **Logo plates (v2.11):** every asset logo sits on a small round plate with a thin grey ring, so black and white logos
+  stay visible in both themes. A logo keeps the same plate in the light and dark themes: a light plate for dark or
+  colourful logos, a dark plate for white or very pale ones.
 
 ![The dark theme.](images/terminal-dark.webp)
 

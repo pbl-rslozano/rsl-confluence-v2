@@ -4,6 +4,7 @@ import { ScoringProfileEditor } from "@/components/scoring-profile-editor";
 import { normalizeScoringProfile, type ScoringProfile } from "@/lib/scoring-profile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TokenIcon } from "@web3icons/react/dynamic";
+import { plateFor } from "@/lib/logo-plate";
 import {
   Activity,
   AlertTriangle,
@@ -356,19 +357,27 @@ function SignalDot({ state, size = 12 }: { state: SignalState; size?: number }) 
   return <span className={`inline-block rounded-full ${color}`} style={{ width: size, height: size }} />;
 }
 
+/**
+ * v2.11 (WP45): every logo sits on a round gradient plate whose tone suits the logo (lib/logo-plate.ts), so black and
+ * white logos stay visible in both themes. The glyph is drawn at about 72 % of the plate so the plate and ring show.
+ */
 function AssetLogo({ symbol, size = 28 }: { symbol: string; size?: number }) {
+  const tone = plateFor(symbol);
+  const glyph = Math.round(size * 0.72);
   const fallback = (
-    <span
-      className="flex h-full w-full items-center justify-center rounded-full bg-zinc-800 text-[9px] font-bold text-zinc-300"
-      aria-hidden="true"
-    >
+    <span className="flex h-full w-full items-center justify-center text-[9px] font-bold" style={{ color: "#1f2937" }} aria-hidden="true">
       {symbol.slice(0, 3)}
     </span>
   );
 
   return (
-    <span className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ width: size, height: size }}>
-      <TokenIcon symbol={symbol.toLowerCase()} variant="branded" size={size} fallback={fallback} aria-label={`${symbol} logo`} />
+    <span data-logo-plate={tone} data-symbol={symbol} className="rsl-logo-plate inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full"
+      style={{
+        width: size, height: size,
+        backgroundImage: `linear-gradient(180deg, var(--logo-plate-${tone}-from), var(--logo-plate-${tone}-to))`,
+        boxShadow: "inset 0 0 0 1px var(--logo-plate-ring)",
+      }}>
+      <TokenIcon symbol={symbol.toLowerCase()} variant="branded" size={glyph} fallback={fallback} aria-label={`${symbol} logo`} />
     </span>
   );
 }

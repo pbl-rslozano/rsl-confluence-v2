@@ -1,3 +1,13 @@
+# v2.11.0 — in progress
+
+Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-design.md`, design
+`2026-12-27-v2.11-readability-help-centre-design.md`, owner decisions of 27 Dec 2026). Engine 2.4.0 unchanged
+(`5c30b5c39f5ba3f2`).
+
+- **WP45 — logo plates:** every asset logo (scanner rows, detail sheet, reversal alert) sits on a round gradient plate
+  with a 1 px ring, the glyph at 72 % of the plate; the plate's tone is chosen per logo from the icon library's own
+  colours and stays the same in both themes. New `test:logo-plate`; acceptance LOGO-1.
+
 # v2.10.0 — 14 December 2026 · build 20261214
 
 Multi-timeframe workspace, reports, a guided tour and the scoring explained (plan
