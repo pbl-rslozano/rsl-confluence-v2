@@ -474,6 +474,15 @@ A falling market is harder to read than a rising one for many people, and trader
 - **▶ Play** draws the candles one at a time (about 250 ms each) and stops at the horizon. **Pause** holds the count and the button reads **▶ Play** again; pressing it resumes. **Replay** appears only at the end. With *reduce motion* set on your device, Play shows all candles at once.
 - It works with zoom, pan (the projection uses the real bars' span), **Full screen** and Heikin-Ashi. **Chart replay** is not changed.
 - At most 2 band polygons and 24 simulated candles are drawn.
+<!-- wp:WP46 -->
+<a id="wp46"></a>
+- **Full screen at once (v2.11).** Pressing **Show on chart** also opens the chart **full screen** in the same click, so you
+  see the projection large straight away. A slim bar at the top of the full-screen chart keeps the **6 bars / 24 bars**
+  choice, the three odds for that horizon, "Possible scenarios from past data — not a forecast." and **Hide from chart**.
+  Changing the horizon there redraws the projection and updates the table in the sheet; the bar stays while the new odds
+  are worked out (**Simulating…**). **Esc** (or **Exit full screen**, or the phone's back gesture) returns to the sheet
+  with the projection still on; **Hide from chart** in the bar removes it and leaves the chart full screen. Where the
+  browser does not allow full screen, the chart opens in its Focus view instead.
 
 **Heikin-Ashi (display only).** In **Indicators** tick **Heikin-Ashi (display only)**; it is off by default. Real candles and simulated candles are both converted. Scores, levels and every calculation keep real prices, and the readout shows the real open, high, low and close and, beside them, the Heikin-Ashi values (**HA O** …).
 

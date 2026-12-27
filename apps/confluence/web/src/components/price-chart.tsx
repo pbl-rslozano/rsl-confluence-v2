@@ -78,6 +78,13 @@ interface Props {
    * The caller must memoise this object: a new object (same content or not) resets the tab and the Play state.
    */
   projection?: ChartProjection;
+  /**
+   * v2.11 (WP46): the chart puts its "enter full screen" action here, so the Scenarios "Show on chart" click can call it
+   * synchronously inside the user's click (the Fullscreen API needs that). Does nothing while already full screen.
+   */
+  enterFullRef?: React.MutableRefObject<(() => void) | null>;
+  /** v2.11 (WP46): rendered at the top of the chart only while it is full screen (the scenarios bar). */
+  fsBar?: React.ReactNode;
   /* WP41 (linked panes). All optional; with none of them the chart renders and behaves exactly as before. Display only. */
   /** A bar CLOSE time from another pane: draws a vertical guide on the candle that contains (hoverTime - 1 ms). */
   hoverTime?: number | null;
@@ -210,7 +217,7 @@ function canUseNativeFullscreen(el: HTMLElement | null): boolean {
   return Boolean(document.fullscreenEnabled && typeof el.requestFullscreen === "function");
 }
 
-export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix, viewSync, onViewChange, onViewReset }: Props) {
+export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatAxis, convertPrice, fundTrend, fundTrendNote, fundSize, panelScores, panelNote, fundRankLabel, onPanelRange, projection, enterFullRef, fsBar, hoverTime, onHoverTime, formingFrom, formingLabel, levels, nearestLabels, band, markers, compact, fill, testIdPrefix, viewSync, onViewChange, onViewReset }: Props) {
   // M7: the hatch pattern id is unique per chart (two charts mounted at once, e.g. fullscreen plus sheet, must not share it).
   const hatchId = `ft-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { t } = useRsl();
@@ -315,6 +322,15 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
     const shell = shellFullscreen();
     if (shell) { shellFsRef.current = true; void shell.set(true).catch(() => {}); }
   }, []);
+  // v2.11 (WP46): expose enter-full-screen to the page (Scenarios "Show on chart"); requestFullscreen runs before any await.
+  const fullNow = useRef(full);
+  useEffect(() => { fullNow.current = full; }, [full]);
+  useEffect(() => {
+    if (!enterFullRef) return;
+    const enter = () => { if (fullNow.current === "off") void enterFull(); };
+    enterFullRef.current = enter;
+    return () => { if (enterFullRef.current === enter) enterFullRef.current = null; };
+  }, [enterFullRef, enterFull]);
   useEffect(() => {
     const onChange = () => { if (!document.fullscreenElement) setFull((m) => (m === "native" ? "off" : m)); };
     document.addEventListener("fullscreenchange", onChange);
@@ -1049,6 +1065,7 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
       }
       style={isFull ? { height: "100dvh", width: "100vw" } : undefined}
     >
+      {isFull && fsBar}
       <div className={filled ? "mb-1 flex shrink-0 flex-wrap items-center gap-1.5" : "mb-2 flex flex-wrap items-center gap-1.5"} role="toolbar" aria-label="Chart controls">
         <button type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
           className={filled ? "inline-flex min-h-6 items-center justify-center rounded border border-zinc-600 px-1.5 text-xs text-zinc-200 hover:bg-zinc-800" : btn}>
@@ -1147,7 +1164,10 @@ export function PriceChart({ klines, visible = 60, formatPrice = fmtNum, formatA
         className="w-full select-none"
         data-reflect={reflect ? "1" : undefined}
         style={{
-          aspectRatio: size ? undefined : `${viewW} / ${viewH}`,
+          // v2.11 (WP46): "auto" (not undefined) while sized, so the property never leaves the inline style: leaving full
+          // screen then gives back the exact same markup (the browser would otherwise re-add aspect-ratio after touch-action).
+          // With a definite width and height, "auto" draws the same as no aspect-ratio.
+          aspectRatio: size ? "auto" : `${viewW} / ${viewH}`,
           height: size ? viewH : undefined,
           touchAction: isFull ? "none" : "pan-y",
         }}

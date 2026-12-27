@@ -479,6 +479,16 @@ async function dismissTourOffer(page) {
 // that cycles System → Light → Dark ([data-testid=theme-cycle], data-theme-current = the current choice); below 1280 px
 // the radios are unchanged. Chooses `name` through whichever control is shown, so each check reaches the same theme as
 // before (a choice that is already current clicks nothing, like clicking a checked radio).
+// v2.11 (WP46): "Show on chart" now also opens the detail sheet's chart full screen. Flows written before v2.11 (SC-3, SC-4,
+// RV-2, RV-3) call this right after the click so they continue in the sheet as before; their assertions are unchanged.
+async function leaveScenarioFull(p) {
+  const anyFull = () => [...document.querySelectorAll('[data-testid="price-chart"]')].some((e) => e.dataset.fullscreen && e.dataset.fullscreen !== "off");
+  await p.waitForFunction(anyFull, null, { timeout: 3000 }).catch(() => null);
+  if (!(await p.evaluate(anyFull))) return;
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => ![...document.querySelectorAll('[data-testid="price-chart"]')].some((e) => e.dataset.fullscreen && e.dataset.fullscreen !== "off"), null, { timeout: 5000 }).catch(() => null);
+  await p.waitForTimeout(200);
+}
 async function chooseTheme(p, name) {
   const radio = p.getByRole("radio", { name });
   if (await radio.isVisible().catch(() => false)) return radio.click();
@@ -2885,6 +2895,7 @@ async function hdPinnedBoxes(w, h, lang) {
     // Long tasks are watched from Show on chart to the end of Play (Review Focus 5).
     await p.evaluate(() => { window.__lt = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(Math.round(e.duration)); }).observe({ type: "longtask" }); } catch { window.__lt = null; } });
     await show.click();
+    await leaveScenarioFull(p);
     await chart.locator('[data-sim="candle"]').first().waitFor({ timeout: 15000 }).catch(() => null);
     const candleY = () => chart.locator('[data-sim="candle"] rect').evaluateAll((els) => els.map((e) => e.getAttribute("y")).join(","));
     const drawn = {
@@ -2917,6 +2928,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByTestId("scenarios-h").getByRole("radio", { name: "24 bars" }).click();
     await p.locator('[data-testid="scenarios-table"][data-h="24"]').waitFor({ timeout: 30000 }).catch(() => null);
     await show.click();
+    await leaveScenarioFull(p);
     await p.waitForFunction(() => document.querySelectorAll('[data-sim="candle"]').length === 24, null, { timeout: 15000 }).catch(() => null);
     const play = chart.getByTestId("projection-play");
     const labelAtRest = await play.textContent();
@@ -2968,6 +2980,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p2.getByTestId("scenarios-h").getByRole("radio", { name: "24 bars" }).click();
     await p2.locator('[data-testid="scenarios-table"][data-h="24"]').waitFor({ timeout: 30000 }).catch(() => null);
     await p2.getByTestId("scenarios-show").click();
+    await leaveScenarioFull(p2);
     await p2.getByTestId("projection-play").waitFor({ timeout: 15000 }).catch(() => null);
     const reduced = await p2.evaluate(() => new Promise((ok) => {
       const count = () => document.querySelectorAll('[data-sim="candle"]').length;
@@ -3111,6 +3124,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByTestId("scenarios-toggle").click();
     await p.getByTestId("scenarios-table").waitFor({ timeout: 30000 }).catch(() => null);
     await p.getByTestId("scenarios-show").click();
+    await leaveScenarioFull(p);
     await chart.locator('[data-sim="candle"]').first().waitFor({ timeout: 15000 }).catch(() => null);
     await setMenu(true);
     await chart.getByRole("checkbox", { name: "Heikin-Ashi (display only)", exact: true }).check();
@@ -3151,6 +3165,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await chart.getByRole("checkbox", { name: "Heikin-Ashi (display only)", exact: true }).check();
     await setMenu(false);
     await show.click();
+    await leaveScenarioFull(p);
     await chart.locator('[data-sim="candle"]').first().waitFor({ timeout: 15000 }).catch(() => null);
     const barsBefore = await chart.locator('[data-testid="price-candles"] > g').count();
     await chart.getByRole("button", { name: "Zoom in" }).click();
@@ -3200,6 +3215,95 @@ async function hdPinnedBoxes(w, h, lang) {
       allOn.reflect === "1" && allOn.ha === 1 && allOn.simZoomed > 0 && allOn.zoomed && svgBack === svgDefaultCanon && !!stored && stored.includes("reflect") && afterReload === "1" && afterReset === null && !(storedReset ?? "").includes("reflect"),
       { allOn, back: svgBack === svgDefaultCanon, len: [svgDefaultCanon.length, svgBack.length], stored, afterReload, afterReset, storedReset });
     await c.close();
+  }
+
+  /* ===== v2.11 (WP46): "Show on chart" opens the chart full screen with the 6 / 24 bars choice kept (owner, 27 Dec 2026) ===== */
+  /* acceptance-ids: SC-FS-1, SC-FS-2, SC-FS-3, SC-FS-4 */
+  {
+    const openScenarios = async (p) => {
+      await p.goto(BASE, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(p);
+      await waitRows(p);
+      await p.getByRole("button", { name: /^BTC/ }).first().click();
+      await p.getByTestId("price-chart").waitFor({ timeout: 15000 });
+      await p.getByTestId("scenarios-toggle").click();
+      await p.getByTestId("scenarios-table").waitFor({ timeout: 30000 }).catch(() => null);
+    };
+    const fsState = (p) => p.evaluate(() => {
+      const chart = document.querySelector('[data-testid="price-chart"]');
+      const bar = document.querySelector('[data-testid="scenarios-fs-bar"]');
+      const pills = bar ? [...bar.querySelectorAll('[data-testid="scenarios-h-fs"] [role="radio"]')] : [];
+      const fe = document.fullscreenElement;
+      const br = bar?.getBoundingClientRect();
+      return {
+        mode: chart?.dataset.fullscreen ?? null, bar: !!bar, inFsEl: !!bar && !!fe && fe.contains(bar),
+        checked: pills.find((b) => b.getAttribute("aria-checked") === "true")?.textContent?.trim() ?? null, pills: pills.length,
+        odds: bar ? bar.querySelectorAll("[data-fs-scenario]").length : 0, oddsText: bar?.querySelector('[data-testid="scenarios-fs-odds"]')?.textContent ?? "",
+        note: bar ? /not a forecast/.test(bar.textContent || "") : false, hide: !!bar?.querySelector('[data-testid="scenarios-fs-hide"]'),
+        candles: document.querySelectorAll('[data-sim="candle"]').length, tableH: document.querySelector('[data-testid="scenarios-table"]')?.getAttribute("data-h") ?? null,
+        pressed: document.querySelector('[data-testid="scenarios-show"]')?.getAttribute("aria-pressed") ?? null,
+        barBox: br ? { l: Math.round(br.left), r: Math.round(br.right), t: Math.round(br.top), b: Math.round(br.bottom) } : null, iw: innerWidth, ih: innerHeight,
+        docScroll: document.documentElement.scrollWidth,
+      };
+    });
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    const p = await c.newPage();
+    await openScenarios(p);
+    // SC-FS-1: one click — projection on and the chart full screen (native, or the Focus view), the bar inside the full-screen element.
+    await p.getByTestId("scenarios-show").click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="price-chart"]')?.dataset.fullscreen !== "off", null, { timeout: 5000 }).catch(() => null);
+    await p.waitForFunction(() => document.querySelectorAll('[data-sim="candle"]').length === 6, null, { timeout: 15000 }).catch(() => null);
+    const s1 = await fsState(p);
+    record("SC-FS-1", "Show on chart, in one click, turns the projection on and opens the chart full screen (native, or the Focus view); the scenarios bar sits inside the full-screen element with the 6 / 24 bars choice (6 selected), the three odds, \"not a forecast\" and Hide from chart",
+      (s1.mode === "native" || s1.mode === "focus") && s1.bar && (s1.mode !== "native" || s1.inFsEl) && s1.pills === 2 && s1.checked === "6 bars" && s1.odds === 3 && s1.note && s1.hide && s1.candles === 6 && s1.pressed === "true", s1);
+    // SC-FS-2: 6 → 24 in full screen: the bar and the selected pill stay on screen throughout; the panel follows (data-h 24) and the projection is redrawn.
+    const samples = await p.evaluate(() => new Promise((ok) => {
+      const out = [];
+      const read = () => { const bar = document.querySelector('[data-testid="scenarios-fs-bar"]'); const sel = bar?.querySelector('[data-testid="scenarios-h-fs"] [aria-checked="true"]'); return { bar: !!bar, sel: sel?.textContent?.trim() ?? null, n: document.querySelectorAll('[data-sim="candle"]').length, h: document.querySelector('[data-testid="scenarios-table"]')?.getAttribute("data-h") ?? null }; };
+      [...document.querySelectorAll('[data-testid="scenarios-h-fs"] [role="radio"]')].find((b) => b.textContent.trim() === "24 bars").click();
+      const t0 = performance.now();
+      const id = setInterval(() => { const r = read(); out.push(r); if ((r.n === 24 && r.h === "24") || performance.now() - t0 > 30000) { clearInterval(id); ok(out); } }, 50);
+    }));
+    const s2 = await fsState(p);
+    const throughout = samples.length > 0 && samples.every((x) => x.bar && x.sel === "24 bars");
+    record("SC-FS-2", "In full screen, choosing 24 bars keeps the scenarios bar and its selected pill on screen while the new horizon is computed, updates the panel (table data-h 24) and redraws 24 simulated candles, still full screen",
+      throughout && s2.tableH === "24" && s2.candles === 24 && s2.mode !== "off" && s2.odds === 3, { samples: samples.length, throughout, last: samples[samples.length - 1], s2: { ...s2, barBox: undefined } });
+    // SC-FS-3: Esc leaves full screen and keeps the projection in the sheet; full screen again shows the bar; Hide removes the projection and stays full screen.
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => document.querySelector('[data-testid="price-chart"]')?.dataset.fullscreen === "off", null, { timeout: 5000 }).catch(() => null);
+    await p.waitForTimeout(200);
+    const afterEsc = await fsState(p);
+    const sheetOpen = (await p.locator('[role="dialog"]').count()) > 0;
+    await p.getByTestId("chart-fullscreen").click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="price-chart"]')?.dataset.fullscreen !== "off", null, { timeout: 5000 }).catch(() => null);
+    const again = await fsState(p);
+    await p.getByTestId("scenarios-fs-hide").click();
+    await p.waitForFunction(() => document.querySelectorAll("[data-sim]").length === 0, null, { timeout: 10000 }).catch(() => null);
+    const hidden = await fsState(p);
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(300);
+    const end = await fsState(p);
+    record("SC-FS-3", "Esc leaves full screen and keeps the projection on in the sheet (Show stays pressed, sheet open); full screen again shows the bar; its Hide from chart removes the projection and the bar but keeps the chart full screen",
+      afterEsc.mode === "off" && afterEsc.candles === 24 && afterEsc.pressed === "true" && sheetOpen && again.mode !== "off" && again.bar
+        && hidden.mode !== "off" && !hidden.bar && hidden.candles === 0 && hidden.pressed === "false" && end.mode === "off",
+      { afterEsc: { mode: afterEsc.mode, candles: afterEsc.candles, pressed: afterEsc.pressed }, sheetOpen, again: { mode: again.mode, bar: again.bar }, hidden: { mode: hidden.mode, bar: hidden.bar, candles: hidden.candles, pressed: hidden.pressed }, end: end.mode });
+    await c.close();
+    // SC-FS-4: a 390 px phone — the same click opens full screen with the bar on screen and nothing wider than the screen.
+    const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await mockExchanges(cp);
+    const pp = await cp.newPage();
+    await openScenarios(pp);
+    await pp.getByTestId("scenarios-show").click();
+    await pp.waitForFunction(() => document.querySelector('[data-testid="price-chart"]')?.dataset.fullscreen !== "off", null, { timeout: 5000 }).catch(() => null);
+    // A phone-width chart buckets the simulated candles when zoomed out (as in SC-5), so any drawn candle counts here.
+    await pp.waitForFunction(() => document.querySelectorAll('[data-sim="candle"]').length > 0, null, { timeout: 15000 }).catch(() => null);
+    const ph = await fsState(pp);
+    const hideBox = await pp.getByTestId("scenarios-fs-hide").boundingBox().catch(() => null);
+    record("SC-FS-4", "390 px phone: Show on chart opens the chart full screen with the scenarios bar inside the screen (no sideways overflow), both horizon pills, the odds, the projection drawn (bucketed candles allowed, as in SC-5) and a Hide button at least 32 px tall",
+      ph.mode !== "off" && ph.bar && ph.pills === 2 && ph.odds === 3 && ph.candles >= 1 && ph.candles <= 6 && !!ph.barBox && ph.barBox.l >= 0 && ph.barBox.r <= ph.iw && ph.barBox.t >= 0 && ph.barBox.b <= ph.ih && !!hideBox && hideBox.height >= 32,
+      { ...ph, hideH: hideBox?.height ?? null });
+    await cp.close();
   }
 
   /* ===== v2.8.1 (ADR-0022): chart studies — SuperTrend arrows, Darvas boxes, Auto Fibonacci, Elliott impulse ===== */

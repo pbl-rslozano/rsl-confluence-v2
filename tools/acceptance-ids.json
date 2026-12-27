@@ -256,7 +256,11 @@
     "FG-3",
     "FG-4",
     "FG-5",
-    "FG-6"
+    "FG-6",
+    "SC-FS-1",
+    "SC-FS-2",
+    "SC-FS-3",
+    "SC-FS-4"
   ],
   "removals": []
 }

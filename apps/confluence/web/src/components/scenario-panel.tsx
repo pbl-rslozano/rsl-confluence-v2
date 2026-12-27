@@ -23,6 +23,8 @@ import {
 } from "@/lib/scenarios";
 import { explainScenarios, sampleLine, sheetNotes, type ExplainPart } from "@/lib/scenario-explain";
 import type { ChartProjection } from "@/lib/chart-geometry";
+import type { ScenarioAction } from "@/lib/scenario-view";
+import type { ScenarioFsOdds } from "@/components/scenario-fs-bar";
 import { RadioPills } from "@/components/ui/radio-pills";
 import { useRsl } from "@/rsl/RslContext";
 
@@ -63,20 +65,32 @@ export interface ScenarioAsset {
   context?: Partial<LedgerRow>;
 }
 
-export function ScenarioSection({ asset, formatPrice, onProjection }: {
+/** v2.11 (WP46): what the full-screen scenarios bar shows — the odds for the current horizon, or that they are being computed. */
+export interface ScenarioStatus {
+  pending: boolean;
+  odds: ScenarioFsOdds[] | null;
+  /** Not enough history for this horizon (the panel's "not enough" text). */
+  na: boolean;
+}
+
+/**
+ * v2.11 (WP46): the horizon and "shown" state live in the page (lib/scenario-view.ts) and are shared with the full-screen
+ * chart's scenarios bar. "Show on chart" calls `onShow`, which turns the projection on and opens the chart full screen in the
+ * same click; a different coin or timeframe takes the projection off (the page dispatches "asset").
+ */
+export function ScenarioSection({ asset, formatPrice, onProjection, horizon, show, onAction, onShow, onStatus }: {
   asset: ScenarioAsset;
   formatPrice: (p: number) => string;
   onProjection: (p: ChartProjection | null) => void;
+  horizon: ScHorizon;
+  show: boolean;
+  onAction: (a: ScenarioAction) => void;
+  onShow: () => void;
+  onStatus?: (s: ScenarioStatus) => void;
 }) {
   const { t } = useRsl();
   const [open, setOpen] = useState(false);
-  const [horizon, setHorizon] = useState<ScHorizon>(6);
-  const [show, setShow] = useState(false);
-
-  // A different coin (or timeframe) takes the projection off the chart.
   const assetKey = `${asset.src}|${asset.tf}|${asset.pair}`;
-  const [seenAsset, setSeenAsset] = useState(assetKey);
-  if (seenAsset !== assetKey) { setSeenAsset(assetKey); setShow(false); }
 
   const { klines } = asset;
   const enough = klines.length >= SC_MIN_BARS;
@@ -128,6 +142,15 @@ export function ScenarioSection({ asset, formatPrice, onProjection }: {
     return toProjection(result, (s) => labels[ALL_SCENARIOS.indexOf(s)]);
   }, [result, labelSig]);
   const emitted = open && show ? projection : null;
+
+  // v2.11 (WP46): the odds (or "computing") for the full-screen bar; reported only when they change.
+  const statusOdds: ScenarioFsOdds[] | null = result ? bucketsInOrder(result).map(({ id, bucket }) => ({ id, label: t(`sc.${id}`), p: result.odds.odds[bucket].p })) : null;
+  const statusNa = !enough || (!!shown && "na" in shown);
+  const statusNow: ScenarioStatus = { pending: !result && !statusNa, odds: statusOdds, na: statusNa };
+  const statusSig = JSON.stringify(statusNow);
+  const statusRef = useRef(statusNow);
+  useEffect(() => { statusRef.current = statusNow; });
+  useEffect(() => { onStatus?.(statusRef.current); }, [statusSig, onStatus]);
   useEffect(() => { onProjection(emitted); }, [emitted, onProjection]);
   useEffect(() => () => onProjection(null), [onProjection]);
 
@@ -195,7 +218,7 @@ export function ScenarioSection({ asset, formatPrice, onProjection }: {
               {notes.map((n) => <p key={n.key}>{render(n)}</p>)}
             </div>
           )}
-          <button type="button" data-testid="scenarios-show" aria-pressed={show} onClick={() => setShow(!show)}
+          <button type="button" data-testid="scenarios-show" aria-pressed={show} onClick={() => (show ? onAction({ type: "hide" }) : onShow())}
             className={`rsl-touch min-h-8 rounded-md border px-2 text-xs ${show ? "border-cyan-400 bg-cyan-500/10 text-cyan-200" : "border-zinc-700 text-zinc-300"}`}>
             {t(show ? "sc.hideFromChart" : "sc.showOnChart")}
           </button>
@@ -208,7 +231,7 @@ export function ScenarioSection({ asset, formatPrice, onProjection }: {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-zinc-500">{t("sc.horizon")}</span>
           <RadioPills testId="scenarios-h" label={t("sc.horizon")} value={horizon}
-            options={SC_HORIZONS.map((h) => ({ value: h as ScHorizon, label: t("sc.h", { h }) }))} onChange={setHorizon} />
+            options={SC_HORIZONS.map((h) => ({ value: h as ScHorizon, label: t("sc.h", { h }) }))} onChange={(h) => onAction({ type: "horizon", h })} />
         </div>
         {content}
       </div>
@@ -218,7 +241,7 @@ export function ScenarioSection({ asset, formatPrice, onProjection }: {
   return (
     <section data-testid="scenarios-section" className="rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2.5 text-xs">
       <button type="button" data-testid="scenarios-toggle" aria-expanded={open} aria-controls="scenarios-body"
-        onClick={() => { if (open) setShow(false); setOpen(!open); }}
+        onClick={() => { if (open) onAction({ type: "hide" }); setOpen(!open); }}
         className="flex w-full items-center justify-between gap-2 text-start">
         <span className="flex items-center gap-2">
           <Shuffle className="h-4 w-4 text-cyan-400" aria-hidden />
