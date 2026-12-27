@@ -5952,6 +5952,107 @@ async function hdPinnedBoxes(w, h, lang) {
           && collapsed.panels === 0 && Math.abs(collapsed.top1 - collapsed.top0) <= 2 && unavailable && fits && phone && staleOk && oneRow.history === 0 && !oneRow.caption && oneRow.readoutOk && histOk,
         { open: { ...open, text: undefined }, below, gaugeOk, oneRequest, reloaded, collapsed, narrow, phone, stale, staleOk, oneRow, histOk, summary, unavailable, badText: (badText || "").slice(0, 120) });
     }
+    /* v2.11 (WP47): FG-3 values above the bars (1366 px), FG-4 thinned at 360 px, FG-5 RTL, FG-6 the smaller panel (owner, 27 Dec 2026) */
+    /* acceptance-ids: FG-3, FG-4, FG-5, FG-6 */
+    {
+      const { c, p } = await fngContext();
+      await p.getByTestId("fng-toggle").click();
+      await p.getByTestId("fng-gauge").waitFor({ timeout: 10000 });
+      await p.waitForTimeout(600);
+      // Bars and labels: each label's centre against its bar's centre (same data-day), and the value in the bar's <title>.
+      const read = () => p.evaluate(() => {
+        const bars = [...document.querySelectorAll('[data-testid="fng-history"] rect[data-day]')].map((r) => {
+          const b = r.getBoundingClientRect();
+          return { day: r.dataset.day, cx: b.left + b.width / 2, value: Number((r.querySelector("title")?.textContent || "").split(": ").pop()) };
+        });
+        const row = document.querySelector('[data-testid="fng-values"]');
+        const labels = row ? [...row.querySelectorAll("[data-day]")].map((e) => { const b = e.getBoundingClientRect(); return { day: e.dataset.day, text: (e.textContent || "").trim(), cx: b.left + b.width / 2, l: b.left, r: b.right, font: parseFloat(getComputedStyle(e).fontSize) }; }) : [];
+        const sw = [...document.querySelectorAll('[data-testid="fng-values-switch"]')].filter((e) => e.getClientRects().length > 0);
+        const panel = document.querySelector('[data-testid="fng-panel"]'), rr = row?.getBoundingClientRect();
+        const inside = !row || [...row.querySelectorAll("[data-day]")].every((e) => { const b = e.getBoundingClientRect(); return b.left >= rr.left - 0.5 && b.right <= rr.right + 0.5; });
+        const overflow = panel ? panel.scrollWidth - panel.clientWidth : 0;
+        return { bars, labels, inside, overflow, rowHidden: row ? row.getAttribute("aria-hidden") : null, switches: sw.length, checked: sw[0]?.getAttribute("aria-checked") ?? null, name: sw[0] ? (sw[0].textContent || "").trim() : "", described: sw[0] ? (document.getElementById(sw[0].getAttribute("aria-describedby") || "")?.textContent || "") : "" };
+      });
+      const judge = (v, all) => {
+        const bad = [];
+        const byDay = Object.fromEntries(v.bars.map((b) => [b.day, b]));
+        for (const l of v.labels) {
+          const b = byDay[l.day];
+          if (!b) { bad.push(`label ${l.day} has no bar`); continue; }
+          if (l.text !== String(Math.round(b.value)) || /%/.test(l.text)) bad.push(`${l.day}: "${l.text}" vs ${b.value}`);
+          // Centred over its bar (± 2 px); the outermost labels may move inward to stay in the row, but still cover their bar's centre.
+          if (Math.abs(l.cx - b.cx) > 2 && !(l.l <= b.cx && b.cx <= l.r && Math.abs(l.cx - b.cx) <= 6)) bad.push(`${l.day}: centre ${l.cx.toFixed(1)} vs bar ${b.cx.toFixed(1)}`);
+          if (l.font < 11) bad.push(`${l.day}: ${l.font}px`);
+        }
+        const sorted = [...v.labels].sort((a, b) => a.l - b.l);
+        for (let k = 1; k < sorted.length; k++) if (sorted[k].l < sorted[k - 1].r) bad.push(`overlap ${sorted[k - 1].day}/${sorted[k].day}`);
+        const newest = v.bars.map((b) => b.day).sort().pop();
+        if (!v.labels.some((l) => l.day === newest)) bad.push("newest not labelled");
+        if (all && v.labels.length !== v.bars.length) bad.push(`${v.labels.length} labels for ${v.bars.length} bars`);
+        if (v.rowHidden !== "true") bad.push("value row not aria-hidden");
+        if (!v.inside) bad.push("a label sticks out of the value row");
+        if (v.overflow > 1) bad.push(`panel scrolls sideways by ${v.overflow} px`);
+        return bad;
+      };
+      // FG-6 first, at rest (switch off): the smaller panel from sm up.
+      const size = await p.evaluate(() => {
+        const panel = document.querySelector('[data-testid="fng-panel"]'), g = document.querySelector('[data-testid="fng-gauge"]');
+        const h2 = document.getElementById("fng-title"), facts = document.querySelector('[data-testid="fng-title-facts"]');
+        const gr = g.getBoundingClientRect(), hr = h2.getBoundingClientRect(), fr = facts?.getBoundingClientRect();
+        const texts = [...g.querySelectorAll("text")].filter((e) => getComputedStyle(e).display !== "none").map((e) => Number(e.getAttribute("font-size")) * gr.width / 320);
+        const fcs = facts ? getComputedStyle(facts) : null;
+        const lh = fcs ? (parseFloat(fcs.lineHeight) || parseFloat(fcs.fontSize) * 1.5) : 0;
+        return { panelH: panel.getBoundingClientRect().height, gaugeW: gr.width, gaugeH: gr.height, texts, factsShown: !!fr && fr.width > 0 && fcs.display !== "none",
+          factsHidden: facts?.getAttribute("aria-hidden"), factsH: fr?.height ?? 0, lh, centreGap: fr ? Math.abs((fr.top + fr.bottom) / 2 - (hr.top + hr.bottom) / 2) : 99,
+          factsText: (facts?.textContent || "").trim(), aria: g.getAttribute("aria-label") };
+      });
+      const sizeOk = size.gaugeW <= 160.5 && size.texts.length >= 1 && size.texts.every((f) => f >= 11) && size.factsShown && size.factsHidden === "true"
+        && size.factsH <= size.lh + 1 && size.centreGap <= 2 && /Extreme Fear · Updated /.test(size.factsText) && size.panelH <= 190
+        && /\b10\b/.test(size.aria || "") && /Extreme Fear/.test(size.aria || "");
+      record("FG-6", "Smaller Fear & Greed panel (owner, 27 Dec 2026) at 1366 px: gauge ≤ 160 px wide showing only the value (every visible gauge text ≥ 11 px rendered); band and date on the title line beside the heading, aria-hidden, on one line (the gauge's label still carries value, band and date); panel ≤ 190 px tall",
+        sizeOk, { ...size, texts: size.texts.map((f) => +f.toFixed(1)), panelH: +size.panelH.toFixed(1) });
+      // FG-3: off by default; the switch's hit area; on → one label per bar; remembered across a reload.
+      const off = await read();
+      const sw = p.locator('[data-testid="fng-values-switch"]').filter({ visible: true });
+      const hit = await sw.evaluate((el) => {
+        const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const at = (dx, dy) => { const e = document.elementFromPoint(x + dx, y + dy); return !!e && (e === el || el.contains(e)); };
+        return { c: at(0, 0), up: at(0, -11), down: at(0, 11), left: at(-11, 0), right: at(11, 0) };
+      });
+      await sw.click();
+      await p.waitForTimeout(300);
+      const on = await read();
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.getByTestId("fng-gauge").waitFor({ timeout: 15000 });
+      await p.waitForTimeout(800);
+      const again = await read();
+      const fg3bad = [...judge(on, true), ...(off.labels.length ? ["labels shown while off"] : []), ...(off.checked !== "false" ? [`off state ${off.checked}`] : []),
+        ...(on.checked !== "true" ? [`on state ${on.checked}`] : []), ...(again.checked !== "true" || again.labels.length !== 31 ? ["not remembered"] : []),
+        ...(Object.values(hit).every(Boolean) ? [] : [`hit ${JSON.stringify(hit)}`]), ...(off.switches !== 1 ? [`${off.switches} visible switches`] : []),
+        ...(/Show values/.test(off.name) && /Index value, 0–100/.test(off.described) ? [] : [`name "${off.name}" / "${off.described}"`])];
+      record("FG-3", "Fear & Greed \"Show values\": off by default (no labels); one visible switch named \"Show values\" with help \"Index value, 0–100\" and a hit area of 24 × 24 (centre and ± 11 px both ways); on at 1366 px: one label per bar, the integer value of its bar (no %), centred over it (the outermost may move inward but still cover it), ≥ 11 px, no overlap, inside the row and no sideways scroll, hidden from screen readers; remembered after a reload",
+        fg3bad.length === 0, fg3bad.length ? fg3bad.slice(0, 10).join(" | ") : `${on.labels.length} labels`);
+      // FG-4: 360 px (phone layout): the switch is the phone copy; labels thinned, newest shown, no overlap.
+      await p.setViewportSize({ width: 360, height: 740 });
+      await p.waitForTimeout(600);
+      const narrow = await read();
+      const fg4bad = [...judge(narrow, false), ...(narrow.labels.length >= 31 || narrow.labels.length < 2 ? [`${narrow.labels.length} labels`] : []), ...(narrow.switches !== 1 || narrow.checked !== "true" ? [`switch ${narrow.switches}/${narrow.checked}`] : [])];
+      record("FG-4", "Fear & Greed values at 360 px: one visible switch (on), labels thinned (fewer than 31), each equal to its bar's value and centred over it, the newest shown, none overlapping, inside the row, no sideways scroll",
+        fg4bad.length === 0, fg4bad.length ? fg4bad.slice(0, 10).join(" | ") : `${narrow.labels.length} labels`);
+      // FG-5: right-to-left (Arabic, a draft language here): labels follow the mirrored bars, newest on the left.
+      await p.setViewportSize({ width: 1366, height: 768 });
+      await p.getByRole("button", { name: /^Language:|^اللغة/ }).click();
+      await p.locator("#rsl-lang-ar").click();
+      await p.waitForFunction(() => document.documentElement.dir === "rtl");
+      await p.waitForTimeout(600);
+      const rtl = await read();
+      const order = [...rtl.labels].sort((a, b) => a.cx - b.cx).map((l) => l.day);
+      const fg5bad = [...judge(rtl, true), ...(order.length && order[0] === rtl.bars.map((b) => b.day).sort().pop() ? [] : ["newest is not on the left"]),
+        ...(order.every((d, k) => k === 0 || d < order[k - 1]) ? [] : ["labels not newest → oldest from left to right"])];
+      record("FG-5", "Fear & Greed values in a right-to-left language: every label over its own (mirrored) bar with its value, newest on the left, so the row reads oldest → newest in reading order",
+        fg5bad.length === 0, fg5bad.length ? fg5bad.slice(0, 10).join(" | ") : `${rtl.labels.length} labels`);
+      await c.close();
+    }
   }
   } // end of the full run (skipped with --ds-only / --hd-only / --bk-only)
   /* ===== v2.8 WP28: Cloud backup (encrypted) in About → Settings — the gateway is mocked on http://127.0.0.1:8787 (as RD-9) ===== */
