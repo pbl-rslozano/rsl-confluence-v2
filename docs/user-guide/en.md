@@ -725,7 +725,7 @@ USDT (default) or USDC pairs.
 - Peso prices are always fetched live. The web app's offline copy never stores them, so a scan never shows old Coins.ph prices as current.
 - Coins.ph is never offered under **API** — there is no account connection for it — and its peso pairs are not proposed in paper trading (the paper account is in USDT).
 
-![The PH premium in the detail sheet.](images/coinsph-detail.webp)
+![A Coins.ph peso pair in the detail sheet.](images/coinsph-detail.webp)
 
 ## 9. Watchlists, filters, saved scans and scoring profiles
 ### Watch field
@@ -1313,8 +1313,9 @@ Without a connection the last scan stays on screen and the footer shows **Offlin
 | Ctrl/⌘ + R | Desktop app | Refresh |
 | Ctrl/⌘ + , | Desktop app | Open About (settings) |
 | Ctrl/⌘ + E | Desktop app | Open About to export a backup |
+| F1 or ? | Anywhere except in fields and open dialogs | Open the user manual and FAQ (v2.11) |
 
-The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (Contact developer…, About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live.
+The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (User manual, F1; Contact developer…; About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live.
 
 ## 20. Troubleshooting
 | Problem | What to do |
@@ -1379,6 +1380,14 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 | **Reference rate** | An official or central-bank mid rate published for information; not a rate you can trade at. |
 
 ## 22. Help
+<!-- wp:WP48 -->
+<a id="wp48"></a>
+**Help Centre (v2.11).** This user manual and a list of frequently asked questions are built into the app and work
+offline. Open them with the **?** button in the header (after About), **About → User manual & FAQ**, the desktop menu
+**Help → User manual**, or the **F1** or **?** key (not while you are typing in a field). The Help Centre has two tabs,
+**User manual** and **FAQ**, a contents list, and a search box that finds words in both. Links inside it jump to the
+section they name; it never opens a web page.
+
 ✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 
 ---

@@ -457,6 +457,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs scenario-view.test.mjs",
    "wp": "WP46"
+  },
+  {
+   "id": "apps/confluence/web#test:help-md",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs help-md.test.mjs",
+   "wp": "WP48"
   }
  ],
  "removals": [
