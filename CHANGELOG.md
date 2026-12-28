@@ -18,6 +18,11 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   stays while a new horizon is computed. Esc keeps the projection in the sheet; Hide removes it and stays full screen.
   New `test:scenario-view`; acceptance SC-FS-1 … SC-FS-4; SC-3, SC-4, RV-2 and RV-3 now leave full screen after Show,
   assertions unchanged.
+- **WP48 — Help Centre:** the full user manual and a new FAQ (35 questions) inside the app, offline, with a contents list
+  and search; opened from the header's Help button, About → User manual & FAQ, the desktop menu Help → User manual and
+  the F1 or ? key. Built at build time from docs/user-guide (never as HTML; no web links). The manual's 25 pictures, never
+  in the repository before, are captured on sample data. New `test:help-md`, `test:help-search`; acceptance HELP-1 …
+  HELP-4; the HD-1 header baseline includes the new button.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 

@@ -781,6 +781,9 @@ function dsCompare(base, now, prefix = "") {
 // reader announces. Pinned like DS-1: time zone Asia/Riyadh (Auto = SAR), en-US locale, dark colour scheme.
 const HD_RIBBON = '[data-testid="header-controls"], header > div.mx-auto > div:first-child';
 const HD_ROW_TOLERANCE_PX = 4;
+// v2.11 (WP48, owner request 27 Dec 2026, spec §WP48): the Help button after About is added to the desktop names and to
+// the 1024 px boxes. At 1024 px the third (right-aligned) row's nine controls before it move 44 px towards the start (the
+// new 38 px button plus its 6 px gap), measured and checked to be the only change (sizes, rows, titles identical).
 // "Before" = this branch's base build (2422d8d, WP29 Fear & Greed), measured with hdMeasure on 16 Nov 2026 before the
 // header change (ru and the 1024 px boxes added for the review the same day, measured from the same 2422d8d build). The reversal-alert count is live, so that one name is compared as <alerts>; the three theme radios
 // (≥ 1280 px only) are compared as one <theme> entry, which the cycling theme button must fill in the same place.
@@ -794,19 +797,19 @@ const HD1_BEFORE = {
   // hdPinnedBoxes in the DS pinned environment (text masked) from the 2422d8d build; @env as in the DS baselines.
   boxes1024: {
     "@env": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono"},
-    en: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [364, 89, 72, 32, 1], [442, 89, 72, 32, 0], [520, 89, 38, 32, 0], [564, 89, 38, 32, 1], [608, 89, 38, 32, 1], [652, 89, 38, 32, 0], [696, 89, 59, 32, 0], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
-    de: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [364, 89, 72, 32, 1], [442, 89, 72, 32, 0], [520, 89, 38, 32, 0], [564, 89, 38, 32, 1], [608, 89, 38, 32, 1], [652, 89, 38, 32, 0], [696, 89, 59, 32, 0], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
-    ar: [[698, 10, 150, 36, 0], [542, 10, 150, 36, 0], [444, 10, 92, 36, 0], [310, 10, 128, 36, 0], [212, 10, 92, 36, 0], [110, 10, 96, 36, 0], [29, 12, 75, 32, 1], [965, 56, 47, 32, 0], [913, 56, 47, 32, 0], [831, 56, 75, 32, 0], [778, 56, 47, 32, 0], [644, 56, 128, 32, 0], [494, 56, 144, 32, 0], [442, 56, 47, 32, 0], [591, 94, 73, 32, 1], [512, 94, 73, 32, 0], [468, 94, 38, 32, 0], [424, 94, 38, 32, 1], [380, 94, 38, 32, 1], [336, 94, 38, 32, 0], [271, 94, 59, 32, 0], [227, 94, 38, 32, 1], [183, 94, 38, 32, 1], [148, 97, 26, 26, 1], [122, 97, 26, 26, 1], [96, 97, 26, 26, 1], [12, 94, 75, 32, 0]],
-    ru: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [364, 89, 72, 32, 1], [442, 89, 72, 32, 0], [520, 89, 38, 32, 0], [564, 89, 38, 32, 1], [608, 89, 38, 32, 1], [652, 89, 38, 32, 0], [696, 89, 59, 32, 0], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
+    en: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
+    de: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
+    ar: [[698, 10, 150, 36, 0], [542, 10, 150, 36, 0], [444, 10, 92, 36, 0], [310, 10, 128, 36, 0], [212, 10, 92, 36, 0], [110, 10, 96, 36, 0], [29, 12, 75, 32, 1], [965, 56, 47, 32, 0], [913, 56, 47, 32, 0], [831, 56, 75, 32, 0], [778, 56, 47, 32, 0], [644, 56, 128, 32, 0], [494, 56, 144, 32, 0], [442, 56, 47, 32, 0], [635, 94, 73, 32, 1], [556, 94, 73, 32, 0], [512, 94, 38, 32, 0], [468, 94, 38, 32, 1], [424, 94, 38, 32, 1], [380, 94, 38, 32, 0], [315, 94, 59, 32, 0], [271, 94, 38, 32, 1], [227, 94, 38, 32, 1], [183, 94, 38, 32, 1], [148, 97, 26, 26, 1], [122, 97, 26, 26, 1], [96, 97, 26, 26, 1], [12, 94, 75, 32, 0]],
+    ru: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
   },
 
   // accessible names in DOM (= keyboard) order: desktop = every width ≥ 640 px (identical at 1024–1920 px), phone = 390 px
   names: {
     desktop: {
-      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
-      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
-      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
-      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
+      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
+      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
+      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة: دليل المستخدم والأسئلة الشائعة (F1)", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
+      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help: user manual and FAQ (F1)", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
     },
     phone: {
       en: ["button: Personal — Workspace: rsLozano — Personal trading desk", "combobox: Timeframe", "combobox: Data source", "button: More controls", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: Language: English", "button: Refresh"],
@@ -7533,6 +7536,140 @@ async function hdPinnedBoxes(w, h, lang) {
     record("HD-1", "Header control ribbon: exactly 2 rows at 1280/1366/1440/1920 px in en, de, ar and ru, and at 1280 px in ru/de/fr with a 24-character workspace name; every control kept with its accessible name in keyboard = visual order (theme radios → one button cycling System → Light → Dark); icon buttons have hover (title) and keyboard-focus tooltips, not announced twice; nothing overflows; at 1024 px every control box (±1 px, DS pinned environment, text masked) and title state unchanged; 1024 and 390 px header height, row count and names unchanged",
       bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { rows: ev, theme: more.cycle.map((x) => x.current).join(" → "), focusTips: more.focusTips.length });
   }
+  /* ===== v2.11 (WP48): in-app Help Centre — user manual and FAQ, offline ===== */
+  /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-4 */
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
+    const helpOpen = (p) => p.getByTestId("help-centre").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    const helpClose = async (p) => { await p.keyboard.press("Escape"); await p.getByTestId("help-centre").waitFor({ state: "detached", timeout: 5000 }).catch(() => null); };
+    const c = await newContext(browser);
+    await mockExchanges(c);
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p);
+    await waitRows(p);
+    // HELP-1: four ways in; never while typing; Esc returns focus; a contents click lands on its heading.
+    const ways = {};
+    await p.getByTestId("help-open").click();
+    ways.header = await helpOpen(p);
+    await p.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
+    await helpClose(p);
+    ways.focusBack = await p.evaluate(() => document.activeElement?.getAttribute("data-testid") === "help-open");
+    await p.getByRole("button", { name: /^About$/ }).first().click();
+    await p.getByTestId("help-about-open").click();
+    ways.about = await helpOpen(p);
+    await helpClose(p);
+    await p.mouse.click(5, 300);
+    await p.keyboard.press("F1");
+    ways.f1 = await helpOpen(p);
+    // A contents click scrolls the panel to that section.
+    await p.getByTestId("help-toc").getByRole("button", { name: "12. Paper trading" }).click();
+    await p.waitForTimeout(400);
+    ways.tocLanded = await p.evaluate(() => {
+      const panel = document.querySelector('[data-testid="help-panel"]'), h = panel?.querySelector('[data-help-id="12-paper-trading"]');
+      return !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) < 40;
+    });
+    await helpClose(p);
+    await p.mouse.click(5, 300);
+    await p.keyboard.press("Shift+Slash");
+    ways.question = await helpOpen(p);
+    await helpClose(p);
+    await p.getByRole("textbox", { name: /Filter table/i }).first().click();
+    await p.keyboard.type("?");
+    ways.notWhileTyping = !(await p.getByTestId("help-centre").count());
+    await p.getByRole("textbox", { name: /Filter table/i }).first().fill("");
+    record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section",
+      Object.values(ways).every(Boolean), ways);
+    // HELP-2: search finds a manual term and an FAQ term; a result shows its text.
+    await p.getByTestId("help-open").click();
+    await helpOpen(p);
+    await p.getByTestId("help-search").fill("kill switch");
+    const manualHit = await p.locator('[data-testid="help-results"] button[data-kind="manual"]').count();
+    await p.getByTestId("help-search").fill("passphrase");
+    const faqHits = p.locator('[data-testid="help-results"] button[data-kind="faq"]');
+    const faqHit = await faqHits.count();
+    await faqHits.first().click();
+    await p.waitForTimeout(400);
+    const shown = await p.evaluate(() => {
+      const panel = document.querySelector('[data-testid="help-panel"]');
+      const h = [...(panel?.querySelectorAll("[data-help-id]") ?? [])].find((e) => /passphrase/i.test(e.textContent || ""));
+      const tab = document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected");
+      return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom };
+    });
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase); choosing the FAQ result shows that question in the FAQ tab",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible, { manualHit, faqHit, ...shown });
+    await helpClose(p);
+    await c.close();
+
+    // HELP-3: after one online visit, with every request refused, the Help Centre opens and search works.
+    const co = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await mockExchanges(co);
+    const po = await co.newPage();
+    await po.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(po);
+    await waitRows(po);
+    const swReady = await po.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return false;
+      await navigator.serviceWorker.ready;
+      for (let k = 0; k < 40; k++) {
+        const hit = await caches.match("./help/content.json"), img = await caches.match("./help/about.webp");
+        if (hit && img) return true;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return false;
+    }).catch(() => false);
+    // The page is controlled by the service worker after its first visit (clients.claim). Then the browser goes offline
+    // and the Help Centre is opened for the first time in this page, so its content can only come from the offline cache.
+    const controlled = await po.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 }).then(() => true, () => false);
+    await co.setOffline(true);
+    await po.mouse.click(5, 300);
+    await po.keyboard.press("F1");
+    const offOpen = await helpOpen(po);
+    await po.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
+    await po.getByTestId("help-search").fill("kill switch").catch(() => null);
+    const offHits = await po.locator('[data-testid="help-results"] button').count();
+    const offImg = await po.evaluate(async () => !!(await caches.match("./help/paper.webp"))).catch(() => false);
+    record("HELP-3", "After one online visit, with the browser offline (every network request fails), the Help Centre opens for the first time from the offline cache, shows the manual and search works; its pictures are precached",
+      swReady && controlled && offOpen && offHits > 0 && offImg, { swReady, controlled, offOpen, offHits, offImg });
+    await co.close();
+
+    // HELP-4: a 390 px phone (from More controls) and a right-to-left interface: the text stays English, left to right; axe clean.
+    const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await mockExchanges(cp);
+    const pp = await cp.newPage();
+    await pp.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(pp);
+    await waitRows(pp);
+    await pp.getByTestId("more-controls").first().click();
+    await pp.getByTestId("help-open").filter({ visible: true }).first().click();
+    const phOpen = await helpOpen(pp);
+    const ph = await pp.evaluate(() => {
+      const d = document.querySelector('[data-testid="help-centre"]'), panel = document.querySelector('[data-testid="help-panel"]');
+      const r = d.getBoundingClientRect();
+      return { fits: r.left >= 0 && r.right <= innerWidth + 0.5, lang: panel.getAttribute("lang"), dir: panel.getAttribute("dir"), sideways: panel.scrollWidth - panel.clientWidth };
+    });
+    await helpClose(pp);
+    await cp.close();
+    const cr = await newContext(browser);
+    await mockExchanges(cr);
+    const pr = await cr.newPage();
+    await pr.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(pr);
+    await waitRows(pr);
+    await pr.getByRole("button", { name: /^Language:/ }).click();
+    await pr.locator("#rsl-lang-ar").click();
+    await pr.waitForFunction(() => document.documentElement.dir === "rtl");
+    await pr.getByTestId("help-open").click();
+    const rtlOpen = await helpOpen(pr);
+    await pr.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
+    const rtl = await pr.evaluate(() => { const panel = document.querySelector('[data-testid="help-panel"]'); return { page: document.documentElement.dir, lang: panel.getAttribute("lang"), dir: getComputedStyle(panel).direction }; });
+    await pr.addScriptTag({ content: AXE });
+    const axeH = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
+    await cr.close();
+    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue",
+      phOpen && ph.fits && ph.sideways <= 1 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
+      { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
+  }
+
   /* ===== v2.11 (WP45): a round gradient plate behind every asset logo, the same in both themes ===== */
   /* acceptance-ids: LOGO-1 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
@@ -7571,13 +7708,13 @@ async function hdPinnedBoxes(w, h, lang) {
       bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : tones.join(", "));
     await c.close();
   }
-  /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 item 9) */
+  /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 items 9 and 11) */
   if (!HD_ONLY && !BK_ONLY) {
     const baseFile = path.join(__dirname, "baselines", "ds-1.json");
     const base = fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, "utf8")) : null;
     const now = await ds1Snapshot();
     const diffs = base ? [...dsEnvDiffs(base["@env"], now["@env"]), ...dsCompare(base, now)] : ["no baseline"];
-    record("DS-1", `Main screen at rest: header, controls, list toolbar, columns, rows and footer within ±${DS_TOLERANCE_PX} px of the baseline (v2.7.0; re-captured 16 Nov 2026 for the two-line header, spec §3 item 9); default colours unchanged (text masked, clock frozen, FX mocked)`,
+    record("DS-1", `Main screen at rest: header, controls, list toolbar, columns, rows and footer within ±${DS_TOLERANCE_PX} px of the baseline (v2.7.0; re-captured 16 Nov 2026 for the two-line header, spec §3 item 9, and 28 Dec 2026 for the Help button, item 11); default colours unchanged (text masked, clock frozen, FX mocked)`,
       diffs.length === 0, diffs.length ? diffs.slice(0, 12).join(" | ") : `${Object.keys(now.boxes).length} boxes`);
   }
   if (!HD_ONLY && !BK_ONLY) {

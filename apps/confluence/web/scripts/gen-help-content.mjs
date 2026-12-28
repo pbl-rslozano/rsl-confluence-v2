@@ -26,7 +26,8 @@ for (const b of md.toBlocks(faq)) {
 }
 
 const out = { manual: { version, sha256: sha(en), blocks: md.toBlocks(en) }, faq: { sha256: sha(faq), items } };
-writeFileSync(join(web, "src", "lib", "help-content.generated.json"), JSON.stringify(out) + "\n");
+const json = JSON.stringify(out) + "\n";
+writeFileSync(join(web, "src", "lib", "help-content.generated.json"), json);
 
 // Images referenced by the manual → public/help/ (only those, so nothing stale ships).
 const used = new Set([...en.matchAll(/!\[[^\]]*\]\(images\/([^)\s]+)\)/g)].map((m) => m[1]));
@@ -38,5 +39,9 @@ for (const f of used) {
   const from = join(docs, "images", f);
   if (existsSync(from)) copyFileSync(from, join(dest, f)); else missing.push(f);
 }
+// The app loads the same file from its own help/ folder on first open (kept out of the main bundle, precached by sw.js).
+writeFileSync(join(dest, "content.json"), json);
+// sw.js precaches the files listed here at install, so the manual (text and pictures) works offline from the start.
+writeFileSync(join(dest, "files.json"), JSON.stringify(["content.json", ...[...used].sort()]) + "\n");
 console.log(`help content: manual ${out.manual.blocks.length} blocks, FAQ ${items.length} items, ${used.size - missing.length}/${used.size} images` + (missing.length ? ` (missing: ${missing.join(", ")})` : ""));
 void readdirSync;

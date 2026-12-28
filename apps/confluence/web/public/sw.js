@@ -27,11 +27,20 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_URLS)),
+      .then((cache) => cache.addAll(SHELL_URLS).then(() => precacheHelp(cache))),
     // v2.5.1: no automatic skipWaiting — a new version waits until the user chooses "Reload to update"
     // (or every tab closes), so a running session never switches code underneath the user.
   );
 });
+
+// v2.11 (WP48): the Help Centre's manual, FAQ and pictures (listed by scripts/gen-help-content.mjs in help/files.json) are
+// precached so they work offline from the first visit. Best effort: a failure here never stops the app from installing.
+function precacheHelp(cache) {
+  return fetch("./help/files.json")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((files) => cache.addAll(files.filter((f) => /^[\w.-]+$/.test(f)).map((f) => `./help/${f}`)))
+    .catch(() => undefined);
+}
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();

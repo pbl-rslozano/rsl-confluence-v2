@@ -463,6 +463,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs help-md.test.mjs",
    "wp": "WP48"
+  },
+  {
+   "id": "apps/confluence/web#test:help-search",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs help-search.test.mjs",
+   "wp": "WP48"
   }
  ],
  "removals": [

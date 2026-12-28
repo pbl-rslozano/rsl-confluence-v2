@@ -80,6 +80,7 @@ try {
   const sha = (x) => createHash("sha256").update(x).digest("hex");
   ok("generated JSON matches the current en.md and faq.md (run scripts/gen-help-content.mjs)", gen.manual.sha256 === sha(en) && gen.faq.sha256 === sha(faq),
     `${gen.manual.sha256?.slice(0, 8)} / ${gen.faq.sha256?.slice(0, 8)}`);
+  ok("public/help/content.json is the same file the app loads", readFileSync(join(process.cwd(), "public", "help", "content.json"), "utf8") === readFileSync(join(process.cwd(), "src", "lib", "help-content.generated.json"), "utf8"));
   ok("generated manual blocks equal a fresh conversion", J(gen.manual.blocks) === J(toBlocks(en)));
   ok("FAQ: 30–40 questions, each with an id and an answer", gen.faq.items.length >= 30 && gen.faq.items.length <= 40 && gen.faq.items.every((i) => i.id && i.q && i.a.length), String(gen.faq.items.length));
   const imgs = [...en.matchAll(/!\[[^\]]*\]\(images\/([^)\s]+)\)/g)].map((m) => m[1]);
