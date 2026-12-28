@@ -2,7 +2,7 @@
 // Run: npm run test:help-search   (node scripts/run-engine-tests.mjs help-search.test.mjs)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildIndex, search, sections } from "./help-search.ts";
+import { buildIndex, markParts, search, sections } from "./help-search.ts";
 
 let passed = 0;
 let failed = 0;
@@ -25,6 +25,12 @@ try {
   ok("at most 50 results", search(idx, "the").length <= 50 && search(idx, "the").length > 0);
   ok("FAQ hits come before manual hits", (() => { const r = search(idx, "backup"); const f = r.findIndex((x) => x.kind === "manual"); return r.slice(f).every((x) => x.kind === "manual") && r[0].kind === "faq"; })());
   ok("regex characters are searched literally", search(idx, "(v2.8)").length > 0 && search(idx, ".*").length === 0);
+  // Final review I-3: search matches are highlighted (spec: "matches highlighted").
+  const mp = markParts("Set a Passphrase, then type the passphrase again", "passphrase");
+  ok("markParts marks every case-insensitive match and keeps the text", mp.map((p) => p.text).join("") === "Set a Passphrase, then type the passphrase again"
+    && mp.filter((p) => p.mark).map((p) => p.text).join("|") === "Passphrase|passphrase", JSON.stringify(mp));
+  ok("markParts treats the query literally and ignores < 2 characters", markParts("a+b (c)", "+b (").filter((p) => p.mark).length === 1
+    && markParts("abc", "a").every((p) => !p.mark), JSON.stringify(markParts("a+b (c)", "+b (")));
 } catch (e) {
   failed++;
   console.log(`  FAIL unexpected error: ${e?.stack ?? e}`);

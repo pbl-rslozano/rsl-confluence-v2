@@ -145,6 +145,8 @@
   "help.search": "Search the manual and FAQ",
   "help.contents": "Contents",
   "help.noResults": "No results for “{value}”.",
+  "help.results": "Results: {n}",
+  "help.top": "Back to top",
   "help.loading": "Loading the manual…",
   "help.loadFailed": "The manual could not be loaded. Open the app once while online, then it works offline.",
   "help.close": "Close",

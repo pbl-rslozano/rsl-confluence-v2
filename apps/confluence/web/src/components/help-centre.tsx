@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { HelpBlocks } from "@/components/help-blocks";
-import { buildIndex, search, sections, type HelpContent } from "@/lib/help-search";
+import { buildIndex, markParts, search, sections, type HelpContent } from "@/lib/help-search";
 import { onHelpRequest } from "@/lib/help-request";
 import { BUILD_INFO } from "@/lib/build-info";
 import { useRsl } from "@/rsl/RslContext";
@@ -57,6 +57,7 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
   const [jumpTick, setJumpTick] = useState(0);
   const panel = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const tocMobile = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -89,6 +90,20 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
   }, [faqIds, go]);
 
   const searching = query.trim().length >= 2;
+  const showToc = tab === "manual" && !searching && toc.length > 0;
+  const tocList = (
+    <ul lang="en" dir="ltr" className="space-y-0.5 text-sm">
+      {toc.map((s) => (
+        <li key={s.id}>
+          <button type="button" onClick={() => { if (tocMobile.current) tocMobile.current.open = false; go("manual", s.id); }}
+            className="w-full rounded px-1.5 py-1 text-start text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50">{s.title}</button>
+        </li>
+      ))}
+    </ul>
+  );
+  // Final review I-2: announce state in a short status line; the panel itself is not a live region.
+  const status = failed ? t("help.loadFailed") : !content ? t("help.loading")
+    : searching ? (hits.length ? t("help.results", { n: hits.length }) : t("help.noResults", { value: query.trim() })) : "";
   const tabBtn = (k: "manual" | "faq", label: string) => (
     <button type="button" role="tab" aria-selected={tab === k && !searching} data-testid={`help-tab-${k}`}
       onClick={() => { setQuery(""); setTab(k); panel.current?.scrollTo({ top: 0 }); }}
@@ -119,19 +134,21 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
             className="ms-auto h-9 min-w-0 flex-1 basis-56 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-500" />
         </div>
         <div className="flex min-h-0 flex-1 gap-4">
-          {tab === "manual" && !searching && toc.length > 0 && (
+          {showToc && (
             <nav aria-label={t("help.contents")} data-testid="help-toc" tabIndex={0} className="hidden w-56 shrink-0 overflow-y-auto border-e border-zinc-800 pe-2 md:block">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{t("help.contents")}</p>
-              <ul lang="en" dir="ltr" className="space-y-0.5 text-sm">
-                {toc.map((s) => (
-                  <li key={s.id}>
-                    <button type="button" onClick={() => go("manual", s.id)} className="w-full rounded px-1.5 py-1 text-start text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50">{s.title}</button>
-                  </li>
-                ))}
-              </ul>
+              {tocList}
             </nav>
           )}
-          <div ref={panel} data-testid="help-panel" lang="en" dir="ltr" tabIndex={0} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden pe-1 text-sm [overflow-wrap:anywhere]" aria-live="polite">
+          <div className="relative flex min-w-0 flex-1 flex-col gap-2">
+          {showToc && (
+            <details ref={tocMobile} data-testid="help-toc-mobile" className="max-h-[45%] shrink-0 overflow-y-auto rounded-md border border-zinc-800 px-2 py-1 md:hidden">
+              <summary className="cursor-pointer py-1 text-sm font-semibold text-zinc-200">{t("help.contents")}</summary>
+              <nav aria-label={t("help.contents")}>{tocList}</nav>
+            </details>
+          )}
+          <p role="status" data-testid="help-status" className="sr-only">{status}</p>
+          <div ref={panel} data-testid="help-panel" lang="en" dir="ltr" tabIndex={0} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden pe-1 text-sm [overflow-wrap:anywhere]">
             {failed ? <p className="text-amber-300">{t("help.loadFailed")}</p>
               : !content ? <p className="text-zinc-400">{t("help.loading")}</p>
               : searching ? (
@@ -142,8 +159,8 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
                         <button type="button" onClick={() => go(h.kind, h.id)} data-kind={h.kind}
                           className="w-full rounded-md border border-zinc-800 px-3 py-2 text-start hover:bg-zinc-800">
                           <span className="block text-xs text-zinc-500">{h.kind === "faq" ? t("help.faq") : t("help.manual")}</span>
-                          <span className="block font-medium text-zinc-100">{h.title}</span>
-                          <span className="block text-xs text-zinc-400">{h.snippet}</span>
+                          <span className="block font-medium text-zinc-100">{markParts(h.title, query).map((m, i) => (m.mark ? <mark key={i} className="rounded-sm bg-amber-300/30 text-amber-100">{m.text}</mark> : m.text))}</span>
+                          <span className="block text-xs text-zinc-400">{markParts(h.snippet, query).map((m, i) => (m.mark ? <mark key={i} className="rounded-sm bg-amber-300/30 text-amber-100">{m.text}</mark> : m.text))}</span>
                         </button>
                       </li>
                     ))}
@@ -162,6 +179,11 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
                   ))}
                 </div>
               )}
+          </div>
+          {content && !searching && (
+            <button type="button" data-testid="help-top" onClick={() => { panel.current?.scrollTo({ top: 0 }); panel.current?.focus({ preventScroll: true }); }}
+              className="absolute bottom-2 end-3 rounded-full border border-zinc-700 bg-zinc-900/90 px-3 py-1 text-xs text-zinc-200 shadow hover:bg-zinc-800">↑ {t("help.top")}</button>
+          )}
           </div>
         </div>
       </DialogContent>

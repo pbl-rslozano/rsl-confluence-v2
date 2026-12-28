@@ -7587,6 +7587,12 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByTestId("help-search").fill("passphrase");
     const faqHits = p.locator('[data-testid="help-results"] button[data-kind="faq"]');
     const faqHit = await faqHits.count();
+    // Final review I-2/I-3: the panel is not a live region; a status line announces the count; matches are highlighted.
+    const a11y = await p.evaluate(() => ({
+      live: document.querySelector('[data-testid="help-panel"]')?.getAttribute("aria-live") ?? null,
+      status: document.querySelector('[data-testid="help-centre"] [role=status]')?.textContent?.trim() ?? "",
+      mark: [...document.querySelectorAll('[data-testid="help-results"] button[data-kind="faq"] mark')].some((m) => /passphrase/i.test(m.textContent || "")),
+    }));
     await faqHits.first().click();
     await p.waitForTimeout(400);
     const shown = await p.evaluate(() => {
@@ -7595,8 +7601,9 @@ async function hdPinnedBoxes(w, h, lang) {
       const tab = document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected");
       return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom };
     });
-    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase); choosing the FAQ result shows that question in the FAQ tab",
-      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible, { manualHit, faqHit, ...shown });
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark,
+      { manualHit, faqHit, ...shown, ...a11y });
     await helpClose(p);
     await c.close();
 
@@ -7647,6 +7654,21 @@ async function hdPinnedBoxes(w, h, lang) {
       const r = d.getBoundingClientRect();
       return { fits: r.left >= 0 && r.right <= innerWidth + 0.5, lang: panel.getAttribute("lang"), dir: panel.getAttribute("dir"), sideways: panel.scrollWidth - panel.clientWidth };
     });
+    // Final review I-3: phones get a Contents list (collapsed) and Back to top.
+    await pp.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
+    const tocM = pp.getByTestId("help-toc-mobile");
+    const tocVisible = await tocM.isVisible().catch(() => false);
+    let landed = null, top = null;
+    if (tocVisible) {
+      await tocM.locator("summary").click();
+      await tocM.getByRole("button", { name: /^12\. Paper trading/ }).click();
+      await pp.waitForTimeout(400);
+      landed = await pp.evaluate(() => { const panel = document.querySelector('[data-testid="help-panel"]'), h = panel.querySelector('[data-help-id="12-paper-trading"]'); return h ? Math.round(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) : null; });
+      await pp.getByTestId("help-top").click();
+      await pp.waitForTimeout(400);
+      top = await pp.evaluate(() => document.querySelector('[data-testid="help-panel"]').scrollTop);
+    }
+    Object.assign(ph, { tocVisible, landed, top });
     await helpClose(pp);
     await cp.close();
     const cr = await newContext(browser);
@@ -7665,8 +7687,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await pr.addScriptTag({ content: AXE });
     const axeH = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
     await cr.close();
-    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue",
-      phOpen && ph.fits && ph.sideways <= 1 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
+    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue",
+      phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
       { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
   }
 

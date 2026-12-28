@@ -966,7 +966,9 @@
     "help.noResults",
     "help.loading",
     "help.loadFailed",
-    "help.close"
+    "help.close",
+    "help.results",
+    "help.top"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1112,6 +1114,8 @@
   "help.search": "ابحث في الدليل والأسئلة الشائعة",
   "help.contents": "المحتويات",
   "help.noResults": "لا نتائج لـ “{value}”.",
+  "help.results": "النتائج: {n}",
+  "help.top": "العودة إلى الأعلى",
   "help.loading": "جارٍ تحميل الدليل…",
   "help.loadFailed": "تعذّر تحميل الدليل. افتح التطبيق مرة واحدة وأنت متصل، ثم يعمل دون اتصال.",
   "help.close": "إغلاق",

@@ -18,6 +18,12 @@ export const PLATE: Readonly<Record<PlateTone, readonly [string, string]>> = {
   dark: ["#2b3648", "#111827"],
 };
 
+/**
+ * The letters shown while a logo loads, or when it cannot load (offline, a failed chunk): always dark text on the light
+ * plate, drawn over whatever plate the symbol has, so they stay readable for dark-plate symbols too (final review I-1).
+ */
+export const MONOGRAM = { plate: PLATE.light, text: "#1f2937" } as const;
+
 /** The plate's ring: ≥ 3:1 against the dark and light page and card surfaces. */
 export const RING = "#6b7280";
 

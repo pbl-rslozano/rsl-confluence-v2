@@ -69,3 +69,19 @@ export function search(index: HelpIndex, q: string): HelpHit[] {
   }
   return hits;
 }
+
+/** Splits `text` into plain and matched parts (case-insensitive, literal, queries under 2 characters match nothing). */
+export function markParts(text: string, q: string): { text: string; mark: boolean }[] {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return [{ text, mark: false }];
+  const out: { text: string; mark: boolean }[] = [];
+  const hay = text.toLowerCase();
+  let at = 0;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, at)) {
+    if (i > at) out.push({ text: text.slice(at, i), mark: false });
+    out.push({ text: text.slice(i, i + needle.length), mark: true });
+    at = i + needle.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), mark: false });
+  return out;
+}

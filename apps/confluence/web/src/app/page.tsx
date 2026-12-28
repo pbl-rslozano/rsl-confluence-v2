@@ -4,7 +4,7 @@ import { ScoringProfileEditor } from "@/components/scoring-profile-editor";
 import { normalizeScoringProfile, type ScoringProfile } from "@/lib/scoring-profile";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { TokenIcon } from "@web3icons/react/dynamic";
-import { plateFor } from "@/lib/logo-plate";
+import { MONOGRAM, plateFor } from "@/lib/logo-plate";
 import {
   Activity,
   AlertTriangle,
@@ -370,7 +370,8 @@ function AssetLogo({ symbol, size = 28 }: { symbol: string; size?: number }) {
   const tone = plateFor(symbol);
   const glyph = Math.round(size * 0.72);
   const fallback = (
-    <span className="flex h-full w-full items-center justify-center text-[9px] font-bold" style={{ color: "#1f2937" }} aria-hidden="true">
+    <span className="flex h-full w-full items-center justify-center rounded-full text-[9px] font-bold" aria-hidden="true"
+      style={{ backgroundImage: `linear-gradient(180deg, ${MONOGRAM.plate[0]}, ${MONOGRAM.plate[1]})`, color: MONOGRAM.text }}>
       {symbol.slice(0, 3)}
     </span>
   );

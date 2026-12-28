@@ -58,5 +58,12 @@ ok("only app/page.tsx imports @web3icons/react", users.length === 1 && users[0] 
 const page = readFileSync(join(web, "src", "app", "page.tsx"), "utf8");
 ok("AssetLogo draws the plate from the tokens", /function AssetLogo[\s\S]{0,1500}linear-gradient\(/.test(page) && /function AssetLogo[\s\S]{0,1500}--logo-plate-ring/.test(page));
 
+// Final review I-1: the monogram shown while an icon loads (or when it cannot load) sits on its own light plate, so it is
+// readable whatever the symbol's plate tone (dark text on the dark plate was 1.21:1).
+const { MONOGRAM } = await import("./logo-plate.ts");
+ok("monogram text is readable on its own light plate (>= 4.5:1 on both stops)",
+  !!MONOGRAM && MONOGRAM.plate.every((e) => contrast(MONOGRAM.text, e) >= 4.5), JSON.stringify(MONOGRAM));
+ok("AssetLogo's fallback uses the monogram plate", /const fallback = \([\s\S]{0,600}MONOGRAM\.plate[\s\S]{0,200}MONOGRAM\.text/.test(page));
+
 console.log(`\nlogo-plate: ${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
