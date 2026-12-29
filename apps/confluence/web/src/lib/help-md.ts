@@ -1,8 +1,8 @@
 /**
  * help-md.ts — v2.11 (WP48) the build-time converter from the user guide's Markdown to plain data blocks that the in-app
  * Help Centre renders as React elements. Never produces HTML: raw HTML in the source stays text, HTML comments are
- * dropped, `<a id="x"></a>` becomes an anchor, and only `#…` or relative links survive (`javascript:`, `http(s):` and any
- * other scheme become plain text), so the Help Centre works offline and cannot run anything from the documents.
+ * dropped, `<a id="x"></a>` becomes an anchor, and only `#id` links survive (`javascript:`, `http(s):`, relative paths and
+ * anything else become plain text; v2.11 minors M-1: an allow-list, not a block-list), so the Help Centre works offline and cannot run anything from the documents.
  * Covers what docs/user-guide/en.md and faq.md use: headings, paragraphs, nested lists, tables, quotes, rules, images,
  * fenced code, and inline code / strong / em / links.
  */
@@ -22,7 +22,7 @@ export type HelpBlock =
   | { type: "code"; text: string }
   | { type: "quote"; blocks: HelpBlock[] }
   | { type: "rule" }
-  | { type: "image"; src: string; alt: string }
+  | { type: "image"; src: string; alt: string; width?: number; height?: number }
   | { type: "anchor"; id: string };
 
 /** GitHub-style heading id: lower case, punctuation dropped, spaces to hyphens. */
@@ -35,8 +35,8 @@ export function plainText(inlines: Inline[]): string {
   return inlines.map((i) => (i.type === "text" || i.type === "code" ? i.text : plainText(i.inlines))).join("");
 }
 
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-const safeHref = (href: string) => !SCHEME.test(href.trim()) && !href.trim().startsWith("//");
+// v2.11 minors (M-1): the reader only follows `#id` links, so nothing else is kept as a link.
+const safeHref = (href: string) => /^#[\p{L}\p{N}_-]+$/u.test(href);
 
 /* ---------------- inline ---------------- */
 
@@ -263,4 +263,43 @@ export function collectLinks(blocks: HelpBlock[]): string[] {
   const out: string[] = [];
   walk(blocks, () => {}, (i) => { if (i.type === "link") out.push(i.href); });
   return out;
+}
+
+/** v2.11 minors (M-3): FAQ items — "## Topic" groups, "### Question" items; the answer is everything up to the next heading. */
+export function faqItems(md: string): { id: string; topic: string; q: string; a: HelpBlock[] }[] {
+  const items: { id: string; topic: string; q: string; a: HelpBlock[] }[] = [];
+  let topic = "";
+  for (const b of toBlocks(md)) {
+    if (b.type === "heading" && b.level <= 2) { topic = plainText(b.inlines); continue; }
+    if (b.type === "heading" && b.level === 3) { items.push({ id: b.id, topic, q: plainText(b.inlines), a: [] }); continue; }
+    if (items.length) items[items.length - 1].a.push(b);
+  }
+  return items;
+}
+
+/** v2.11 minors (M-8): pixel size from a WebP file's header (VP8, VP8L or VP8X); null when it is not a WebP. */
+export function webpSize(buf: Uint8Array): { width: number; height: number } | null {
+  if (buf.length < 30) return null;
+  const tag = (o: number) => String.fromCharCode(buf[o], buf[o + 1], buf[o + 2], buf[o + 3]);
+  if (tag(0) !== "RIFF" || tag(8) !== "WEBP") return null;
+  const kind = tag(12);
+  if (kind === "VP8X") return { width: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)), height: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)) };
+  if (kind === "VP8L" && buf[20] === 0x2f) {
+    const bits = (buf[21] | (buf[22] << 8) | (buf[23] << 16) | (buf[24] << 24)) >>> 0;
+    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) };
+  }
+  if (kind === "VP8 " && buf[23] === 0x9d && buf[24] === 0x01 && buf[25] === 0x2a) {
+    return { width: (buf[26] | (buf[27] << 8)) & 0x3fff, height: (buf[28] | (buf[29] << 8)) & 0x3fff };
+  }
+  return null;
+}
+
+/** v2.11 minors (M-8): copies the blocks with `width`/`height` on every image (nested ones too) that `sizeOf` can size. */
+export function withImageSizes(blocks: HelpBlock[], sizeOf: (src: string) => { width: number; height: number } | null): HelpBlock[] {
+  return blocks.map((b): HelpBlock => {
+    if (b.type === "image") { const z = sizeOf(b.src); return z ? { ...b, width: z.width, height: z.height } : b; }
+    if (b.type === "list") return { ...b, items: b.items.map((it) => withImageSizes(it, sizeOf)) };
+    if (b.type === "quote") return { ...b, blocks: withImageSizes(b.blocks, sizeOf) };
+    return b;
+  });
 }

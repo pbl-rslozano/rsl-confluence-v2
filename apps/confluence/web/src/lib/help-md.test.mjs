@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { toBlocks, slug, collectIds, collectLinks } from "./help-md.ts";
+import { toBlocks, slug, collectIds, collectLinks, faqItems, webpSize, withImageSizes } from "./help-md.ts";
 
 let passed = 0;
 let failed = 0;
@@ -61,16 +61,41 @@ try {
   ok("raw HTML stays text", s[0].type === "para" && s[0].inlines.every((x) => x.type === "text") && s[0].inlines.map((x) => x.text).join("") === "<script>alert(1)</script>", J(s));
   const js = toBlocks("[click](javascript:alert(1)) and [ok](#tour) and [web](https://example.com)");
   const links = js[0].inlines.filter((x) => x.type === "link");
-  ok("only #links and relative links survive; javascript: and http(s) become text", links.length === 1 && links[0].href === "#tour", J(js));
+  ok("only #id links survive; javascript:, http(s) and relative links become text", links.length === 1 && links[0].href === "#tour", J(js));
+  // v2.11 minors (M-1): allow-list, not block-list — the review's probe strings and other non-#id hrefs give no link.
+  const probes = ["\u0001javascript:x", "java\tscript:x", "\\\\evil.example/x", "/\\evil.example", "&#106;avascript:x", "https://a.b", "//a.b", "page.html"];
+  const leaked = probes.filter((h) => toBlocks("[x](" + h + ")").some((b) => b.type === "para" && b.inlines.some((x) => x.type === "link")));
+  ok("only #id links survive (M-1 probe strings → no link)", leaked.length === 0, J(leaked));
+  ok("an #id link survives", toBlocks("[x](#12-paper-trading)")[0].inlines.filter((x) => x.type === "link").length === 1);
+
+  /* ---------- webp sizes (M-8) ---------- */
+  const vp8 = new Uint8Array(30);
+  vp8.set([0x52, 0x49, 0x46, 0x46], 0); vp8.set([0x57, 0x45, 0x42, 0x50], 8); vp8.set([0x56, 0x50, 0x38, 0x20], 12);
+  vp8.set([0x9d, 0x01, 0x2a], 23); vp8[26] = 640 & 0xff; vp8[27] = 640 >> 8; vp8[28] = 480 & 0xff; vp8[29] = 480 >> 8;
+  const vp8l = new Uint8Array(30);
+  vp8l.set([0x52, 0x49, 0x46, 0x46], 0); vp8l.set([0x57, 0x45, 0x42, 0x50], 8); vp8l.set([0x56, 0x50, 0x38, 0x4c], 12);
+  vp8l[20] = 0x2f;
+  { const w = 390 - 1, h = 844 - 1, bits = w | (h << 14); vp8l[21] = bits & 0xff; vp8l[22] = (bits >> 8) & 0xff; vp8l[23] = (bits >> 16) & 0xff; vp8l[24] = (bits >>> 24) & 0xff; }
+  ok("webpSize: VP8 header", same(webpSize(vp8), { width: 640, height: 480 }), J(webpSize(vp8)));
+  ok("webpSize: VP8L header", same(webpSize(vp8l), { width: 390, height: 844 }), J(webpSize(vp8l)));
+  ok("webpSize: not a WebP → null", webpSize(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])) === null);
 
   /* ---------- the real documents ---------- */
   const en = read("docs/user-guide/en.md");
   const faq = read("docs/user-guide/faq.md");
+  // v2.11 minors (M-4): links resolve by the reader's rule (help-centre onLink): an FAQ question id opens the FAQ, any
+  // other id the manual. FAQ topics (##) render without data-help-id, so they are not link targets.
+  const manualIds = collectIds(toBlocks(en));
+  const faqIdSet = new Set(faqItems(faq).map((i) => i.id));
+  const topicIds = new Set(toBlocks(faq).filter((b) => b.type === "heading" && b.level <= 2).map((b) => b.id));
+  const allLinks = [...collectLinks(toBlocks(en)), ...collectLinks(toBlocks(faq))].map((h) => h.slice(1));
+  const unresolved = allLinks.filter((id) => !(faqIdSet.has(id) || manualIds.has(id)));
+  ok("links resolve by the reader's rule (FAQ question ids, else manual ids)", allLinks.length > 0 && unresolved.length === 0, unresolved.slice(0, 5).join(", "));
+  const toTopic = allLinks.filter((id) => topicIds.has(id) && !faqIdSet.has(id) && !manualIds.has(id));
+  ok("no link targets an FAQ topic", toTopic.length === 0, toTopic.join(", "));
+  const clash = [...faqIdSet].filter((id) => manualIds.has(id));
+  ok("no FAQ question id equals a manual id", clash.length === 0, clash.join(", "));
   for (const [name, md] of [["en.md", en], ["faq.md", faq]]) {
-    const blocks = toBlocks(md);
-    const ids = collectIds(blocks);
-    const bad = collectLinks(blocks).filter((href) => href.startsWith("#") && !ids.has(href.slice(1)) && !collectIds(toBlocks(en)).has(href.slice(1)));
-    ok(`${name}: every #link resolves (to itself or the manual)`, bad.length === 0, bad.slice(0, 5).join(", "));
     const outside = md.replace(/`[^`\n]*`/g, "").match(/\]\(\s*https?:\/\/[^)]*\)/g) || [];
     ok(`${name}: no web links (the Help Centre works offline)`, outside.length === 0, outside.slice(0, 3).join(", "));
   }
@@ -81,7 +106,16 @@ try {
   ok("generated JSON matches the current en.md and faq.md (run scripts/gen-help-content.mjs)", gen.manual.sha256 === sha(en) && gen.faq.sha256 === sha(faq),
     `${gen.manual.sha256?.slice(0, 8)} / ${gen.faq.sha256?.slice(0, 8)}`);
   ok("public/help/content.json is the same file the app loads", readFileSync(join(process.cwd(), "public", "help", "content.json"), "utf8") === readFileSync(join(process.cwd(), "src", "lib", "help-content.generated.json"), "utf8"));
-  ok("generated manual blocks equal a fresh conversion", J(gen.manual.blocks) === J(toBlocks(en)));
+  const sizeOf = (src) => webpSize(readFileSync(join(process.cwd(), "public", "help", src.replace(/^images\//, ""))));
+  ok("generated manual blocks equal a fresh conversion", J(gen.manual.blocks) === J(withImageSizes(toBlocks(en), sizeOf)));
+  // v2.11 minors (M-3): the FAQ is checked by a fresh conversion too, not only by the source hash.
+  ok("FAQ equals a fresh conversion", J(faqItems(faq)) === J(gen.faq.items));
+  // v2.11 minors (M-8): every picture carries its intrinsic size, read from its WebP header.
+  const imgBlocks = [];
+  const walkImg = (bs) => bs.forEach((b) => { if (b.type === "image") imgBlocks.push(b); else if (b.type === "list") b.items.forEach(walkImg); else if (b.type === "quote") walkImg(b.blocks); });
+  walkImg(gen.manual.blocks);
+  const unsized = imgBlocks.filter((b) => { const z = sizeOf(b.src); return !Number.isInteger(b.width) || !Number.isInteger(b.height) || !z || b.width !== z.width || b.height !== z.height; });
+  ok("every image has its size", imgBlocks.length >= 25 && unsized.length === 0, unsized.slice(0, 3).map((b) => b.src).join(", "));
   ok("FAQ: 30–40 questions, each with an id and an answer", gen.faq.items.length >= 30 && gen.faq.items.length <= 40 && gen.faq.items.every((i) => i.id && i.q && i.a.length), String(gen.faq.items.length));
   const imgs = [...en.matchAll(/!\[[^\]]*\]\(images\/([^)\s]+)\)/g)].map((m) => m[1]);
   const { existsSync, statSync } = await import("node:fs");
