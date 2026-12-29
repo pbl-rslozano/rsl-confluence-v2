@@ -806,10 +806,10 @@ const HD1_BEFORE = {
   // accessible names in DOM (= keyboard) order: desktop = every width ≥ 640 px (identical at 1024–1920 px), phone = 390 px
   names: {
     desktop: {
-      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
-      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
-      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة: دليل المستخدم والأسئلة الشائعة (F1)", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
-      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help: user manual and FAQ (F1)", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
+      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help — user manual & FAQ", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
+      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help — user manual & FAQ", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
+      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة — دليل المستخدم والأسئلة الشائعة", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
+      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help — user manual & FAQ", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
     },
     phone: {
       en: ["button: Personal — Workspace: rsLozano — Personal trading desk", "combobox: Timeframe", "combobox: Data source", "button: More controls", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: Language: English", "button: Refresh"],
@@ -7537,7 +7537,7 @@ async function hdPinnedBoxes(w, h, lang) {
       bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { rows: ev, theme: more.cycle.map((x) => x.current).join(" → "), focusTips: more.focusTips.length });
   }
   /* ===== v2.11 (WP48): in-app Help Centre — user manual and FAQ, offline ===== */
-  /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-4 */
+  /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-3b, HELP-4 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     const helpOpen = (p) => p.getByTestId("help-centre").waitFor({ timeout: 10000 }).then(() => true, () => false);
     const helpClose = async (p) => { await p.keyboard.press("Escape"); await p.getByTestId("help-centre").waitFor({ state: "detached", timeout: 5000 }).catch(() => null); };
@@ -7561,6 +7561,25 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.mouse.click(5, 300);
     await p.keyboard.press("F1");
     ways.f1 = await helpOpen(p);
+    // v2.11 minors (M-6): F1 inside the open Help Centre (focus in its search box) is swallowed: a window listener added
+    // after the app's sees it default-prevented, no page opens and Help stays open.
+    await p.evaluate(() => { window.__helpF1 = null; window.addEventListener("keydown", (e) => { if (e.key === "F1") window.__helpF1 = e.defaultPrevented; }); });
+    const pagesBefore = c.pages().length;
+    await p.getByTestId("help-search").focus();
+    await p.keyboard.press("F1");
+    await p.waitForTimeout(300);
+    ways.f1Swallowed = await p.evaluate(() => window.__helpF1 === true);
+    ways.f1NoNewPage = c.pages().length === pagesBefore;
+    ways.f1StillOpen = (await p.getByTestId("help-centre").count()) === 1;
+    // v2.11 minors (M-11d): tabs follow the WAI-ARIA pattern (aria-controls → role=tabpanel; ← → move between tabs).
+    ways.tabsControl = await p.evaluate(() => [...document.querySelectorAll('[data-testid="help-centre"] [role="tab"]')].every((t) => {
+      const id = t.getAttribute("aria-controls"); const el = id && document.getElementById(id); return !!el && el.getAttribute("role") === "tabpanel";
+    }));
+    await p.getByTestId("help-tab-manual").focus();
+    await p.keyboard.press("ArrowRight");
+    ways.arrowToFaq = await p.evaluate(() => document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true" && document.activeElement?.getAttribute("data-testid") === "help-tab-faq");
+    await p.keyboard.press("ArrowLeft");
+    ways.arrowToManual = await p.evaluate(() => document.querySelector('[data-testid="help-tab-manual"]')?.getAttribute("aria-selected") === "true");
     // A contents click scrolls the panel to that section.
     await p.getByTestId("help-toc").getByRole("button", { name: "12. Paper trading" }).click();
     await p.waitForTimeout(400);
@@ -7568,7 +7587,14 @@ async function hdPinnedBoxes(w, h, lang) {
       const panel = document.querySelector('[data-testid="help-panel"]'), h = panel?.querySelector('[data-help-id="12-paper-trading"]');
       return !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) < 40;
     });
-    await helpClose(p);
+    // v2.11 minors (M-9): Esc with a search typed clears it and keeps Help open; Esc again closes it.
+    await p.getByTestId("help-search").fill("abc");
+    await p.getByTestId("help-search").focus();
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    ways.escClears = (await p.getByTestId("help-centre").count()) === 1 && (await p.getByTestId("help-search").inputValue()) === "";
+    await p.keyboard.press("Escape");
+    ways.escThenCloses = await p.getByTestId("help-centre").waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
     await p.mouse.click(5, 300);
     await p.keyboard.press("Shift+Slash");
     ways.question = await helpOpen(p);
@@ -7577,11 +7603,15 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.keyboard.type("?");
     ways.notWhileTyping = !(await p.getByTestId("help-centre").count());
     await p.getByRole("textbox", { name: /Filter table/i }).first().fill("");
-    record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section",
+    record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section; F1 inside Help is swallowed (no new page); Esc with a search clears it, the next Esc closes; tabs control a tabpanel and ← → move between them",
       Object.values(ways).every(Boolean), ways);
     // HELP-2: search finds a manual term and an FAQ term; a result shows its text.
     await p.getByTestId("help-open").click();
     await helpOpen(p);
+    // v2.11 minors (M-11c): FAQ questions open in place; every one is closed at the start.
+    await p.getByTestId("help-tab-faq").click();
+    await p.getByTestId("help-faq-item").first().waitFor({ timeout: 5000 }).catch(() => null);
+    const faqStart = await p.evaluate(() => { const d = [...document.querySelectorAll('[data-testid="help-faq-item"]')]; return { n: d.length, open: d.filter((x) => x.open).length, details: d.every((x) => x.tagName === "DETAILS") }; });
     await p.getByTestId("help-search").fill("kill switch");
     const manualHit = await p.locator('[data-testid="help-results"] button[data-kind="manual"]').count();
     await p.getByTestId("help-search").fill("passphrase");
@@ -7599,11 +7629,23 @@ async function hdPinnedBoxes(w, h, lang) {
       const panel = document.querySelector('[data-testid="help-panel"]');
       const h = [...(panel?.querySelectorAll("[data-help-id]") ?? [])].find((e) => /passphrase/i.test(e.textContent || ""));
       const tab = document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected");
-      return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom };
+      return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom,
+        opened: !!h?.closest("details")?.open, nearTop: !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) <= 40 };
     });
-    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab",
-      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark,
-      { manualHit, faqHit, ...shown, ...a11y });
+    // HELP-2b: a manual link to an FAQ question (§18 → "Where is this help when I am offline?") opens that question.
+    await p.getByTestId("help-tab-manual").click();
+    const toFaq = p.getByTestId("help-panel").locator('a[href="#where-is-this-help-when-i-am-offline"]').first();
+    await toFaq.waitFor({ timeout: 5000 }).catch(() => null);
+    const linkFound = (await toFaq.count()) > 0;
+    if (linkFound) { await toFaq.scrollIntoViewIfNeeded(); await toFaq.click(); await p.waitForTimeout(400); }
+    const viaLink = await p.evaluate(() => {
+      const h = document.querySelector('[data-testid="help-panel"] [data-help-id="where-is-this-help-when-i-am-offline"]');
+      return { faqTab: document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true", opened: !!h?.closest("details")?.open };
+    });
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && shown.nearTop && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
+        && faqStart.n >= 30 && faqStart.open === 0 && faqStart.details && linkFound && viaLink.faqTab && viaLink.opened,
+      { manualHit, faqHit, ...shown, ...a11y, faqStart, linkFound, viaLink });
     await helpClose(p);
     await c.close();
 
@@ -7638,6 +7680,35 @@ async function hdPinnedBoxes(w, h, lang) {
     record("HELP-3", "After one online visit, with the browser offline (every network request fails), the Help Centre opens for the first time from the offline cache, shows the manual and search works; its pictures are precached",
       swReady && controlled && offOpen && offHits > 0 && offImg, { swReady, controlled, offOpen, offHits, offImg });
     await co.close();
+
+    // HELP-3b (v2.11 minors M-5): one picture fails on the first visit (404); the rest of the help files are still cached,
+    // content.json first, and the Help Centre opens offline with the manual shown.
+    const cb = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await mockExchanges(cb);
+    await cb.route("**/help/paper.webp", (r) => r.fulfill({ status: 404, body: "" }));
+    const pb = await cb.newPage();
+    await pb.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(pb);
+    await waitRows(pb);
+    const b3 = await pb.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return { sw: false };
+      await navigator.serviceWorker.ready;
+      for (let k = 0; k < 40; k++) {
+        const content = !!(await caches.match("./help/content.json")), img = !!(await caches.match("./help/about.webp"));
+        if (content && img) return { sw: true, content, img, broken: !!(await caches.match("./help/paper.webp")) };
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return { sw: true, content: !!(await caches.match("./help/content.json")), img: false };
+    }).catch((e) => ({ error: String(e) }));
+    b3.controlled = await pb.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 }).then(() => true, () => false);
+    await cb.setOffline(true);
+    await pb.mouse.click(5, 300);
+    await pb.keyboard.press("F1");
+    b3.open = await helpOpen(pb);
+    b3.manual = await pb.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await cb.close();
+    record("HELP-3b", "One help picture fails (404) on the first visit: the other help files are still cached (content.json first), and offline the Help Centre opens and shows the manual",
+      b3.sw && b3.content && b3.img && b3.controlled && b3.open && b3.manual, b3);
 
     // HELP-4: a 390 px phone (from More controls) and a right-to-left interface: the text stays English, left to right; axe clean.
     const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -7686,10 +7757,18 @@ async function hdPinnedBoxes(w, h, lang) {
     const rtl = await pr.evaluate(() => { const panel = document.querySelector('[data-testid="help-panel"]'); return { page: document.documentElement.dir, lang: panel.getAttribute("lang"), dir: getComputedStyle(panel).direction }; });
     await pr.addScriptTag({ content: AXE });
     const axeH = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
+    // v2.11 minors (M-11c): axe again with the FAQ tab selected and one question open.
+    await pr.getByTestId("help-tab-faq").click();
+    const firstQ = pr.getByTestId("help-faq-item").first();
+    const faqTabbed = await firstQ.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    if (faqTabbed) await firstQ.locator("summary").click();
+    const faqOpened = faqTabbed && await firstQ.evaluate((d) => d.open).catch(() => false);
+    const axeF = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
+    axeH.push(...axeF.map((v) => ({ ...v, id: `faq:${v.id}` })));
     await cr.close();
-    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue",
-      phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
-      { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
+    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue (also with the FAQ tab selected and one question open)",
+      phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && faqOpened && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
+      { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, faqOpened, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
   }
 
   /* ===== v2.11 (WP45): a round gradient plate behind every asset logo, the same in both themes ===== */

@@ -35,10 +35,15 @@ self.addEventListener("install", (event) => {
 
 // v2.11 (WP48): the Help Centre's manual, FAQ and pictures (listed by scripts/gen-help-content.mjs in help/files.json) are
 // precached so they work offline from the first visit. Best effort: a failure here never stops the app from installing.
+// v2.11 minors (M-5): one file at a time, content.json first, so one bad picture does not leave the manual uncached.
 function precacheHelp(cache) {
   return fetch("./help/files.json")
     .then((r) => (r.ok ? r.json() : []))
-    .then((files) => cache.addAll(files.filter((f) => /^[\w.-]+$/.test(f)).map((f) => `./help/${f}`)))
+    .then((files) => {
+      const rest = files.filter((f) => /^[\w.-]+$/.test(f) && f !== "content.json");
+      return cache.add("./help/content.json").catch(() => undefined)
+        .then(() => Promise.allSettled(rest.map((f) => cache.add(`./help/${f}`))));
+    })
     .catch(() => undefined);
 }
 

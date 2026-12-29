@@ -1293,7 +1293,7 @@ Your payment app shows who you are paying before you confirm.
 When a newer version is published, a line appears above the footer with the new version; on Android it also shows the download size and SHA-256 fingerprint. On the web, choose **Reload to update**. On Android, choose **Download update**: the system browser downloads the signed APK, and installing it keeps your data (from v2.6 to v2.7.0 only, uninstall first: see *Android: moving from v2.6* in §1). On iPhone, install the new build with Sideloadly. On desktop, install the new installer. **Later** hides the notice until the next version. Under **About → Updates** you can switch automatic checks off, check now, and see the last result. The check runs when the app opens, when it comes back online, and every 6 hours. It only reads one public file (`/updates/latest.json`); no account, identifier or cookie is sent.
 
 ## 18. Offline use
-Without a connection the last scan stays on screen and the footer shows **Offline**. Refresh when you are back online. Market data is never served from the offline copy. The display currency keeps working with the last saved rates (marked stale after 3 days), or with the built-in Gulf pegs.
+Without a connection the last scan stays on screen and the footer shows **Offline**. Refresh when you are back online. Market data is never served from the offline copy. The display currency keeps working with the last saved rates (marked stale after 3 days), or with the built-in Gulf pegs. The Help Centre (section 22) works offline too: see the FAQ question [Where is this help when I am offline?](#where-is-this-help-when-i-am-offline).
 
 ## 19. Keyboard and desktop menu
 | Keys | Where | Action |
