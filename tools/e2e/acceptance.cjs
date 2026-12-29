@@ -7820,7 +7820,9 @@ async function hdPinnedBoxes(w, h, lang) {
       return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom,
         opened: !!h?.closest("details")?.open, nearTop: !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) <= 40,
         // A question near the end of the list cannot scroll higher than the panel's end: then it must be fully in view there.
-        atEnd: !!h && Math.abs(panel.scrollTop - (panel.scrollHeight - panel.clientHeight)) <= 2 && h.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1 };
+        atEnd: !!h && Math.abs(panel.scrollTop - (panel.scrollHeight - panel.clientHeight)) <= 2 && h.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1,
+        // final review M-10: focus goes to the opened question's summary (the disclosure button), never left elsewhere.
+        focusSummary: !!h && document.activeElement === h.closest("details")?.querySelector("summary") };
     });
     // HELP-2b: a manual link to an FAQ question (§18 → "Where is this help when I am offline?") opens that question.
     await p.getByTestId("help-tab-manual").click();
@@ -7832,8 +7834,8 @@ async function hdPinnedBoxes(w, h, lang) {
       const h = document.querySelector('[data-testid="help-panel"] [data-help-id="where-is-this-help-when-i-am-offline"]');
       return { faqTab: document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true", opened: !!h?.closest("details")?.open };
     });
-    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel (or, for a question near the end of the list, fully in view with the panel scrolled to its end)",
-      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && (shown.nearTop || shown.atEnd) && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel (or, for a question near the end of the list, fully in view with the panel scrolled to its end ± 2 px), with focus on that question's summary",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && (shown.nearTop || shown.atEnd) && shown.focusSummary && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
         && faqStart.n >= 30 && faqStart.open === 0 && faqStart.details && linkFound && viaLink.faqTab && viaLink.opened,
       { manualHit, faqHit, ...shown, ...a11y, faqStart, linkFound, viaLink });
     await helpClose(p);
@@ -7875,7 +7877,8 @@ async function hdPinnedBoxes(w, h, lang) {
     // content.json first, and the Help Centre opens offline with the manual shown.
     const cb = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     await mockExchanges(cb);
-    await cb.route("**/help/paper.webp", (r) => r.fulfill({ status: 404, body: "" }));
+    let broken404 = 0; // final review M-6: the picture really failed (the route answered 404 to the service worker's request)
+    await cb.route("**/help/paper.webp", (r) => { broken404++; return r.fulfill({ status: 404, body: "" }); });
     const pb = await cb.newPage();
     await pb.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(pb);
@@ -7896,9 +7899,10 @@ async function hdPinnedBoxes(w, h, lang) {
     await pb.keyboard.press("F1");
     b3.open = await helpOpen(pb);
     b3.manual = await pb.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    b3.broken404 = broken404;
     await cb.close();
-    record("HELP-3b", "One help picture fails (404) on the first visit: the other help files are still cached (content.json first), and offline the Help Centre opens and shows the manual",
-      b3.sw && b3.content && b3.img && b3.controlled && b3.open && b3.manual, b3);
+    record("HELP-3b", "One help picture fails (404 seen, not cached) on the first visit: the other help files are still cached (content.json first), and offline the Help Centre opens and shows the manual",
+      b3.sw && b3.content && b3.img && b3.broken === false && b3.broken404 >= 1 && b3.controlled && b3.open && b3.manual, b3);
 
     // HELP-4: a 390 px phone (from More controls) and a right-to-left interface: the text stays English, left to right; axe clean.
     const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
