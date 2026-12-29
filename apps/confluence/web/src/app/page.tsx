@@ -43,6 +43,7 @@ import { applyTheme, cssSupportsColorMix, migrateThemePref, resolveTheme, toStor
 import { useRsl } from "@/rsl/RslContext";
 import { RadarHost } from "@/components/radar-panel";
 import { FearGreedPanel, FearGreedToggle, useFngOpen } from "@/components/fear-greed";
+import { DominancePanel } from "@/components/market-dominance";
 import { loadRadarLog, type RadarContext } from "@/lib/radar/snapshot";
 import { APP } from "@/rsl/app-info";
 import { BrandBlock } from "@/rsl/components/BrandBlock";
@@ -2157,7 +2158,13 @@ export default function Home() {
             <FearGreedToggle open={fngOpen} onToggle={() => setFngOpen(!fngOpen)} />
           </div>
           {/* The header is not sticky (a shrink-0 block above the list), so the open panel pushes the list down and never covers it; it scrolls inside 15 vh on a phone, 55 vh from the sm breakpoint. */}
-          {fngOpen && <FearGreedPanel port={rsl.port} />}
+          {/* v2.11 (WP49): one switch opens the context strip — Fear & Greed at half the row beside Market dominance from 1024 px, stacked below. Context only. */}
+          {fngOpen && (
+            <div data-testid="context-strip" className="grid max-h-[15vh] grid-cols-1 gap-x-4 overflow-y-auto border-t border-zinc-800/60 sm:max-h-[55vh] lg:grid-cols-2">
+              <FearGreedPanel port={rsl.port} />
+              <DominancePanel port={rsl.port} />
+            </div>
+          )}
 
           {loading && progress.total > 0 && (
             <div className="h-0.5 w-full overflow-hidden rounded bg-zinc-800">

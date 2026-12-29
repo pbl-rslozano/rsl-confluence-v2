@@ -10,6 +10,8 @@
  * A collapsed widget makes no request (not even on hover). Alternative.me's terms: the source is named right next to the gauge.
  * Every provider value is rendered as text (no innerHTML). The gauge is not mirrored in right-to-left languages
  * (0 is on the left everywhere, as on Alternative.me); the 31-day history reads oldest -> newest in reading order, so it is.
+ * v2.11 (WP49): the panel sits in the context strip (page.tsx) beside the Market dominance card — half the row from 1024 px,
+ * stacked under it below — and the strip, not the panel, holds the 15 vh (phone) / 55 vh height limit and the top border.
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -248,7 +250,7 @@ export function FearGreedPanel({ port }: { port: FngPort }) {
       data-testid="fng-panel"
       role="region"
       aria-labelledby="fng-title"
-      className="max-h-[15vh] overflow-y-auto border-t border-zinc-800/60 py-1 text-xs sm:max-h-[55vh] sm:py-1.5 text-zinc-300"
+      className="min-w-0 py-1 text-xs sm:py-1.5 text-zinc-300"
     >
       {/* From sm up the title line carries the band and date (the gauge shows only the value there) and the Show values switch. */}
       <div className="sm:mb-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">
