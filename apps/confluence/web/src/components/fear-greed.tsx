@@ -45,6 +45,7 @@ export function useFngOpen(): [boolean, (open: boolean) => void] {
   return [open, set];
 }
 
+/** v2.11 final review (M-9): the chip opens the whole context strip, so its name covers both cards (visible text kept). */
 export function FearGreedToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { t } = useRsl();
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -53,7 +54,9 @@ export function FearGreedToggle({ open, onToggle }: { open: boolean; onToggle: (
       type="button"
       data-testid="fng-toggle"
       aria-expanded={open}
-      aria-controls="fng-panel"
+      aria-controls="context-strip"
+      aria-label={t("fng.toggleLabel")}
+      title={t("fng.toggleLabel")}
       onClick={onToggle}
       className="relative ms-auto inline-flex h-4 shrink-0 items-center gap-0.5 whitespace-nowrap rounded px-0 text-[10px] tracking-normal after:absolute after:-inset-x-1 after:-inset-y-[5px] after:content-[''] sm:gap-1 sm:px-1 sm:text-[11px] sm:tracking-wider uppercase text-zinc-400 hover:text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
     >

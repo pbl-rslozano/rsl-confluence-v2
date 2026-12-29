@@ -5912,7 +5912,7 @@ async function hdPinnedBoxes(w, h, lang) {
         const tr = t?.getBoundingClientRect(), rr = row?.getBoundingClientRect(), cr = chip?.getBoundingClientRect();
         const last = row ? [...row.children].filter((el) => getComputedStyle(el).display !== "none").pop() : null;
         return {
-          toggles: toggles.length, expanded: t?.getAttribute("aria-expanded"), controls: t?.getAttribute("aria-controls"), text: t?.textContent?.trim(),
+          toggles: toggles.length, expanded: t?.getAttribute("aria-expanded"), controls: t?.getAttribute("aria-controls"), text: t?.textContent?.trim(), label: t?.getAttribute("aria-label") ?? "",
           inHeader: !!t?.closest("header"), isLast: last === t, hasStat: /assets/i.test(chip?.textContent || ""),
           panels: document.querySelectorAll('[data-testid="fng-panel"], #fng-panel').length,
           chipH: t ? Math.round(tr.height * 10) / 10 : null, statH: cr ? Math.round(cr.height * 10) / 10 : null,
@@ -5958,8 +5958,8 @@ async function hdPinnedBoxes(w, h, lang) {
       const noWrap = noTrunc && stable && oneLineMax && injOk;
       // One line: the row is the StatChip's height plus the row's own vertical padding (py-1 = 8 px), within 1 px.
       const oneLine = geo.rowH !== null && Math.abs(geo.rowH - (geo.statH + 8)) <= 1 && geo.chipH <= geo.statH + 1;
-      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line, no panel, no request to api.alternative.me (nor, v2.11 WP49, to api.coingecko.com or DefiLlama /stablecoins); the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
-        geo.toggles === 1 && geo.expanded === "false" && geo.controls === "fng-panel" && /Fear & Greed/.test(geo.text) && geo.inHeader && geo.isLast && geo.hasStat && geo.sameLine && geo.endOfLine && oneLine && noWrap && geo.panels === 0 && hits.length === 0 && domAtRest.cg === 0 && domAtRest.llama === 0,
+      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line (v2.11 final review M-9: it controls the whole context strip and its name covers both cards), no panel, no request to api.alternative.me (nor, v2.11 WP49, to api.coingecko.com or DefiLlama /stablecoins); the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
+        geo.toggles === 1 && geo.expanded === "false" && geo.controls === "context-strip" && /Fear & Greed/.test(geo.text) && /Fear & Greed/.test(geo.label) && /dominance/i.test(geo.label) && geo.inHeader && geo.isLast && geo.hasStat && geo.sameLine && geo.endOfLine && oneLine && noWrap && geo.panels === 0 && hits.length === 0 && domAtRest.cg === 0 && domAtRest.llama === 0,
         { geo, wrap, wrapInj, noTrunc, stable, oneLineMax, injOk, hits, domAtRest });
       await c.close();
     }
@@ -6083,7 +6083,7 @@ async function hdPinnedBoxes(w, h, lang) {
         { open: { ...open, text: undefined }, below, gaugeOk, oneRequest, reloaded, collapsed, narrow, phone, stale, staleOk, oneRow, histOk, summary, unavailable, badText: (badText || "").slice(0, 120) });
     }
     /* v2.11 (WP47): FG-3 values above the bars (1366 px), FG-4 thinned at 360 px, FG-5 RTL, FG-6 the smaller panel (owner, 27 Dec 2026) */
-    /* acceptance-ids: FG-3, FG-4, FG-5, FG-6 */
+    /* acceptance-ids: FG-3, FG-4, FG-5, FG-5b, FG-6 */
     {
       const { c, p } = await fngContext();
       await p.getByTestId("fng-toggle").click();
@@ -6191,10 +6191,21 @@ async function hdPinnedBoxes(w, h, lang) {
         ...(order.every((d, k) => k === 0 || d < order[k - 1]) ? [] : ["labels not newest → oldest from left to right"])];
       record("FG-5", "Fear & Greed values in a right-to-left language: every label over its own (mirrored) bar with its value, newest on the left, so the row reads oldest → newest in reading order",
         fg5bad.length === 0, fg5bad.length ? fg5bad.slice(0, 10).join(" | ") : `${rtl.labels.length} labels`);
+      // FG-5b (v2.11 final review I-1, owner 29 Dec 2026: desktop keeps half width with thinned labels): Arabic at 1366 px —
+      // thinned, each over its own mirrored bar, newest on the left, none overlapping, inside the row.
+      await p.setViewportSize({ width: 1366, height: 768 });
+      await p.waitForTimeout(600);
+      const rtlHalf = await read();
+      const orderHalf = [...rtlHalf.labels].sort((a, b) => a.cx - b.cx).map((l) => l.day);
+      const fg5bBad = [...judge(rtlHalf, false), ...(rtlHalf.labels.length < 2 || rtlHalf.labels.length >= 31 ? [`${rtlHalf.labels.length} labels`] : []),
+        ...(orderHalf.length && orderHalf[0] === rtlHalf.bars.map((b) => b.day).sort().pop() ? [] : ["newest is not on the left"]),
+        ...(orderHalf.every((d, k) => k === 0 || d < orderHalf[k - 1]) ? [] : ["labels not newest → oldest from left to right"])];
+      record("FG-5b", "Fear & Greed values in a right-to-left language at 1366 px (half-width panel, owner decision 29 Dec 2026): labels thinned, each over its own mirrored bar with its value, newest on the left, none overlapping, inside the row, no sideways scroll",
+        fg5bBad.length === 0, fg5bBad.length ? fg5bBad.slice(0, 10).join(" | ") : `${rtlHalf.labels.length} labels`);
       await c.close();
     }
     /* v2.11 (WP49): Fear & Greed at half width beside a Market dominance card (owner, 28 Dec 2026); sources mocked in rdMock */
-    /* acceptance-ids: DOM-1, DOM-2, DOM-3, DOM-3b, DOM-3c */
+    /* acceptance-ids: DOM-1, DOM-2, DOM-3, DOM-3b, DOM-3c, DOM-3d */
     {
       const domRead = (p) => p.evaluate(() => {
         const panel = document.querySelector('[data-testid="dom-panel"]');
@@ -6213,8 +6224,11 @@ async function hdPinnedBoxes(w, h, lang) {
         await p.getByTestId("dom-panel").waitFor({ timeout: 10000 }).catch(() => null);
         await p.getByTestId("fng-gauge").waitFor({ timeout: 10000 }).catch(() => null);
       };
-      // DOM-1 and DOM-2: one context, mocked data.
+      // DOM-1 and DOM-2: one context, mocked data; CoinGecko's own updated_at 17 minutes before now (final review M-12).
       const { c, p, st } = await fngContext();
+      const cgUpdated = Math.floor(Date.now() / 60000) * 60000 - 17 * 60000;
+      await c.route(/^https:\/\/api\.coingecko\.com\//, (route) => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify({ data: { ...DOM_GLOBAL.data, updated_at: cgUpdated / 1000 } }) }));
+      const cgUpdatedHm = await p.evaluate((t) => { const d = new Date(t), z = (n) => String(n).padStart(2, "0"); return `${z(d.getHours())}:${z(d.getMinutes())}`; }, cgUpdated);
       await openStrip(p);
       await p.getByTestId("dom-row").first().waitFor({ timeout: 10000 }).catch(() => null);
       await p.waitForTimeout(600);
@@ -6229,21 +6243,45 @@ async function hdPinnedBoxes(w, h, lang) {
       });
       const lay = {};
       for (const [w, h] of [[1366, 768], [1024, 768], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); lay[w] = await geo(); }
+      // v2.11 final review (owner, 29 Dec 2026): on a phone the two cards are a horizontal swipe with two dots.
+      const swipe = {};
+      const dotState = () => p.evaluate(() => {
+        const s = document.querySelector('[data-testid="context-strip"]'), sr = s.getBoundingClientRect();
+        const card = (sel) => { const r = document.querySelector(sel).closest('[data-testid="context-card"]').getBoundingClientRect(); return { left: Math.round(r.left - sr.left), w: Math.round(r.width) }; };
+        const dots = [...document.querySelectorAll('[data-testid="context-dot"]')].map((d) => ({ name: d.getAttribute("aria-label"), current: d.getAttribute("aria-current"), w: Math.round(d.getBoundingClientRect().width), h: Math.round(d.getBoundingClientRect().height), shown: d.getClientRects().length > 0 }));
+        return { stripW: Math.round(s.clientWidth), snap: getComputedStyle(s).scrollSnapType, ox: getComputedStyle(s).overflowX, fng: card('[data-testid="fng-panel"]'), dom: card('[data-testid="dom-panel"]'), dots, docOver: document.documentElement.scrollWidth - innerWidth, stripH: Math.round(s.parentElement.getBoundingClientRect().height * 10) / 10, ih: innerHeight };
+      });
+      swipe.start = await dotState();
+      await p.getByTestId("context-dot").nth(1).click();
+      await p.waitForTimeout(700);
+      swipe.dom = await dotState();
+      await p.getByTestId("context-dot").nth(0).click();
+      await p.waitForTimeout(700);
+      swipe.back = await dotState();
+      lay.swipe = swipe;
+      const swipeOk = (() => {
+        const a = swipe.start, b = swipe.dom, c = swipe.back;
+        const names = a.dots.map((d) => d.name).join("|") === "Fear & Greed|Market dominance" && a.dots.every((d) => d.shown && d.w >= 24 && d.h >= 24);
+        const fits = [a, b, c].every((x) => x.fng.w <= x.stripW + 0.5 && x.dom.w <= x.stripW + 0.5 && x.docOver <= 0 && x.stripH <= 0.15 * x.ih + 1);
+        return names && fits && /x/.test(a.snap) && /mandatory/.test(a.snap) && /auto|scroll/.test(a.ox)
+          && Math.abs(a.fng.left) <= 2 && a.dots[0].current === "true" && a.dots[1].current !== "true"
+          && Math.abs(b.dom.left) <= 2 && b.dots[1].current === "true" && b.dots[0].current !== "true"
+          && Math.abs(c.fng.left) <= 2 && c.dots[0].current === "true";
+      })();
       await p.setViewportSize({ width: 1366, height: 768 });
       await p.waitForTimeout(400);
       const FNG_H = 180.3; // the v2.11 Fear & Greed panel at 1366 px before WP49 (measured 28 Dec 2026)
       const side = (g) => !!g && Math.abs(g.fTop - g.dTop) <= 2 && g.fW <= 0.52 * g.stripW && g.dW <= 0.52 * g.stripW && g.stripH <= FNG_H + 4 && g.docOver <= 0 && g.stripOver <= 1
         && (g.fRight <= g.dLeft + 1 || g.dRight <= g.fLeft + 1);
-      const stacked = (g) => !!g && g.dTop >= g.fBottom - 1 && g.docOver <= 0 && g.stripOver <= 1 && g.stripH <= 0.15 * g.ih + 1;
-      record("DOM-1", "Fear & Greed and Market dominance side by side at 1366 and 1024 px (same top ± 2 px, each ≤ 52 % of the strip, strip no taller than the v2.11 Fear & Greed panel, 180.3 px, + 4 px), stacked at 390 px inside the 15 vh phone limit; no sideways overflow",
-        side(lay[1366]) && side(lay[1024]) && stacked(lay[390]), lay);
+      record("DOM-1", "Fear & Greed and Market dominance side by side at 1366 and 1024 px (same top ± 2 px, each ≤ 52 % of the strip, strip no taller than the v2.11 Fear & Greed panel, 180.3 px, + 4 px); at 390 px a horizontal swipe (x mandatory snap), cards and dots together inside the 15 vh phone limit, each card no wider than the strip, both reachable by two dots named Fear & Greed and Market dominance (aria-current on the visible one, 24 px targets); no sideways page overflow",
+        side(lay[1366]) && side(lay[1024]) && swipeOk, lay);
       const dom = await domRead(p);
       const want = ["BTC 58.0 %", "ETH 9.6 %", "XRP 4.1 %", "BNB 3.5 %", "SOL 2.4 %"];
       const rowsOk = !!dom && JSON.stringify(dom.rows.map((r) => r.text)) === JSON.stringify(want) && !dom.rows.some((r) => /^USD/.test(r.sym || ""));
-      const stablesOk = !!dom && /Stablecoins/.test(dom.stables) && /USDT 67\.5 %/.test(dom.stables) && /USDC 27\.8 %/.test(dom.stables) && /USDE 2\.2 %/.test(dom.stables) && !/DAI/.test(dom.stables);
-      record("DOM-2", "Market dominance on mocked data: the top five non-stablecoins in share order (no stablecoin among them), the top three stablecoins as shares of all stablecoin supply, \"Updated hh:mm\", \"Context only — not a vote\" and \"Powered by CoinGecko\" (linked) inside the card; one request per source per open",
-        rowsOk && stablesOk && /^Updated \d{1,2}:\d{2}/.test(dom.updated) && /Context only — not a vote/.test(dom.text) && /Powered by CoinGecko/.test(dom.text) && dom.cgLink === "CoinGecko" && hitsOpen.cg === 1 && hitsOpen.llama === 1,
-        { ...dom, text: undefined, hitsOpen });
+      const stablesOk = !!dom && /Stablecoins/.test(dom.stables) && /USDT 67\.5 %/.test(dom.stables) && /USDC 27\.8 %/.test(dom.stables) && /USDe 2\.2 %/.test(dom.stables) && !/DAI/.test(dom.stables);
+      record("DOM-2", "Market dominance on mocked data: the top five non-stablecoins in share order (no stablecoin among them), the top three stablecoins as shares of all stablecoin supply, \"Updated hh:mm\" from CoinGecko's own update time, stablecoins spelt as DefiLlama spells them (USDe), \"Context only — not a vote\" and \"Powered by CoinGecko\" (linked) inside the card; one request per source per open",
+        rowsOk && stablesOk && dom.updated === `Updated ${cgUpdatedHm}` && /Context only — not a vote/.test(dom.text) && /Powered by CoinGecko/.test(dom.text) && dom.cgLink === "CoinGecko" && hitsOpen.cg === 1 && hitsOpen.llama === 1,
+        { ...dom, text: undefined, hitsOpen, cgUpdatedHm });
       await c.close();
 
       // DOM-3: CoinGecko answers 429 → top part unavailable, stablecoin line kept, Fear & Greed unaffected; reopening makes no CoinGecko request.
@@ -6272,6 +6310,18 @@ async function hdPinnedBoxes(w, h, lang) {
       record("DOM-3b", "CoinGecko request fails (network error): the card says \"Not available right now\" for the top five and Fear & Greed beside it is unaffected",
         !!d3b && /Not available right now/.test(d3b.status) && d3b.rows.length === 0 && d3b.gauge && !d3b.fngUnavailable, { ...(d3b || {}), text: undefined });
       await r3b.c.close();
+
+      // DOM-3d (final review M-5): DefiLlama /stablecoins fails and nothing is cached → a short line says so; the top five and
+      // Fear & Greed are unaffected.
+      const r3d = await fngContext();
+      await r3d.c.route(/^https:\/\/stablecoins\.llama\.fi\/stablecoins/, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "busy" }));
+      await openStrip(r3d.p);
+      await r3d.p.waitForFunction(() => /Stablecoins not available right now/.test(document.querySelector('[data-testid="dom-stables-status"]')?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
+      const d3d = await domRead(r3d.p);
+      const s3d = await r3d.p.evaluate(() => (document.querySelector('[data-testid="dom-stables-status"]')?.textContent || "").trim());
+      record("DOM-3d", "DefiLlama stablecoins unavailable (503, nothing cached): the card says \"Stablecoins not available right now\", keeps the top five and Fear & Greed beside it is unaffected",
+        !!d3d && s3d === "Stablecoins not available right now" && d3d.rows.length === 5 && !d3d.stables && d3d.gauge && !d3d.fngUnavailable, { ...(d3d || {}), text: undefined, s3d });
+      await r3d.c.close();
 
       // DOM-3c: a 2 h old cache and CoinGecko 503: the cached rows stay, dated "Last update …".
       const r3c = await fngContext();
