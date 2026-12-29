@@ -7786,6 +7786,19 @@ async function hdPinnedBoxes(w, h, lang) {
         bg: cs.backgroundImage, ring: cs.boxShadow, radius: cs.borderRadius, w: Math.round(r.width), h: Math.round(r.height), gw: g ? Math.round(g.width) : 0 };
     }), scope);
     const bad = [], seen = {};
+    // v2.11 minors (M-11b): the reversal-alert dialog's logos too, when an alert fires (the mocked scan may raise none).
+    const alertPlates = () => p.evaluate(() => {
+      const d = [...document.querySelectorAll("[role=dialog]")].find((x) => /Reversal Warning/.test(x.textContent || ""));
+      return d ? [...d.querySelectorAll("[data-logo-plate]")].map((el) => ({ sym: el.dataset.symbol ?? "?", bg: getComputedStyle(el).backgroundImage, ring: getComputedStyle(el).boxShadow })) : null;
+    });
+    const alertLogos = await alertPlates();
+    let alertNote = "reversal alert: none fired (skipped)";
+    if (alertLogos) {
+      alertNote = `reversal alert: ${alertLogos.length} plates`;
+      if (!alertLogos.length) bad.push("reversal alert: no logo plates");
+      for (const x of alertLogos) if (!/linear-gradient/.test(x.bg) || !/rgb\(107, 114, 128\)/.test(x.ring)) bad.push(`reversal alert ${x.sym}: ${x.bg} ${x.ring}`);
+      await p.keyboard.press("Escape");
+    }
     for (const theme of ["Dark", "Light"]) {
       await chooseTheme(p, theme);
       const rows = await plates("tbody [data-logo-plate]");
@@ -7805,8 +7818,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.locator("tbody tr").first().click();
     const sheet = await p.waitForSelector("[role=dialog] [data-logo-plate]", { timeout: 8000 }).then(() => plates("[role=dialog] [data-logo-plate]")).catch(() => []);
     if (!sheet.length || !/linear-gradient/.test(sheet[0].bg)) bad.push(`detail sheet plate: ${JSON.stringify(sheet[0] ?? null)}`);
-    record("LOGO-1", "Asset logos sit on a round gradient plate with a #6b7280 ring, glyph at 72 % of the plate, in the scanner rows and the detail sheet; the plate (tone and gradient) is the same in the dark and light themes; XRP's white logo gets the dark plate",
-      bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : tones.join(", "));
+    record("LOGO-1", "Asset logos sit on a round gradient plate with a #6b7280 ring, glyph at 72 % of the plate, in the scanner rows, the detail sheet and the reversal-alert dialog (when an alert fires); the plate (tone and gradient) is the same in the dark and light themes; XRP's white logo gets the dark plate",
+      bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : `${alertNote}; ${tones.join(", ")}`);
     await c.close();
   }
   /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 items 9 and 11) */
