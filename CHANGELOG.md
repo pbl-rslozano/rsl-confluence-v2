@@ -27,8 +27,13 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   width and a Market dominance card beside it (stacked below 1024 px): the top five non-stablecoin assets by share of the
   total crypto market cap and the top three stablecoins' shares of all stablecoin supply, dated, "Powered by CoinGecko"
   and DefiLlama, context only. New host `api.coingecko.com` (keyless, GET `/api/v3/global`, at most once an hour while
-  open; ADR-0003 amendment, R8 25 hosts). New `test:dominance`; acceptance DOM-1 … DOM-3c; FG-3/FG-5 check every label
-  at 1000 px.
+  open; ADR-0003 amendment, R8 25 hosts). New `test:dominance`; acceptance DOM-1 … DOM-3d; FG-3/FG-5 check every label
+  at 1000 px, FG-5b the thinned labels in Arabic at 1366 px (owner, 29 Dec 2026: desktop keeps half width). On phones
+  the two cards are a horizontal swipe with two dots. After the final review: only a missing or stale part is fetched, a
+  failed part again after about a minute; nothing older than 24 h is shown; the stablecoin total counts every dollar-pegged
+  asset; a small pegged token never hides a big coin of the same ticker; "Updated" is CoinGecko's own time; stablecoins
+  keep DefiLlama's spelling (USDe); "Stablecoins not available right now" when only that line fails; the chip's name
+  covers both cards.
 - **Review minors:** Help links `#id` only, FAQ parity by fresh conversion, links checked by the reader's rule, picture
   sizes; offline help survives one bad file; F1 inside Help swallowed, the desktop menu follows the F1 rule, Esc clears the
   search first, tabs per WAI-ARIA, FAQ questions open in place; Help button "Help — user manual & FAQ"; logo tones from

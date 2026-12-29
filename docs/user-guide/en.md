@@ -214,8 +214,8 @@ The **Fear & Greed** chip at the end of the counts line (the line under the head
   or tablet the switch is at the end of the panel's title line; on a phone it is at the end of the "Last 31 days" line.
   On narrow screens only every second or third day is labelled so the numbers do not overlap; today's value is always
   shown, and every value is also in the tooltip of its bar. Since the panel shares its row with **Market dominance**
-  (below), a computer screen labels every second day too; every day is labelled when the window is narrower than 1024 px
-  and the two cards stack.
+  (below), a computer screen labels every second day too (the owner's choice, so both cards fit side by side); every day
+  is labelled when the window is narrower than 1024 px and the panel has the full width.
 - **Smaller panel (v2.11).** On a computer or tablet the panel takes about 40 % less height: the gauge shows today's value,
   and the band and date (for example **Extreme Fear · Updated 27 Dec 2026**) sit on the title line next to
   **Crypto Fear & Greed**. On a phone the panel looks as before.
@@ -224,26 +224,35 @@ The **Fear & Greed** chip at the end of the counts line (the line under the head
 <a id="wp49"></a>
 ### Market dominance (v2.11)
 The same **Fear & Greed** chip now opens a strip with two cards: **Crypto Fear & Greed** on the left and **Market
-dominance** on the right, each half the width of the screen from 1024 px; on narrower screens and phones the dominance card
-sits under Fear & Greed and the strip scrolls inside the same small height as before. Like Fear & Greed it is **context
-only — not a vote**: it never changes a score, a signal, an alert or a paper-trading rule.
+dominance** on the right, each half the width of the screen from 1024 px. On narrower screens and phones the two cards are one
+**swipe**: Fear & Greed shows first; swipe sideways, or tap the second of the two dots under the strip (**Market
+dominance**), to see the other card, and the first dot (**Fear & Greed**) to go back. The strip keeps the same small
+height as before; a card taller than it scrolls inside it. Like Fear & Greed it is **context only — not a vote**: it never
+changes a score, a signal, an alert or a paper-trading rule. The chip's name for screen readers is **Market context:
+Fear & Greed and dominance**.
 
 ![The context strip: Fear & Greed beside Market dominance.](images/market-strip.webp)
 
 - **Top 5.** The five largest assets by their share of the whole crypto market cap, as labelled bars (for example
   **BTC 58.0 %**). Stablecoins are left out (they are on their own line), so the list shows where risk money sits. A long
   name is cut to 10 characters; point at it to see the whole key.
-- **Stablecoins.** One line with the three largest stablecoins, each as its share of **all** stablecoin supply (for
-  example **USDT 67.5 %**), and the total supply.
-- **Time.** **Updated** and the time when the figures were fetched this hour. If a source cannot be reached, the card says
-  **Not available right now** for that part, or keeps its last figures dated **Last update** with their date and time —
-  never for more than 24 hours, and never shown as current.
+  A coin is left out as a stablecoin only when it is on the app's short stablecoin list, or when DefiLlama lists a
+  dollar-pegged token of that name whose supply is at least half of that coin's market cap, so a small token that happens
+  to share a big coin's ticker does not hide it.
+- **Stablecoins.** One line with the three largest stablecoins, spelt as DefiLlama spells them (for example **USDe**),
+  each as its share of **all** dollar-pegged stablecoin supply (for example **USDT 67.5 %**), and the total supply. If
+  only this line cannot be loaded, the card says **Stablecoins not available right now**.
+- **Time.** **Updated** and the time CoinGecko last updated its figures (for the stablecoin line alone, the time they were
+  fetched). If a source cannot be reached, the card says **Not available right now** for that part, or keeps its last
+  figures dated **Last update** with their date and time — never for more than 24 hours, even while the strip stays open,
+  and never shown as current.
 - **Sources.** **Powered by CoinGecko** (linked; CoinGecko's public market data, no key) for the top 5, and DefiLlama for
   the stablecoin line; both are listed in **About → Data sources & thanks**.
 - **When it contacts the internet.** Only while the strip is **open**: when you open it the last figures show at once
-  from this device, and the app asks `api.coingecko.com` and `stablecoins.llama.fi` again only when they are more than an
-  hour old (while the strip stays open it checks every 15 minutes). A source that refuses (for example "too many
-  requests") is left alone for a while before the next try. Collapsed, nothing is fetched.
+  from this device, and the app asks `api.coingecko.com` or `stablecoins.llama.fi` again only for the part that is missing
+  or more than an hour old (while the strip stays open it checks every 15 minutes). A source that failed is tried again
+  after about a minute, or after the wait it asks for when it says "too many requests" (at most an hour); the other part
+  keeps its hour. Collapsed, nothing is fetched.
 
 ### The table
 | Column | Meaning |
