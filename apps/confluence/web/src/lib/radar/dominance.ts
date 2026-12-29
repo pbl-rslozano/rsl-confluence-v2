@@ -12,10 +12,16 @@
  * Cooldowns: a CoinGecko 429 pauses that host (Retry-After, at most one hour; 60 s without one), and so does a rejected
  * fetch (a network or CORS error, which is how a 429 without CORS headers reaches a browser). DefiLlama goes through
  * the radar's shared gate and cooldown (stablecoins.ts llamaGet).
+ * Final review (29 Dec 2026): each part has its own age — a part that failed is asked again once its host's cooldown has
+ * passed (any failure but closing the strip starts at least 60 s), a good part keeps its hour (M-1); nothing older than
+ * 24 hours is shown, even while the strip stays open and fetches keep failing (M-2, visibleDominance); the stablecoin total
+ * counts every USD-pegged asset (M-3); a pegged symbol hides a top coin only if its supply is material (M-4); "Updated" uses
+ * CoinGecko's own update time (M-12); stablecoins keep DefiLlama's spelling ("USDe").
  */
 import { realClock, type RateClock } from "../rate-gate";
 import type { RadarPort } from "./store";
 import { LLAMA_BASE, llamaGet, llamaPause } from "./stablecoins";
+import { RateLimitError } from "../market-client";
 
 export const CG_GLOBAL_URL = "https://api.coingecko.com/api/v3/global";
 const LLAMA_STABLES_PATH = "/stablecoins?includePrices=false";
@@ -36,12 +42,15 @@ const STABLES_N = 3;
 /** Symbols always treated as stablecoins, also when DefiLlama's list has not loaded. */
 export const STABLE_FALLBACK: readonly string[] = ["usdt", "usdc", "dai", "usde", "usds", "fdusd", "pyusd", "tusd"];
 
-export interface DomShare { symbol: string; pct: number }
+/** symbol: lower-case key; label: the provider's own spelling, when it differs from the upper-cased key (stablecoins). */
+export interface DomShare { symbol: string; pct: number; label?: string }
 export interface DominanceData {
   /** When this result was put together (ms). */
   asOf: number;
   /** When the CoinGecko part was fetched (ms); null when there is none. */
   cgAsOf: number | null;
+  /** CoinGecko's own `updated_at` for that part (ms), when valid and not in the future; null otherwise. */
+  cgUpdatedAt: number | null;
   /** When the DefiLlama part was fetched (ms); null when there is none. */
   llamaAsOf: number | null;
   totalUsd: number | null;
@@ -62,6 +71,10 @@ export function setDomClockForTests(c: RateClock | null): void {
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const SYMBOL = /^[a-z0-9][a-z0-9._-]{0,39}$/;
+/** A display spelling: letters, digits and . _ - + only, at most 20 characters. */
+const LABEL = /^[\p{L}\p{N}._+-]{1,20}$/u;
+/** M-4: a pegged asset hides a top coin of the same symbol only when its supply is at least this share of the coin's cap. */
+const MATERIAL = 0.5;
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
 /** CoinGecko `/global` → total market cap (USD), the share map (0–100 %, invalid entries dropped) and its update time. */
@@ -83,34 +96,43 @@ export function parseGlobal(json: unknown): { totalUsd: number; pct: Record<stri
 }
 
 /** DefiLlama `/stablecoins` → USD-pegged supply per symbol (lower case, summed per symbol, largest first) and the total. */
-export function parseStables(json: unknown): { total: number; bySymbol: { symbol: string; usd: number }[] } | null {
+export function parseStables(json: unknown): { total: number; bySymbol: { symbol: string; usd: number; label: string }[] } | null {
   if (!isObj(json) || !Array.isArray(json.peggedAssets)) return null;
-  const by = new Map<string, number>();
+  const by = new Map<string, { usd: number; label: string }>();
+  let total = 0;
   for (const a of json.peggedAssets) {
-    if (!isObj(a) || typeof a.symbol !== "string" || a.pegType !== "peggedUSD" || !isObj(a.circulating)) continue;
-    const sym = a.symbol.toLowerCase();
+    if (!isObj(a) || a.pegType !== "peggedUSD" || !isObj(a.circulating)) continue;
     const usd = a.circulating.peggedUSD;
-    if (!SYMBOL.test(sym) || typeof usd !== "number" || !Number.isFinite(usd) || usd < 0 || usd > SUPPLY_MAX_USD) continue;
-    by.set(sym, (by.get(sym) ?? 0) + usd);
+    if (typeof usd !== "number" || !Number.isFinite(usd) || usd < 0 || usd > SUPPLY_MAX_USD) continue;
+    total += usd; // M-3: every USD-pegged asset counts towards "all stablecoin supply", whatever its symbol
+    if (typeof a.symbol !== "string") continue;
+    const label = a.symbol.trim(), sym = label.toLowerCase();
+    if (!SYMBOL.test(sym)) continue;
+    const prev = by.get(sym);
+    by.set(sym, { usd: (prev?.usd ?? 0) + usd, label: prev?.label ?? (LABEL.test(label) ? label : sym.toUpperCase()) });
   }
-  const bySymbol = [...by.entries()].map(([symbol, usd]) => ({ symbol, usd })).sort((a, b) => b.usd - a.usd);
-  const total = bySymbol.reduce((t, x) => t + x.usd, 0);
+  const bySymbol = [...by.entries()].map(([symbol, x]) => ({ symbol, usd: x.usd, label: x.label })).sort((a, b) => b.usd - a.usd);
   return bySymbol.length && total > 0 ? { total, bySymbol } : null;
 }
 
 /** The card's figures: top five non-stablecoins by share (stable = listed by DefiLlama or in the fallback list), top three stablecoins. */
 export function buildDominance(
   g: { totalUsd: number; pct: Record<string, number>; updatedAt: number } | null,
-  s: { total: number; bySymbol: { symbol: string; usd: number }[] } | null,
+  s: { total: number; bySymbol: { symbol: string; usd: number; label?: string }[] } | null,
   now: number,
 ): DominanceData {
-  const stable = new Set([...STABLE_FALLBACK, ...(s?.bySymbol.map((x) => x.symbol) ?? [])]);
+  // A fallback-list symbol is always a stablecoin; any other symbol only when DefiLlama lists it as USD-pegged with a supply
+  // of at least half the market cap its CoinGecko share implies (M-4: a tiny pegged token named "XRP" never hides XRP).
+  const fallback = new Set(STABLE_FALLBACK);
+  const pegged = new Map((s?.bySymbol ?? []).map((x) => [x.symbol, x.usd]));
+  const isStable = (k: string, pct: number) => fallback.has(k) || (pegged.has(k) && !!g && (pegged.get(k) ?? 0) >= MATERIAL * (pct / 100) * g.totalUsd);
   const top = g
-    ? Object.entries(g.pct).filter(([k]) => !stable.has(k)).sort((a, b) => b[1] - a[1]).slice(0, TOP_N).map(([symbol, pct]) => ({ symbol, pct: round1(pct) }))
+    ? Object.entries(g.pct).filter(([k, v]) => !isStable(k, v)).sort((a, b) => b[1] - a[1]).slice(0, TOP_N).map(([symbol, pct]) => ({ symbol, pct: round1(pct) }))
     : [];
-  const stables = s ? s.bySymbol.slice(0, STABLES_N).map((x) => ({ symbol: x.symbol, pct: round1((x.usd / s.total) * 100) })) : [];
+  const stables = s ? s.bySymbol.slice(0, STABLES_N).map((x) => ({ symbol: x.symbol, pct: round1((x.usd / s.total) * 100), ...(x.label ? { label: x.label } : {}) })) : [];
+  const upd = g && g.updatedAt > 0 && g.updatedAt <= now ? g.updatedAt : null;
   return {
-    asOf: now, cgAsOf: g ? now : null, llamaAsOf: s ? now : null, totalUsd: g ? g.totalUsd : null, top, stables,
+    asOf: now, cgAsOf: g ? now : null, cgUpdatedAt: upd, llamaAsOf: s ? now : null, totalUsd: g ? g.totalUsd : null, top, stables,
     stableTotalUsd: s ? s.total : null, sources: { cg: !!g, llama: !!s },
   };
 }
@@ -134,7 +156,8 @@ async function guarded<T>(work: (signal: AbortSignal) => Promise<T>, caller: Abo
   }
 }
 
-const isNetworkError = (e: unknown) => e instanceof TypeError;
+
+const cgPause = (ms: number) => { cgCooldownUntil = Math.max(cgCooldownUntil, clock.now() + ms); };
 
 async function getGlobal(signal: AbortSignal | undefined, fetcher: typeof fetch, timeoutMs: number) {
   if (cgCooldownUntil > clock.now()) return null;
@@ -147,11 +170,15 @@ async function getGlobal(signal: AbortSignal | undefined, fetcher: typeof fetch,
         cgCooldownUntil = Math.max(cgCooldownUntil, clock.now() + wait);
         return null;
       }
-      if (!res.ok) return null;
-      return parseGlobal(await res.json());
+      if (!res.ok) { cgPause(DEFAULT_COOLDOWN_MS); return null; }
+      const g = parseGlobal(await res.json());
+      if (!g) cgPause(DEFAULT_COOLDOWN_MS);
+      return g;
     }, signal, timeoutMs);
-  } catch (e) {
-    if (isNetworkError(e)) cgCooldownUntil = Math.max(cgCooldownUntil, clock.now() + DEFAULT_COOLDOWN_MS);
+  } catch {
+    // Network or CORS error, timeout or a bad body: the part is retried after 60 s. Closing the strip (the caller's
+    // abort) starts no cooldown.
+    if (!signal?.aborted) cgPause(DEFAULT_COOLDOWN_MS);
     return null;
   }
 }
@@ -160,19 +187,26 @@ async function getStables(signal: AbortSignal | undefined, fetcher: typeof fetch
   try {
     return await guarded(async (sig) => {
       const res = await llamaGet(LLAMA_STABLES_PATH, sig, fetcher);
-      if (!res.ok) return null;
-      return parseStables(await res.json());
+      if (!res.ok) { llamaPause(DEFAULT_COOLDOWN_MS); return null; }
+      const s = parseStables(await res.json());
+      if (!s) llamaPause(DEFAULT_COOLDOWN_MS);
+      return s;
     }, signal, timeoutMs);
   } catch (e) {
-    if (isNetworkError(e)) llamaPause(DEFAULT_COOLDOWN_MS);
-    return null; // RateLimitError (cooldown), timeout, abort, bad body: this part is missing
+    // RateLimitError: the shared cooldown already holds (a 429 or a pause); anything else but closing the strip pauses 60 s.
+    if (!(e instanceof RateLimitError) && !signal?.aborted) llamaPause(DEFAULT_COOLDOWN_MS);
+    return null;
   }
 }
 
-/** Both sources at once; one failing still returns the other's part with its `sources` flag false. Never throws. */
-export async function fetchDominance(signal?: AbortSignal, fetcher: typeof fetch = fetch, opts: { timeoutMs?: number } = {}): Promise<DominanceData> {
+/**
+ * The parts asked for (`need`, default both) at once; a part not asked for, cooling down or failing comes back empty with
+ * its `sources` flag false (mergeDominance then keeps the previous one). Never throws.
+ */
+export async function fetchDominance(signal?: AbortSignal, fetcher: typeof fetch = fetch, opts: { timeoutMs?: number; need?: { cg: boolean; llama: boolean } } = {}): Promise<DominanceData> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  const [g, s] = await Promise.all([getGlobal(signal, fetcher, timeoutMs), getStables(signal, fetcher, timeoutMs)]);
+  const need = opts.need ?? { cg: true, llama: true };
+  const [g, s] = await Promise.all([need.cg ? getGlobal(signal, fetcher, timeoutMs) : null, need.llama ? getStables(signal, fetcher, timeoutMs) : null]);
   return buildDominance(g, s, clock.now());
 }
 
@@ -182,7 +216,7 @@ const young = (t: number | null, now: number): t is number => t !== null && t <=
 export function mergeDominance(next: DominanceData, prev: DominanceData | null, now: number): DominanceData {
   const out: DominanceData = { ...next, sources: { ...next.sources } };
   if (!next.sources.cg && prev && prev.top.length && young(prev.cgAsOf, now)) {
-    Object.assign(out, { top: prev.top, totalUsd: prev.totalUsd, cgAsOf: prev.cgAsOf });
+    Object.assign(out, { top: prev.top, totalUsd: prev.totalUsd, cgAsOf: prev.cgAsOf, cgUpdatedAt: prev.cgUpdatedAt });
   }
   if (!next.sources.llama && prev && prev.stables.length && young(prev.llamaAsOf, now)) {
     Object.assign(out, { stables: prev.stables, stableTotalUsd: prev.stableTotalUsd, llamaAsOf: prev.llamaAsOf });
@@ -200,7 +234,8 @@ function shares(v: unknown, n: number): DomShare[] {
   for (const x of v) {
     if (!isObj(x) || typeof x.symbol !== "string" || !SYMBOL.test(x.symbol)) continue;
     const pct = num(x.pct, 100);
-    if (pct !== null) out.push({ symbol: x.symbol, pct });
+    const label = typeof x.label === "string" && LABEL.test(x.label) && x.label.toLowerCase() === x.symbol ? x.label : undefined;
+    if (pct !== null) out.push({ symbol: x.symbol, pct, ...(label ? { label } : {}) });
   }
   return out.slice(0, n);
 }
@@ -213,13 +248,14 @@ export async function loadDomCache(port: RadarPort, now: number): Promise<Domina
     const asOf = time(doc.asOf, now);
     if (asOf === null) return null;
     let cgAsOf = time(doc.cgAsOf, now), llamaAsOf = time(doc.llamaAsOf, now);
+    let cgUpdatedAt = time(doc.cgUpdatedAt, now);
     let top = shares(doc.top, TOP_N), stables = shares(doc.stables, STABLES_N);
     let totalUsd = num(doc.totalUsd, TOTAL_MAX_USD), stableTotalUsd = num(doc.stableTotalUsd, SUPPLY_MAX_USD * 100);
-    if (!young(cgAsOf, now) || !top.length) { cgAsOf = null; top = []; totalUsd = null; }
+    if (!young(cgAsOf, now) || !top.length) { cgAsOf = null; cgUpdatedAt = null; top = []; totalUsd = null; }
     if (!young(llamaAsOf, now) || !stables.length) { llamaAsOf = null; stables = []; stableTotalUsd = null; }
     if (!top.length && !stables.length) return null;
     const src = isObj(doc.sources) ? doc.sources : {};
-    return { asOf, cgAsOf, llamaAsOf, totalUsd, top, stables, stableTotalUsd, sources: { cg: src.cg === true && !!top.length, llama: src.llama === true && !!stables.length } };
+    return { asOf, cgAsOf, cgUpdatedAt, llamaAsOf, totalUsd, top, stables, stableTotalUsd, sources: { cg: src.cg === true && !!top.length, llama: src.llama === true && !!stables.length } };
   } catch {
     return null;
   }
@@ -227,19 +263,61 @@ export async function loadDomCache(port: RadarPort, now: number): Promise<Domina
 
 export async function saveDomCache(port: RadarPort, data: DominanceData): Promise<void> {
   await port.put(DOM_COLLECTION, DOM_CACHE_ID, {
-    asOf: data.asOf, cgAsOf: data.cgAsOf, llamaAsOf: data.llamaAsOf, totalUsd: data.totalUsd, top: data.top,
+    asOf: data.asOf, cgAsOf: data.cgAsOf, cgUpdatedAt: data.cgUpdatedAt, llamaAsOf: data.llamaAsOf, totalUsd: data.totalUsd, top: data.top,
     stables: data.stables, stableTotalUsd: data.stableTotalUsd, sources: data.sources,
   });
 }
 
-/** Fresh when put together at or before `now` and less than an hour ago. */
-export function isDomFresh(data: DominanceData, now: number): boolean {
-  return Number.isFinite(data.asOf) && data.asOf <= now && now - data.asOf < DOM_TTL_MS;
+const partYoung = (t: number | null, now: number, max: number) => t !== null && t <= now && now - t < max;
+
+/** M-1: which parts to ask for — a part that is missing or an hour old or more. */
+export function domNeeds(data: DominanceData | null, now: number): { cg: boolean; llama: boolean } {
+  return {
+    cg: !data || !data.top.length || !partYoung(data.cgAsOf, now, DOM_TTL_MS),
+    llama: !data || !data.stables.length || !partYoung(data.llamaAsOf, now, DOM_TTL_MS),
+  };
 }
 
-/** Same rule as fear-greed shouldFetch: on open when absent or stale; on the 15-minute re-check only when stale and no attempt in the last hour. */
+/** Fresh when both parts are there and each is less than an hour old (a partial result is not fresh, M-1). */
+export function isDomFresh(data: DominanceData, now: number): boolean {
+  const n = domNeeds(data, now);
+  return !n.cg && !n.llama;
+}
+
+/**
+ * Whether to ask again. On open: when a part is missing or stale. On the 15-minute re-check: the same, and only when the
+ * last attempt is at least 60 s old — the host's own cooldown (60 s, or Retry-After up to an hour) then decides whether a
+ * request is really made, so a failed part is retried after its cooldown and a good part keeps its hour.
+ */
 export function shouldDomFetch(data: DominanceData | null, lastAttempt: number | null, now: number, initial: boolean): boolean {
-  const stale = !data || !isDomFresh(data, now);
-  if (initial) return stale;
-  return stale && (lastAttempt === null || now - lastAttempt >= DOM_TTL_MS);
+  const n = domNeeds(data, now);
+  if (!n.cg && !n.llama) return false;
+  if (initial) return true;
+  return lastAttempt === null || now - lastAttempt >= DEFAULT_COOLDOWN_MS;
+}
+
+/** M-2: what may be shown at `now` — each part only while younger than 24 hours; null when nothing is left. */
+export function visibleDominance(data: DominanceData | null, now: number): DominanceData | null {
+  if (!data) return null;
+  const cg = data.top.length > 0 && young(data.cgAsOf, now), llama = data.stables.length > 0 && young(data.llamaAsOf, now);
+  if (!cg && !llama) return null;
+  return {
+    ...data,
+    ...(cg ? {} : { top: [], totalUsd: null, cgAsOf: null, cgUpdatedAt: null }),
+    ...(llama ? {} : { stables: [], stableTotalUsd: null, llamaAsOf: null }),
+  };
+}
+
+/**
+ * The card's time line: `current` when every shown part is less than an hour old ("Updated"), else "Last update"; `at` is
+ * the oldest shown part's time — for the top five CoinGecko's own update time when known (M-12), else the fetch time.
+ */
+export function domStatus(data: DominanceData | null, now: number): { current: boolean; at: number | null } {
+  if (!data) return { current: false, at: null };
+  const parts: { fetched: number | null; shown: number | null }[] = [];
+  if (data.top.length) parts.push({ fetched: data.cgAsOf, shown: data.cgUpdatedAt !== null && data.cgAsOf !== null ? Math.min(data.cgUpdatedAt, data.cgAsOf) : data.cgAsOf });
+  if (data.stables.length) parts.push({ fetched: data.llamaAsOf, shown: data.llamaAsOf });
+  if (!parts.length) return { current: false, at: null };
+  const times = parts.map((p) => p.shown).filter((x): x is number => x !== null);
+  return { current: parts.every((p) => partYoung(p.fetched, now, DOM_TTL_MS)), at: times.length ? Math.min(...times) : null };
 }

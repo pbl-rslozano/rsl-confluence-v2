@@ -6,6 +6,7 @@ import {
   CG_GLOBAL_URL, LLAMA_STABLES_URL, DOM_TTL_MS, DOM_CACHE_ID, STABLE_FALLBACK,
   parseGlobal, parseStables, buildDominance, fetchDominance, mergeDominance,
   loadDomCache, saveDomCache, isDomFresh, shouldDomFetch, setDomClockForTests,
+  domNeeds, visibleDominance, domStatus,
 } from "./radar/dominance.ts";
 import { setLlamaClockForTests } from "./radar/stablecoins.ts";
 
@@ -132,7 +133,78 @@ try {
 
   /* ---------- when to fetch ---------- */
   ok("fetch on open when nothing cached or stale", shouldDomFetch(null, null, now, true) && shouldDomFetch(d, null, now + HOUR, true) && !shouldDomFetch(d, null, now + 1, true));
-  ok("re-check after a failure waits an hour", !shouldDomFetch(null, now, now + 15 * 60_000, false) && shouldDomFetch(null, now, now + HOUR, false) && !shouldDomFetch(d, null, now + 15 * 60_000, false));
+  // Final review M-1: a failed part is retried once its cooldown (60 s, or Retry-After) has passed; a good part keeps its hour.
+  ok("re-check after a failure waits for the cooldown, not an hour", !shouldDomFetch(null, now, now + 30_000, false) && shouldDomFetch(null, now, now + 60_000, false) && !shouldDomFetch(d, null, now + 15 * 60_000, false));
+  const half = buildDominance(null, s, now);
+  ok("domNeeds: only the missing or stale part", J(domNeeds(half, now + 1)) === J({ cg: true, llama: false }) && J(domNeeds(d, now + 1)) === J({ cg: false, llama: false }) && J(domNeeds(d, now + HOUR)) === J({ cg: true, llama: true }) && J(domNeeds(null, now)) === J({ cg: true, llama: true }));
+  ok("a partial result is not fresh", !isDomFresh(half, now + 1) && shouldDomFetch(half, now, now + 1, true));
+  {
+    const c1 = fresh(); const calls1 = [];
+    let cgDown = true;
+    const f = fetcherFor({ cg: () => (cgDown ? res(503, {}) : res(200, GLOBAL)), llama: () => res(200, STABLES) }, calls1);
+    const first = await fetchDominance(undefined, f);
+    c1.t += 30_000;
+    const early = await fetchDominance(undefined, f, { need: domNeeds(first, c1.t) });
+    const cgEarly = calls1.filter((u) => u === CG_GLOBAL_URL).length, llamaEarly = calls1.filter((u) => u === LLAMA_STABLES_URL).length;
+    cgDown = false;
+    c1.t += 31_000;
+    const later = await fetchDominance(undefined, f, { need: domNeeds(mergeDominance(early, first, c1.t), c1.t) });
+    const merged2 = mergeDominance(later, mergeDominance(early, first, c1.t - 31_000), c1.t);
+    ok("partial result: missing CoinGecko part is retried on the next open after the cooldown", first.top.length === 0 && cgEarly === 1 && calls1.filter((u) => u === CG_GLOBAL_URL).length === 2 && merged2.top.length === 5, J(calls1));
+    ok("the good part keeps its hour (DefiLlama not asked again)", llamaEarly === 1 && calls1.filter((u) => u === LLAMA_STABLES_URL).length === 1 && merged2.llamaAsOf === first.llamaAsOf && merged2.cgAsOf === c1.t, J({ calls1, l: merged2.llamaAsOf, f: first.llamaAsOf }));
+  }
+  {
+    const c2 = fresh(); const calls2 = [];
+    const ac = new AbortController();
+    const f = fetcherFor({ cg: () => new Promise(() => {}), llama: () => res(200, STABLES) }, calls2);
+    const p1 = fetchDominance(ac.signal, f, { timeoutMs: 5000 });
+    ac.abort();
+    await p1;
+    await fetchDominance(undefined, f, { timeoutMs: 30 });
+    c2.t += 1000;
+    await fetchDominance(undefined, f, { timeoutMs: 30 });
+    ok("closing (caller abort) starts no cooldown; a timeout does", calls2.filter((u) => u === CG_GLOBAL_URL).length === 2, J(calls2));
+  }
+
+  /* ---------- final review M-2: nothing older than 24 h is shown ---------- */
+  const vis1 = visibleDominance(d, now + DAY - 1), vis2 = visibleDominance(d, now + DAY);
+  ok("visibleDominance keeps parts younger than 24 h", vis1 && vis1.top.length === 5 && vis1.stables.length === 3, J(vis1));
+  ok("visibleDominance drops parts at 24 h", vis2 === null, J(vis2));
+  const mixed = { ...d, cgAsOf: now - DAY, llamaAsOf: now };
+  const vis3 = visibleDominance(mixed, now);
+  ok("visibleDominance drops only the expired part", vis3 && vis3.top.length === 0 && vis3.totalUsd === null && vis3.stables.length === 3, J(vis3));
+
+  /* ---------- final review M-3, M-4, USDe, M-12 ---------- */
+  const odd = parseStables({ peggedAssets: [
+    { symbol: "USDT", pegType: "peggedUSD", circulating: { peggedUSD: 180e9 } },
+    { symbol: "USDC", pegType: "peggedUSD", circulating: { peggedUSD: 75e9 } },
+    { symbol: "USD+", pegType: "peggedUSD", circulating: { peggedUSD: 15e9 } },
+  ] });
+  const oddD = buildDominance(g, odd, now);
+  ok("stables total includes assets with odd symbols", odd.total === 270e9 && oddD.stables[0].pct === 66.7 && oddD.stableTotalUsd === 270e9, J({ total: odd.total, st: oddD.stables }));
+  ok("stable labels keep DefiLlama's spelling", d.stables[2].symbol === "usde" && d.stables[2].label === "USDe" && d.stables[0].label === "USDT", J(d.stables));
+  const tiny = parseStables({ peggedAssets: [...STABLES.peggedAssets, { symbol: "XRP", pegType: "peggedUSD", circulating: { peggedUSD: 1e6 } }] });
+  ok("tiny pegged asset sharing a top coin's symbol does not exclude it", buildDominance(g, tiny, now).top.some((x) => x.symbol === "xrp"), J(buildDominance(g, tiny, now).top));
+  const g1 = { ...g, pct: { ...g.pct, usd1: 3.0 } }; // implied 3 % × 3.2 T = 96 bn
+  const big = parseStables({ peggedAssets: [...STABLES.peggedAssets, { symbol: "USD1", pegType: "peggedUSD", circulating: { peggedUSD: 60e9 } }] });
+  const small = parseStables({ peggedAssets: [...STABLES.peggedAssets, { symbol: "USD1", pegType: "peggedUSD", circulating: { peggedUSD: 40e9 } }] });
+  ok("material pegged asset (≥ 50 % of its implied cap) is excluded", !buildDominance(g1, big, now).top.some((x) => x.symbol === "usd1"), J(buildDominance(g1, big, now).top));
+  ok("immaterial pegged asset (< 50 % of its implied cap) is kept", buildDominance(g1, small, now).top.some((x) => x.symbol === "usd1"), J(buildDominance(g1, small, now).top));
+  const noUsdc = parseStables({ peggedAssets: STABLES.peggedAssets.filter((a) => a.symbol !== "USDC") });
+  ok("a fallback-list stablecoin is excluded even when DefiLlama lacks it", !buildDominance(g, noUsdc, now).top.some((x) => x.symbol === "usdc"));
+  ok("cgUpdatedAt from CoinGecko's updated_at", d.cgUpdatedAt === 1_798_489_392_000 && buildDominance({ ...g, updatedAt: now + HOUR }, s, now).cgUpdatedAt === null && buildDominance({ ...g, updatedAt: 0 }, s, now).cgUpdatedAt === null, String(d.cgUpdatedAt));
+  const st1 = domStatus(d, now + 60_000);
+  ok("domStatus: current, timed by CoinGecko's own update", st1.current === true && st1.at === 1_798_489_392_000, J(st1));
+  const st2 = domStatus({ ...d, cgUpdatedAt: null }, now + 2 * HOUR);
+  ok("domStatus: stale after an hour, timed by the oldest shown part", st2.current === false && st2.at === now, J(st2));
+  const st3 = domStatus(buildDominance(null, s, now), now + 1);
+  ok("domStatus: stablecoin part alone uses its fetch time", st3.current === true && st3.at === now, J(st3));
+  await saveDomCache(port, d);
+  const back2 = await loadDomCache(port, now + 1);
+  ok("cache keeps labels and cgUpdatedAt", back2 && back2.stables[2].label === "USDe" && back2.cgUpdatedAt === d.cgUpdatedAt, J(back2));
+  const portLab = memPort(); await portLab.put("meta", DOM_CACHE_ID, { ...d, stables: [{ symbol: "usdt", pct: 60, label: "\u0000evil" }], cgUpdatedAt: now + DAY });
+  const lab = await loadDomCache(portLab, now);
+  ok("cache: a bad label or a future cgUpdatedAt is not trusted", lab && lab.stables[0].label === undefined && lab.cgUpdatedAt === null, J(lab));
 
   /* ---------- never a vote ---------- */
   const ROOT = join(process.cwd(), "..", "..", "..");
