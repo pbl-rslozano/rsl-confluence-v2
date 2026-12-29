@@ -59,6 +59,10 @@ export const PROVIDERS: readonly Provider[] = [
   { id: "alternative-me", name: "Alternative.me", uses: "about.uses.fng",
     apiDocs: "https://alternative.me/crypto/fear-and-greed-index/",
     terms: "https://alternative.me/crypto/fear-and-greed-index/" },
+  // v2.11 (WP49): keyless public API; API Terms §4.3 ask for "Powered by CoinGecko" next to the data (the card shows it).
+  { id: "coingecko", name: "CoinGecko", uses: "about.uses.dominance",
+    apiDocs: "https://docs.coingecko.com/docs/keyless-public-api",
+    terms: "https://www.coingecko.com/en/api_terms" },
   { id: "frankfurter", name: "Frankfurter", uses: "about.uses.rates",
     apiDocs: "https://frankfurter.dev",
     terms: "https://frankfurter.dev" /* [terms URL not verified] */ },

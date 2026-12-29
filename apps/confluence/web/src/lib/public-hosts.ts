@@ -47,6 +47,7 @@ export const CSP_HOSTS = [
   { origin: "https://publicreporting.cftc.gov", purpose: "CFTC Commitments of Traders, public reporting (ADR-0003 v2.8, WP25)" },
   { origin: "https://stablecoins.llama.fi", purpose: "DefiLlama stablecoin supply, public (ADR-0003 v2.8, WP25)" },
   { origin: "https://api.alternative.me", purpose: "Crypto Fear & Greed Index, GET /fng/ (ADR-0003 v2.8, WP29)" },
+  { origin: "https://api.coingecko.com", purpose: "CoinGecko global market cap shares, public (ADR-0003 v2.11, WP49)" },
   { origin: "https://login.microsoftonline.com", purpose: "OneDrive sign-in token exchange, encrypted cloud backup (ADR-0003 v2.8, WP28)" },
   { origin: "https://graph.microsoft.com", purpose: "OneDrive app folder, encrypted cloud backup (ADR-0003 v2.8, WP28)" },
   { origin: "https://api.pcloud.com", purpose: "pCloud API, US region, encrypted cloud backup (ADR-0003 v2.8, WP28)" },
