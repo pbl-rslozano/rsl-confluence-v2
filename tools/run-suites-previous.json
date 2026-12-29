@@ -475,6 +475,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs help-request.test.mjs",
    "wp": "v2.11 minors"
+  },
+  {
+   "id": "apps/confluence/web#test:dominance",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs dominance.test.mjs",
+   "wp": "WP49"
   }
  ],
  "removals": [
