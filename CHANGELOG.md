@@ -23,6 +23,17 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   the F1 or ? key. Built at build time from docs/user-guide (never as HTML; no web links). The manual's 25 pictures, never
   in the repository before, are captured on sample data. New `test:help-md`, `test:help-search`; acceptance HELP-1 …
   HELP-4; the HD-1 header baseline includes the new button.
+- **WP49 — Market dominance beside Fear & Greed:** the Fear & Greed chip opens a strip with the Fear & Greed panel at half
+  width and a Market dominance card beside it (stacked below 1024 px): the top five non-stablecoin assets by share of the
+  total crypto market cap and the top three stablecoins' shares of all stablecoin supply, dated, "Powered by CoinGecko"
+  and DefiLlama, context only. New host `api.coingecko.com` (keyless, GET `/api/v3/global`, at most once an hour while
+  open; ADR-0003 amendment, R8 25 hosts). New `test:dominance`; acceptance DOM-1 … DOM-3c; FG-3/FG-5 check every label
+  at 1000 px.
+- **Review minors:** Help links `#id` only, FAQ parity by fresh conversion, links checked by the reader's rule, picture
+  sizes; offline help survives one bad file; F1 inside Help swallowed, the desktop menu follows the F1 rule, Esc clears the
+  search first, tabs per WAI-ARIA, FAQ questions open in place; Help button "Help — user manual & FAQ"; logo tones from
+  the icon actually drawn; LOGO-1 covers the reversal alert; manual pictures re-captured (26). New `test:help-request`;
+  acceptance HELP-1/2/4 extended, new HELP-3b.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 

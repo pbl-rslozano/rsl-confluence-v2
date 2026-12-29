@@ -213,10 +213,37 @@ The **Fear & Greed** chip at the end of the counts line (the line under the head
   so you no longer have to guess from the bar's height. It is off by default and remembered on this device. On a computer
   or tablet the switch is at the end of the panel's title line; on a phone it is at the end of the "Last 31 days" line.
   On narrow screens only every second or third day is labelled so the numbers do not overlap; today's value is always
-  shown, and every value is also in the tooltip of its bar.
+  shown, and every value is also in the tooltip of its bar. Since the panel shares its row with **Market dominance**
+  (below), a computer screen labels every second day too; every day is labelled when the window is narrower than 1024 px
+  and the two cards stack.
 - **Smaller panel (v2.11).** On a computer or tablet the panel takes about 40 % less height: the gauge shows today's value,
   and the band and date (for example **Extreme Fear · Updated 27 Dec 2026**) sit on the title line next to
   **Crypto Fear & Greed**. On a phone the panel looks as before.
+
+<!-- wp:WP49 -->
+<a id="wp49"></a>
+### Market dominance (v2.11)
+The same **Fear & Greed** chip now opens a strip with two cards: **Crypto Fear & Greed** on the left and **Market
+dominance** on the right, each half the width of the screen from 1024 px; on narrower screens and phones the dominance card
+sits under Fear & Greed and the strip scrolls inside the same small height as before. Like Fear & Greed it is **context
+only — not a vote**: it never changes a score, a signal, an alert or a paper-trading rule.
+
+![The context strip: Fear & Greed beside Market dominance.](images/market-strip.webp)
+
+- **Top 5.** The five largest assets by their share of the whole crypto market cap, as labelled bars (for example
+  **BTC 58.0 %**). Stablecoins are left out (they are on their own line), so the list shows where risk money sits. A long
+  name is cut to 10 characters; point at it to see the whole key.
+- **Stablecoins.** One line with the three largest stablecoins, each as its share of **all** stablecoin supply (for
+  example **USDT 67.5 %**), and the total supply.
+- **Time.** **Updated** and the time when the figures were fetched this hour. If a source cannot be reached, the card says
+  **Not available right now** for that part, or keeps its last figures dated **Last update** with their date and time —
+  never for more than 24 hours, and never shown as current.
+- **Sources.** **Powered by CoinGecko** (linked; CoinGecko's public market data, no key) for the top 5, and DefiLlama for
+  the stablecoin line; both are listed in **About → Data sources & thanks**.
+- **When it contacts the internet.** Only while the strip is **open**: when you open it the last figures show at once
+  from this device, and the app asks `api.coingecko.com` and `stablecoins.llama.fi` again only when they are more than an
+  hour old (while the strip stays open it checks every 15 minutes). A source that refuses (for example "too many
+  requests") is left alone for a while before the next try. Collapsed, nothing is fetched.
 
 ### The table
 | Column | Meaning |
@@ -1314,8 +1341,11 @@ Without a connection the last scan stays on screen and the footer shows **Offlin
 | Ctrl/⌘ + , | Desktop app | Open About (settings) |
 | Ctrl/⌘ + E | Desktop app | Open About to export a backup |
 | F1 or ? | Anywhere except in fields and open dialogs | Open the user manual and FAQ (v2.11) |
+| F1 | Help Centre | Nothing (the browser's own help does not open) |
+| Esc | Help Centre search | Clear the search; Esc again closes the Help Centre |
+| ← → | Help Centre tabs | Move between **User manual** and **FAQ** |
 
-The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (User manual, F1; Contact developer…; About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live.
+The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (User manual, F1; Contact developer…; About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live. **Help → User manual** follows the same rule as the F1 key, whether you press F1 or choose it with the mouse: it does nothing while you are typing in a field or while another dialog is open (the menu cannot tell a click from the key).
 
 ## 20. Troubleshooting
 | Problem | What to do |
@@ -1386,7 +1416,9 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 offline. Open them with the **?** button in the header (after About), **About → User manual & FAQ**, the desktop menu
 **Help → User manual**, or the **F1** or **?** key (not while you are typing in a field). The Help Centre has two tabs,
 **User manual** and **FAQ**, a contents list, and a search box that finds words in both. Links inside it jump to the
-section they name; it never opens a web page.
+section they name; it never opens a web page. In the FAQ each question opens in place: click it to show its answer, click
+it again to hide it (all are closed when you open the tab); a search result or a link to a question opens it for you, and
+search finds words in closed answers too.
 
 ✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 
