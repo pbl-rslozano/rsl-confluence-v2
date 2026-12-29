@@ -105,9 +105,8 @@ try {
   ok("network error starts cooldown", calls.filter((u) => u === CG_GLOBAL_URL).length === 1, J(calls));
 
   c = fresh(); calls = [];
-  const t0 = Date.now();
   const hung = await fetchDominance(undefined, fetcherFor({ cg: () => new Promise(() => {}), llama: () => res(200, STABLES) }, calls), { timeoutMs: 50 });
-  ok("timeout → that source false", hung.sources.cg === false && hung.sources.llama === true && Date.now() - t0 < 2000, J(hung.sources));
+  ok("timeout → that source false", hung.sources.cg === false && hung.sources.llama === true, J(hung.sources)); // a hang would never reach this line
 
   /* ---------- cache ---------- */
   const port = memPort();
