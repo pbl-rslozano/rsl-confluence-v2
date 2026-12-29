@@ -7768,7 +7768,9 @@ async function hdPinnedBoxes(w, h, lang) {
       const h = [...(panel?.querySelectorAll("[data-help-id]") ?? [])].find((e) => /passphrase/i.test(e.textContent || ""));
       const tab = document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected");
       return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom,
-        opened: !!h?.closest("details")?.open, nearTop: !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) <= 40 };
+        opened: !!h?.closest("details")?.open, nearTop: !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) <= 40,
+        // A question near the end of the list cannot scroll higher than the panel's end: then it must be fully in view there.
+        atEnd: !!h && Math.abs(panel.scrollTop - (panel.scrollHeight - panel.clientHeight)) <= 2 && h.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1 };
     });
     // HELP-2b: a manual link to an FAQ question (§18 → "Where is this help when I am offline?") opens that question.
     await p.getByTestId("help-tab-manual").click();
@@ -7780,8 +7782,8 @@ async function hdPinnedBoxes(w, h, lang) {
       const h = document.querySelector('[data-testid="help-panel"] [data-help-id="where-is-this-help-when-i-am-offline"]');
       return { faqTab: document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true", opened: !!h?.closest("details")?.open };
     });
-    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel",
-      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && shown.nearTop && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel (or, for a question near the end of the list, fully in view with the panel scrolled to its end)",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && (shown.nearTop || shown.atEnd) && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
         && faqStart.n >= 30 && faqStart.open === 0 && faqStart.details && linkFound && viaLink.faqTab && viaLink.opened,
       { manualHit, faqHit, ...shown, ...a11y, faqStart, linkFound, viaLink });
     await helpClose(p);
