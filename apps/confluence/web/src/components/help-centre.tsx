@@ -19,6 +19,9 @@ function loadContent(): Promise<HelpContent> {
   if (!cache) {
     cache = fetch(new URL("help/content.json", document.baseURI).href)
       .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<HelpContent>; })
+      // v2.11: a page opened straight from a file (file://) cannot fetch its own files, so fall back to the copy built into
+      // the app as a lazily loaded chunk (same bytes as help/content.json, checked by help-md.test.mjs).
+      .catch(() => import("@/lib/help-content.generated.json").then((m) => (m.default ?? m) as unknown as HelpContent))
       .catch((e) => { cache = null; throw e; });
   }
   return cache;

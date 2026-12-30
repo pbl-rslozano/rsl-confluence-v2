@@ -23,6 +23,7 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   the F1 or ? key. Built at build time from docs/user-guide (never as HTML; no web links). The manual's 25 pictures, never
   in the repository before, are captured on sample data. New `test:help-md`, `test:help-search`; acceptance HELP-1 …
   HELP-4; the HD-1 header baseline includes the new button.
+- **Help from a file (owner report, 30 Dec 2026):** an extracted build opened straight from its `index.html` showed "The manual could not be loaded": browsers refuse `fetch()` for `file://`. The Help Centre now falls back to the copy built into the app (lazy chunk) and its pictures load as images. Acceptance HELP-6.
 - **WP49 — Market dominance beside Fear & Greed:** the Fear & Greed chip opens a strip with the Fear & Greed panel at half
   width and a Market dominance card beside it (stacked below 1024 px): the top five non-stablecoin assets by share of the
   total crypto market cap and the top three stablecoins' shares of all stablecoin supply, dated, "Powered by CoinGecko"

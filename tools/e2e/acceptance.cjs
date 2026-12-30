@@ -7904,6 +7904,31 @@ async function hdPinnedBoxes(w, h, lang) {
     record("HELP-3b", "One help picture fails (404 seen, not cached) on the first visit: the other help files are still cached (content.json first), and offline the Help Centre opens and shows the manual",
       b3.sw && b3.content && b3.img && b3.broken === false && b3.broken404 >= 1 && b3.controlled && b3.open && b3.manual, b3);
 
+    // HELP-6 (v2.11, owner report 30 Dec 2026): the built app opened straight from a file (file:// index.html, as when an
+    // extracted zip is double-clicked). The browser refuses fetch() for file:// URLs, so the manual must come from the copy
+    // built into the app; its pictures load as images. Runs when the static build is on disk beside this script.
+    const outIndex = path.join(__dirname, "..", "..", "apps", "confluence", "web", "out", "index.html");
+    if (fs.existsSync(outIndex)) {
+      const cf = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+      await mockExchanges(cf);
+      const pf = await cf.newPage();
+      await pf.goto(require("node:url").pathToFileURL(outIndex).href, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(pf);
+      await waitRows(pf);
+      await pf.mouse.click(5, 300);
+      await pf.keyboard.press("F1");
+      const f = { open: await helpOpen(pf) };
+      f.manual = await pf.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+      f.failedMsg = await pf.evaluate(() => /Open the app once while online/.test(document.querySelector('[data-testid="help-centre"]')?.textContent || ""));
+      await pf.evaluate(() => document.querySelector('[data-testid="help-panel"] img')?.scrollIntoView());
+      f.img = await pf.waitForFunction(() => { const i = document.querySelector('[data-testid="help-panel"] img'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => true, () => false);
+      await cf.close();
+      record("HELP-6", "The built app opened from a file (file:// index.html): F1 opens the Help Centre with the manual from the copy built into the app (no load-failed message) and its pictures load",
+        f.open && f.manual && !f.failedMsg && f.img, f);
+    } else {
+      record("HELP-6", "Help Centre from a file:// build (skipped: no static build on disk next to the tests)", true, { skipped: true, outIndex });
+    }
+
     // HELP-4: a 390 px phone (from More controls) and a right-to-left interface: the text stays English, left to right; axe clean.
     const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await mockExchanges(cp);
