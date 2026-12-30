@@ -2,7 +2,7 @@
 
 import { ScoringProfileEditor } from "@/components/scoring-profile-editor";
 import { normalizeScoringProfile, type ScoringProfile } from "@/lib/scoring-profile";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { TokenIcon } from "@web3icons/react/dynamic";
 import { plateFor } from "@/lib/logo-plate";
 import {
@@ -139,7 +139,9 @@ import { DerivativesPanel } from "@/components/derivatives-panel";
 import type { DerivativeSnapshot } from "@/lib/derivatives-context";
 import { ChartReplay } from "@/components/chart-replay";
 import { PriceChart } from "@/components/price-chart";
-import { ScenarioSection } from "@/components/scenario-panel";
+import { ScenarioSection, type ScenarioStatus } from "@/components/scenario-panel";
+import { ScenarioFsBar } from "@/components/scenario-fs-bar";
+import { initialScenarioView, scenarioViewReducer, showOnChart } from "@/lib/scenario-view";
 import type { ChartProjection } from "@/lib/chart-geometry";
 import { exchangeUrl } from "@/lib/exchange-links";
 import { BEST, baseOf as pairBase, normalizeQuoteMode, quoteModesFor, stableQuote, type DepegReading, type PriceCurrency } from "@/lib/quotes";
@@ -662,6 +664,16 @@ export default function Home() {
   const [chartReplay, setChartReplay] = useState(false);
   /** v2.8 (WP22): the Scenarios section's simulated paths on the chart (memoised by the section; null = not shown). */
   const [projection, setProjection] = useState<ChartProjection | null>(null);
+  /** v2.11 (WP46): Scenarios horizon + shown, shared by the panel and the full-screen chart's scenarios bar. */
+  const [scView, scDispatch] = useReducer(scenarioViewReducer, "", initialScenarioView);
+  const [scStatus, setScStatus] = useState<ScenarioStatus | null>(null);
+  const detailChartFull = useRef<(() => void) | null>(null);
+  // A different coin or timeframe (or a closed sheet) takes the projection off; the chosen horizon stays.
+  const scAssetKey = detailAsset ? `${detailAsset.src}|${detailAsset.tf}|${detailAsset.pair}` : "";
+  if (scView.assetKey !== scAssetKey) scDispatch({ type: "asset", key: scAssetKey });
+  const scShow = useCallback(() => showOnChart(scDispatch, detailChartFull.current), []);
+  const scHide = useCallback(() => scDispatch({ type: "hide" }), []);
+  const scHorizon = useCallback((h: 6 | 24) => scDispatch({ type: "horizon", h }), []);
   const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(null);
   // v2.5 (restores build 20261101): "Expand list" hides the control header and informational
   // notes so the asset table gets the screen (mainly for phones). Alerts and the footer stay.
@@ -2638,6 +2650,11 @@ export default function Home() {
                   fundRankLabel={detailFundRank}
                   onPanelRange={onPanelRange}
                   projection={projection ?? undefined}
+                  enterFullRef={detailChartFull}
+                  fsBar={scView.show ? (
+                    <ScenarioFsBar horizon={scView.horizon} onHorizon={scHorizon} odds={scStatus?.odds ?? null}
+                      pending={scStatus?.pending ?? true} na={scStatus?.na ?? false} onHide={scHide} />
+                  ) : undefined}
                 />
               ) : (
                 <div className="flex h-32 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950/50 text-sm text-zinc-500">
@@ -2661,7 +2678,8 @@ export default function Home() {
               <ReversalPanel r={detailAsset.reversal} />
 
               <PatternPanel pattern={detailAsset.pattern} />
-              <ScenarioSection asset={detailAsset} formatPrice={showPrice} onProjection={setProjection} />
+              <ScenarioSection asset={detailAsset} formatPrice={showPrice} onProjection={setProjection}
+                horizon={scView.horizon} show={scView.show} onAction={scDispatch} onShow={scShow} onStatus={setScStatus} />
 
               <BlocPanel c={detailAsset.confluence} />
               {detailAsset.context && <ContextPanel x={detailAsset.context} />}

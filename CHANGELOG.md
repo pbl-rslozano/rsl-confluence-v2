@@ -12,6 +12,12 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   mirrored with the bars in right-to-left languages. From 640 px up the panel is ≈ 38 % shorter (owner, 27 Dec 2026):
   gauge 160 × 104 px with only the value, band and date on the title line, bars 64 px. New `test:fng-labels`;
   acceptance FG-3 … FG-6.
+- **WP46 — Scenarios open the chart full screen:** **Show on chart** turns the projection on and opens the detail sheet's
+  chart full screen in the same click (Focus view where full screen is refused). A scenarios bar inside the full-screen
+  chart keeps the 6 / 24 bars choice (shared with the panel), the odds, the not-a-forecast line and Hide from chart; it
+  stays while a new horizon is computed. Esc keeps the projection in the sheet; Hide removes it and stays full screen.
+  New `test:scenario-view`; acceptance SC-FS-1 … SC-FS-4; SC-3, SC-4, RV-2 and RV-3 now leave full screen after Show,
+  assertions unchanged.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 
