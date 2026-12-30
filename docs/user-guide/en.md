@@ -207,6 +207,16 @@ The **Fear & Greed** chip at the end of the counts line (the line under the head
 - **Open and close.** Click the chip to open the panel and click it again to close it. It opens directly below the counts line and moves the list down; closing it puts the list back. It is **closed by default**, and whether it is open is remembered **on this device** (browser storage, not in a backup): leave it open and the next start fetches it again, which is your choice.
 - **When it contacts the internet.** Only while the panel is **open**. With the chip collapsed the app makes **no request** to Alternative.me, not even when you point at it. When you open it the last value shows at once from this device; the app asks again only if there is none or it is **older than an hour**, and while the panel stays open it checks every 15 minutes and fetches only when the value has become that old. Closing the panel cancels a request in flight. If the source cannot be reached the panel says **The index is unavailable right now.**, or, when it has an earlier value, keeps showing it with **Showing the last value from** its date.
 - **Source.** **Data: Alternative.me Crypto Fear & Greed Index** sits right under the gauge and opens Alternative.me's page in your browser. The same source is listed in **About → Data sources & thanks**. The app is not made by or affiliated with Alternative.me.
+<!-- wp:WP47 -->
+<a id="wp47"></a>
+- **Show values (v2.11).** Turn on **Show values** to see each day's index value (0–100, not a percentage) above its bar,
+  so you no longer have to guess from the bar's height. It is off by default and remembered on this device. On a computer
+  or tablet the switch is at the end of the panel's title line; on a phone it is at the end of the "Last 31 days" line.
+  On narrow screens only every second or third day is labelled so the numbers do not overlap; today's value is always
+  shown, and every value is also in the tooltip of its bar.
+- **Smaller panel (v2.11).** On a computer or tablet the panel takes about 40 % less height: the gauge shows today's value,
+  and the band and date (for example **Extreme Fear · Updated 27 Dec 2026**) sit on the title line next to
+  **Crypto Fear & Greed**. On a phone the panel looks as before.
 
 ### The table
 | Column | Meaning |

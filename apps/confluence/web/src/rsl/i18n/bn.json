@@ -798,6 +798,8 @@
   "fng.gaugeLabel": "Fear & Greed {value}, {label}, {date}",
   "fng.attribution": "Data: Alternative.me Crypto Fear & Greed Index",
   "fng.note": "Context only. It never changes a signal or blocks a trade.",
+  "fng.showValues": "Show values",
+  "fng.showValuesHelp": "Index value, 0–100",
   "fng.band.extremeFear": "Extreme Fear",
   "fng.band.fear": "Fear",
   "fng.band.neutral": "Neutral",

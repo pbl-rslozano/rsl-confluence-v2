@@ -953,7 +953,9 @@
     "hsw.ex.reason.noWeight",
     "hsw.ex.sameNoScore",
     "hsw.ex.chartClosed",
-    "hsw.ex.stale"
+    "hsw.ex.stale",
+    "fng.showValues",
+    "fng.showValuesHelp"
   ],
   "app.subtitle": "ماسح توافق مؤشرات العملات المشفّرة",
   "ctx.page": "الماسح",
@@ -1752,6 +1754,8 @@
   "fng.gaugeLabel": "الخوف والطمع {value}، {label}، {date}",
   "fng.attribution": "البيانات: مؤشر الخوف والطمع للعملات المشفرة من Alternative.me",
   "fng.note": "للسياق فقط. لا يغيّر أي إشارة ولا يمنع أي صفقة.",
+  "fng.showValues": "إظهار القيم",
+  "fng.showValuesHelp": "قيمة المؤشر، 0–100",
   "fng.band.extremeFear": "خوف شديد",
   "fng.band.fear": "خوف",
   "fng.band.neutral": "محايد",

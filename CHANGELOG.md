@@ -7,6 +7,11 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
 - **WP45 — logo plates:** every asset logo (scanner rows, detail sheet, reversal alert) sits on a round gradient plate
   with a 1 px ring, the glyph at 72 % of the plate; the plate's tone is chosen per logo from the icon library's own
   colours and stays the same in both themes. New `test:logo-plate`; acceptance LOGO-1.
+- **WP47 — Fear & Greed values and a smaller panel:** a **Show values** switch (off by default, remembered on this device)
+  puts each day's index value (0–100, no "%") above its bar, thinned on narrow screens with today's always shown and
+  mirrored with the bars in right-to-left languages. From 640 px up the panel is ≈ 38 % shorter (owner, 27 Dec 2026):
+  gauge 160 × 104 px with only the value, band and date on the title line, bars 64 px. New `test:fng-labels`;
+  acceptance FG-3 … FG-6.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 

@@ -445,6 +445,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs logo-plate.test.mjs",
    "wp": "WP45"
+  },
+  {
+   "id": "apps/confluence/web#test:fng-labels",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs fng-labels.test.mjs",
+   "wp": "WP47"
   }
  ],
  "removals": [
