@@ -481,6 +481,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs dominance.test.mjs",
    "wp": "WP49"
+  },
+  {
+   "id": "apps/confluence/web#test:office-ribbon",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs office-ribbon.test.mjs",
+   "wp": "WP53"
   }
  ],
  "removals": [
