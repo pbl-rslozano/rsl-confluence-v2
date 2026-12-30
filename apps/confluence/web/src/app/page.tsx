@@ -1890,6 +1890,61 @@ export default function Home() {
   /* v2.12 (WP53): the Office-style shell (ADR-0032). Until the cut-over (plan Task 11) it renders only with the device
      flag localStorage["ct-office-shell"] = "1"; without it the page is unchanged. The model reads the live state through
      this getter when the kit refreshes; each command calls the handler the old header control called. */
+  // The header controls that move into ribbon slots — one element each, rendered in the old header or in the shell.
+  const watchlistsControl = (
+    <ScannerWatchlists port={rsl.port} source={dataSource}
+      results={rows.filter((row) => !search.trim() || row.pair.includes(search.trim().toUpperCase())).map((row) => row.pair)}
+      monitored={rows.filter((row) => monitorAssets.includes(row.symbol)).map((row) => row.pair)}
+      active={watchlistScope} onScope={(list) => {
+        setWatchlistScope(list);
+        if (list) setDataSource(list.source);
+      }} />
+  );
+  const savedControl = (
+    <SavedScans port={rsl.port}
+      current={{ timeframe, dataSource, universeLimit, assetClass, sortKey, sortDir, search, monitorAssets, rules }}
+      onAlert={alertSavedScan} alertLabel={{ button: t("al.alertMe"), added: t("al.added"), full: t("al.full") }}
+      onApply={(preset) => {
+        setWatchlistScope(null);
+        setTimeframe(preset.timeframe);
+        setDataSource(preset.dataSource);
+        setUniverseLimit(preset.universeLimit);
+        setAssetClass(preset.assetClass);
+        setSortKey(preset.sortKey);
+        setSortDir(preset.sortDir);
+        setSearch(preset.search);
+        setMonitorAssets(preset.monitorAssets);
+        setMonitorDraft(preset.monitorAssets.join(", "));
+        setRules(preset.rules ?? null);
+      }} />
+  );
+  const filterControl = (
+    <div className="relative">
+      <Search className="absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+      <Input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder={t("ctl.filter")}
+        aria-label={t("ctl.filterLabel")}
+        className="h-8 w-32 border-zinc-800 bg-zinc-900 ps-7 text-xs xl:w-24"
+      />
+    </div>
+  );
+  const watchControl = (
+    <>
+      <Input
+        value={monitorDraft}
+        onChange={(e) => setMonitorDraft(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") applyMonitorAssets(); }}
+        placeholder={t("ctl.watch")}
+        aria-label={t("ctl.watchLabel")}
+        className="h-8 w-36 border-zinc-800 bg-zinc-900 text-xs"
+      />
+      <Button variant="outline" size="sm" onClick={applyMonitorAssets} className="h-8 border-zinc-800 px-2 text-xs text-zinc-300">
+        {t("ctl.apply")}
+      </Button>
+    </>
+  );
   const officeFlag = useOfficeShellFlag();
   const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
   const officeIconId = useId();
@@ -1912,7 +1967,12 @@ export default function Home() {
       workspace: id.customer.shortName, build: `${APP.version} (build ${APP.build})`, contactHref: contactMailto({ name: APP.name }, APP.contactSubject),
     };
     const a: RibbonActions = {
-      refresh: officeTodo, toggleAuto: officeTodo, setTimeframe: officeTodo, setDataSource: officeTodo, setQuote: officeTodo, setAssetClass: officeTodo, setUniverse: officeTodo,
+      // Home (the same calls as the old header's selects, Refresh and Auto buttons)
+      refresh: () => void load(timeframe, dataSource, monitorAssets, universeLimit, assetClass, quote),
+      toggleAuto: () => setAutoRefresh((v) => !v),
+      setTimeframe: (v) => { setDetailAsset(null); setTimeframe(v as TF); },
+      setDataSource: (v) => { setDetailAsset(null); setDataSource(v as DataSource); },
+      setQuote, setAssetClass: (v) => setAssetClass(v as AssetClassFilter), setUniverse: (n) => setUniverseLimit(n),
       setCurrency: officeTodo, openRates: officeTodo, toggleFng: officeTodo, openRadar: officeTodo, openLedger: officeTodo, openPaper: officeTodo, openReversal: officeTodo,
       setTheme: officeTodo, setLang: officeTodo, setMode: officeTodo, toggleExpand: officeTodo,
       openAbout: officeTodo, openPrivateApi: officeTodo, openHelp: officeTodo, openTour: officeTodo, openHowScoring: officeTodo,
@@ -1957,7 +2017,19 @@ export default function Home() {
           <OfficeSlot id="ws"><bdi>{id.customer.shortName}</bdi></OfficeSlot>
           <OfficeSlot id="chip"><CustomerChip onClick={() => setAboutOpen(true)} /></OfficeSlot>
           <OfficeSlot id="lang"><LanguageMenu /></OfficeSlot>
+          <OfficeSlot id="filter">{filterControl}</OfficeSlot>
+          <OfficeSlot id="watch"><div className="ct-slot-row">{watchControl}</div></OfficeSlot>
+          <OfficeSlot id="watchlists">{watchlistsControl}</OfficeSlot>
+          <OfficeSlot id="saved">{savedControl}</OfficeSlot>
         </OfficeShellContext.Provider>
+      )}
+      {/* v2.12 (WP53): the scan progress line sits on the ribbon's bottom edge. */}
+      {officeFlag && (
+        <div className="ct-scan-edge">
+          {loading && progress.total > 0 && (
+            <div data-testid="scan-progress" data-done={progress.done} data-total={progress.total} className="ct-scan-bar bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+          )}
+        </div>
       )}
       {/* ----------------------------------------------------------------- *
        *  Header — deliberately dense.
@@ -2040,57 +2112,17 @@ export default function Home() {
                 {renderThemeButton()}
               </div>
             )}
-            <ScannerWatchlists port={rsl.port} source={dataSource}
-              results={rows.filter((row) => !search.trim() || row.pair.includes(search.trim().toUpperCase())).map((row) => row.pair)}
-              monitored={rows.filter((row) => monitorAssets.includes(row.symbol)).map((row) => row.pair)}
-              active={watchlistScope} onScope={(list) => {
-                setWatchlistScope(list);
-                if (list) setDataSource(list.source);
-              }} />
+            {watchlistsControl}
             <ScannerInbox port={rsl.port} list={watchlistScope} timeframe={timeframe} ledger={ledgerStore} />
             {/* ≥ 1280 px: line break after the alert inbox (its 6 px height is the gap between the two lines). */}
             <div aria-hidden="true" className="hidden xl:block xl:h-1.5 xl:basis-full" />
             <ScoringProfileEditor profile={scoringProfile} configId={activeConfigId} onApply={applyScoringProfile} disabled={!profileReady}
               liquidityFloorUsd={liquidityFloorUsd} onLiquidityFloor={setLiquidityFloorUsd}
               fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
-            <SavedScans port={rsl.port}
-              current={{ timeframe, dataSource, universeLimit, assetClass, sortKey, sortDir, search, monitorAssets, rules }}
-              onAlert={alertSavedScan} alertLabel={{ button: t("al.alertMe"), added: t("al.added"), full: t("al.full") }}
-              onApply={(preset) => {
-                setWatchlistScope(null);
-                setTimeframe(preset.timeframe);
-                setDataSource(preset.dataSource);
-                setUniverseLimit(preset.universeLimit);
-                setAssetClass(preset.assetClass);
-                setSortKey(preset.sortKey);
-                setSortDir(preset.sortDir);
-                setSearch(preset.search);
-                setMonitorAssets(preset.monitorAssets);
-                setMonitorDraft(preset.monitorAssets.join(", "));
-                setRules(preset.rules ?? null);
-              }} />
-            <div className="relative">
-              <Search className="absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("ctl.filter")}
-                aria-label={t("ctl.filterLabel")}
-                className="h-8 w-32 border-zinc-800 bg-zinc-900 ps-7 text-xs xl:w-24"
-              />
-            </div>
+            {savedControl}
+            {filterControl}
 
-            <Input
-              value={monitorDraft}
-              onChange={(e) => setMonitorDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") applyMonitorAssets(); }}
-              placeholder={t("ctl.watch")}
-              aria-label={t("ctl.watchLabel")}
-              className="h-8 w-36 border-zinc-800 bg-zinc-900 text-xs"
-            />
-            <Button variant="outline" size="sm" onClick={applyMonitorAssets} className="h-8 border-zinc-800 px-2 text-xs text-zinc-300">
-              {t("ctl.apply")}
-            </Button>
+            {watchControl}
             </div>
 
             <div className="ms-auto flex flex-wrap items-center gap-1.5 xl:gap-0.5">

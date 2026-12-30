@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { HeaderTip } from "@/components/header-tip";
+import { ShellPopover } from "@/components/shell-popover";
 import { normalizePreferences, type AppPreferences } from "@/lib/preferences-store";
 import { validateRuleSet, type RuleSet } from "@/lib/conditions";
 
@@ -40,6 +41,7 @@ export function SavedScans({ port, current, onApply, onAlert, alertLabel }: {
   alertLabel?: { button: string; added: string; full: string };
 }) {
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [presets, setPresets] = useState<Preset[] | null>(null);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -90,13 +92,14 @@ export function SavedScans({ port, current, onApply, onAlert, alertLabel }: {
     <div className="relative">
       {/* v2.8 header (owner decision 16 Nov 2026): icon-only at ≥ 1280 px; same accessible name; HeaderTip adds the hover title and the focus tooltip there only. */}
       <HeaderTip label="Saved scans">
-        <button type="button" aria-expanded={open} aria-label="Saved scans" onClick={() => setOpen(!open)}
+        <button ref={toggle} type="button" aria-expanded={open} aria-label="Saved scans" onClick={() => setOpen(!open)}
           className="h-8 rounded border border-zinc-700 px-2 text-xs text-zinc-200 xl:inline-flex xl:w-8 xl:items-center xl:justify-center xl:px-0">
           <FolderOpen aria-hidden="true" className="hidden h-3.5 w-3.5 xl:block" /><span className="xl:sr-only">Saved scans</span>
         </button>
       </HeaderTip>
-      {open && (
-        <section aria-label="Saved scans" className="absolute start-0 z-30 mt-1 grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs text-zinc-100">
+      {/* v2.12 (WP53): drawn in <body> under the toggle (ShellPopover), so the ribbon never clips it. */}
+      {open && (<ShellPopover anchor={toggle} onClose={() => setOpen(false)}>
+        <section aria-label="Saved scans" className="grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs text-zinc-100 shadow-xl">
           <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <label className="grid gap-1">Scan name
               <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60}
@@ -126,7 +129,7 @@ export function SavedScans({ port, current, onApply, onAlert, alertLabel }: {
             ))}
           </ul>
         </section>
-      )}
+      </ShellPopover>)}
     </div>
   );
 }

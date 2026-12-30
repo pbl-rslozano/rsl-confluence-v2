@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import { HeaderTip } from "@/components/header-tip";
+import { ShellPopover } from "@/components/shell-popover";
 import { DATA_SOURCES, type DataSource } from "@/lib/market-client";
 
 export type Watchlist = { id: string; name: string; source: DataSource; symbols: string[] };
@@ -28,6 +29,7 @@ export function ScannerWatchlists({ port, source, results, monitored, active, on
 }) {
   const [lists, setLists] = useState<Watchlist[] | null>(null);
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -71,7 +73,7 @@ export function ScannerWatchlists({ port, source, results, monitored, active, on
     <div className="relative flex flex-wrap items-center gap-1">
       {/* v2.8 header (owner decision 16 Nov 2026): icon-only at ≥ 1280 px; same accessible name; HeaderTip adds the hover title and the focus tooltip there only. */}
       <HeaderTip label="Watchlists">
-        <button type="button" aria-expanded={open} aria-label="Watchlists" onClick={() => setOpen(!open)}
+        <button ref={toggle} type="button" aria-expanded={open} aria-label="Watchlists" onClick={() => setOpen(!open)}
           className="h-8 rounded border border-zinc-700 px-2 text-xs xl:inline-flex xl:w-8 xl:items-center xl:justify-center xl:px-0">
           <Star aria-hidden="true" className="hidden h-3.5 w-3.5 xl:block" /><span className="xl:sr-only">Watchlists</span>
         </button>
@@ -80,8 +82,9 @@ export function ScannerWatchlists({ port, source, results, monitored, active, on
         <button type="button" aria-label="Clear watchlist scope" onClick={() => onScope(null)}
           className="h-8 rounded border border-cyan-700 px-2 text-xs">{active.name} ×</button>
       )}
-      {open && (
-        <section aria-label="Watchlists" className="absolute start-0 top-full z-30 mt-1 grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs">
+      {/* v2.12 (WP53): drawn in <body> under the toggle (ShellPopover), so the ribbon never clips it. */}
+      {open && (<ShellPopover anchor={toggle} onClose={() => setOpen(false)}>
+        <section aria-label="Watchlists" className="grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs shadow-xl">
           <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void save(results); }}>
             <label className="grid gap-1">Watchlist name
               <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60}
@@ -105,7 +108,7 @@ export function ScannerWatchlists({ port, source, results, monitored, active, on
             ))}
           </ul>
         </section>
-      )}
+      </ShellPopover>)}
     </div>
   );
 }

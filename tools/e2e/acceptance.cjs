@@ -496,7 +496,7 @@ async function osPage(c, st) {
 }
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-5, OS-12 */
+/* acceptance-ids: OS-2, OS-5, OS-6, OS-12 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -557,6 +557,89 @@ async function checkOsApp(browser) {
         && okLine(s1366) && okLine(s1024) && !s860.missing && s860.h > 24 && Object.values(s860.fit).every((v) => v === "ok") && !s860.clipped && !s860.small.length && !s860.sideways,
       { title, lang, s1366, s1024, s860 });
   } catch (e) { fail("OS-5", "Shell title bar and status bar", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-6: Home commands (flag on, 1366 × 768). The old selects' options are read first from the same build without the flag.
+  try {
+    const want = {};
+    {
+      const old = await osContext(browser);
+      try {
+        const q = await osPage(old.c, old.st);
+        for (const [key, name] of [["timeframe", "Timeframe"], ["source", "Data source"], ["assetClass", "Asset class"], ["universe", "Universe size"]]) {
+          await q.getByRole("combobox", { name }).click();
+          want[key] = (await q.getByRole("option").allTextContents()).map((x) => x.trim());
+          await q.keyboard.press("Escape");
+        }
+        want.quoteDisabled = await q.getByRole("combobox", { name: "Quote" }).isDisabled();
+      } finally { await old.c.close().catch(() => null); }
+    }
+    const mock = {};
+    o = await osContext(browser, {}, mock);
+    await osFlag(o.c);
+    const klines = [];
+    o.c.on("request", (r) => { if (/klines|kline/.test(r.url())) klines.push(r.url()); });
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    const items = async (testid) => {
+      await p.getByTestId(testid).click();
+      await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
+      const names = (await p.locator("#oMenu [role=menuitemradio] b").allTextContents()).map((x) => x.trim());
+      await p.keyboard.press("Escape");
+      return names;
+    };
+    const got = { timeframe: await items("rb-timeframe"), source: await items("rb-source"), assetClass: await items("rb-assetClass"), universe: await items("rb-universe") };
+    const sameLists = ["timeframe", "source", "assetClass", "universe"].every((k) => JSON.stringify(got[k]) === JSON.stringify(want[k]));
+    const quoteDisabled = await p.getByTestId("rb-quote").isDisabled();
+    // Timeframe 4 hours → 1 hour: the scan reloads on 1 h candles and the command names it.
+    const before = klines.length;
+    await p.getByTestId("rb-timeframe").click();
+    await p.locator("#oMenu [role=menuitemradio]", { hasText: "1 hour" }).first().click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="rb-timeframe"]')?.getAttribute("aria-label") === "Timeframe: 1 hour", null, { timeout: 10000 });
+    await p.waitForFunction(() => document.querySelectorAll("tbody tr").length >= 4, null, { timeout: 20000 });
+    const reloaded = klines.slice(before).some((u) => /interval=1h|interval=60\b/.test(u));
+    // Refresh while a scan is held: disabled and spinning, enabled after; Auto toggles aria-pressed.
+    let release;
+    mock.holdKlines = new Promise((r) => { release = r; });
+    await p.getByTestId("rb-refresh").click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="rb-refresh"]')?.disabled === true, null, { timeout: 10000 });
+    const spin = await p.evaluate(() => getComputedStyle(document.querySelector('[data-testid="rb-refresh"] .o-i')).animationName);
+    delete mock.holdKlines; release();
+    await p.waitForFunction(() => document.querySelector('[data-testid="rb-refresh"]')?.disabled === false, null, { timeout: 20000 });
+    const auto0 = await p.getByTestId("rb-auto").getAttribute("aria-pressed");
+    await p.getByTestId("rb-auto").click();
+    const auto1 = await p.getByTestId("rb-auto").getAttribute("aria-pressed");
+    await p.getByTestId("rb-auto").click();
+    // Watch "BTC, ETH" + Apply: the monitored instruments reach the Watchlists popover (its import button turns on).
+    await p.locator('#office [data-slot="watch"] input').fill("BTC, ETH");
+    await p.locator('#office [data-slot="watch"] button', { hasText: "Apply" }).click();
+    const inside = async (btnName, region) => {
+      await p.getByRole("button", { name: btnName, exact: true }).click();
+      const sec = p.locator(`section[aria-label="${region}"]`);
+      await sec.waitFor({ timeout: 5000 });
+      const r = await sec.evaluate((el) => { const b = el.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inside: el.contains(hit), portal: !!el.closest("[data-ct-popover]"), vis: b.width > 0 && b.bottom <= innerHeight && b.right <= innerWidth }; });
+      return { ...r, sec };
+    };
+    const wl = await inside("Watchlists", "Watchlists");
+    const importOn = await wl.sec.getByRole("button", { name: "Import monitored instruments" }).isEnabled().catch(() => false);
+    await p.getByRole("button", { name: "Watchlists", exact: true }).click();
+    const ss = await inside("Saved scans", "Saved scans");
+    await p.keyboard.press("Escape");
+    const ssClosed = await p.locator('section[aria-label="Saved scans"]').count() === 0;
+    record("OS-6", "Shell Home tab (flag on, 1366 px): each Scan menu lists the old select's options and picking 1 hour reloads the scan on 1 h candles (command named \"Timeframe: 1 hour\"); Quote off when the source has one quote; Refresh disabled and spinning while a scan runs, on after; Auto toggles; Watch + Apply reaches the Watchlists popover; Watchlists and Saved scans open from their slots, fully visible and on top; Esc closes a popover",
+      sameLists && quoteDisabled === want.quoteDisabled && quoteDisabled && reloaded && spin === "o-spin" && auto0 !== auto1 && importOn && wl.inside && wl.portal && wl.vis && ss.inside && ss.portal && ss.vis && ssClosed,
+      { sameLists, got: sameLists ? undefined : got, want: sameLists ? undefined : want, quoteDisabled, reloaded, spin, auto: [auto0, auto1], importOn, wl: { inside: wl.inside, portal: wl.portal, vis: wl.vis }, ss: { inside: ss.inside, portal: ss.portal, vis: ss.vis }, ssClosed });
+    // OS-2 (app): typing in Filter while a scan ends (one refresh() from loading) loses no keystroke and keeps focus.
+    mock.holdKlines = new Promise((r) => { release = r; });
+    await p.getByTestId("rb-refresh").click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="rb-refresh"]')?.disabled === true, null, { timeout: 10000 });
+    const filter = p.locator('#office [data-slot="filter"] input');
+    await filter.click();
+    await p.keyboard.type("bt");
+    delete mock.holdKlines; release();
+    await p.waitForFunction(() => document.querySelector('[data-testid="rb-refresh"]')?.disabled === false, null, { timeout: 20000 });
+    await p.keyboard.type("c");
+    const typed = await p.evaluate(() => { const i = document.querySelector('#office [data-slot="filter"] input'); return { v: i?.value, focus: document.activeElement === i }; });
+    record("OS-2", "Shell (app, 1366 px): typing in Filter while a scan finishes (the ribbon refreshes when loading ends) keeps every keystroke and the focus", typed.v === "btc" && typed.focus, typed);
+  } catch (e) { fail("OS-6", "Shell Home tab", e); fail("OS-2", "Shell (app): Filter while a scan finishes", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

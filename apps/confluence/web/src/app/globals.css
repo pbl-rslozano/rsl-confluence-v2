@@ -397,3 +397,16 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
   #status > div { flex-wrap: wrap; row-gap: 2px; }
   #status > div > span:last-child { flex: 1 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 2px; }
 }
+/* Ribbon slots (Home › Find and the popover toggles): the existing controls at the single-line ribbon's height. */
+#office .o-slot { display: flex; align-items: center; gap: 4px; }
+.ct-slot-row { display: flex; align-items: center; gap: 4px; }
+#office .o-slot input { height: 32px; }
+#office .o-slot button.h-8, #office .o-slot .h-8 { height: 32px; }
+#oMenu .o-slot { padding: 4px 6px; }
+/* Scan progress on the ribbon's bottom edge (spec "the scan progress line sits on the ribbon's bottom edge"). */
+.ct-scan-edge { position: relative; height: 0; z-index: 51; }
+.ct-scan-edge .ct-scan-bar { position: absolute; top: -2px; inset-inline-start: 0; height: 2px; }
+/* Refresh keeps its spinner inside the command while a scan runs. */
+@keyframes o-spin { to { transform: rotate(360deg); } }
+#office [data-cmd="refresh"]:disabled .o-i { animation: o-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #office [data-cmd="refresh"]:disabled .o-i { animation: none; } }
