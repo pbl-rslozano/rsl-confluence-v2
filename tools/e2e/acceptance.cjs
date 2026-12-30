@@ -469,9 +469,61 @@ async function checkOsFixture(browser) {
       { isP, filterVis, tabbed, back, portalClick, portalFocus, live, after });
   } catch (e) { fail("OS-4", "Shell kit: pop-up slots at 390 px", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
 }
+/* ---------- v2.12 (WP53) Office shell in the app ---------- */
+const OS_FONT_FACES = /^(Space Grotesk|Inter|JetBrains Mono|Noto Naskh Arabic|Noto Nastaliq Urdu|rsL Menu .+)$/;
+/** A 1366 × 768 context: every host outside the app's origin and the mocked exchange and FX hosts is logged and refused. */
+async function osContext(browser, opts = {}, mockOpts = {}) {
+  const c = await newContext(browser, opts);
+  const st = { unknown: [], errors: [] };
+  await c.route(/.*/, (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin === new URL(BASE).origin || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    st.unknown.push(u.host + u.pathname);
+    return route.abort();
+  });
+  await c.route(/^https:\/\/(api\.frankfurter\.dev|cdn\.jsdelivr\.net|latest\.currency-api\.pages\.dev)\//, (route) => route.abort());
+  await mockExchanges(c, null, mockOpts);
+  return { c, st };
+}
+async function osPage(c, st) {
+  const p = await c.newPage();
+  p.on("console", (m) => { if (m.type() === "error" && !/frame-ancestors|Failed to load resource/.test(m.text())) st.errors.push(m.text()); });
+  p.on("pageerror", (e) => st.errors.push(String(e)));
+  await p.goto(BASE, { waitUntil: "domcontentloaded" });
+  await completeFirstRun(p, { operator: "R" });
+  await waitRows(p);
+  return p;
+}
+/* acceptance-ids: OS-12 */
+async function checkOsApp(browser) {
+  const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
+  // OS-12: fonts and requests
+  let o = null;
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    const pageFaces = await p.evaluate(() => {
+      const out = new Set();
+      const walk = (rules) => { for (const r of rules) { if (r instanceof CSSFontFaceRule) out.add(r.style.getPropertyValue("font-family").replace(/["']/g, "").trim()); else if (r.cssRules) walk(r.cssRules); } };
+      for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { out.add("(unreadable sheet)"); } }
+      return [...out];
+    });
+    const outDir = path.join(__dirname, "..", "..", "apps", "confluence", "web", "out");
+    const fileFaces = new Set();
+    const scan = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) scan(f); else if (e.name.endsWith(".css")) for (const m of fs.readFileSync(f, "utf8").matchAll(/@font-face\s*{[^}]*?font-family:\s*([^;}]+)/g)) fileFaces.add(m[1].replace(/["']/g, "").trim()); } };
+    if (fs.existsSync(outDir)) scan(outDir);
+    const bad = [...pageFaces, ...fileFaces].filter((f) => !OS_FONT_FACES.test(f));
+    const bodyFont = await p.evaluate(() => getComputedStyle(document.body).fontFamily);
+    await p.waitForTimeout(500);
+    record("OS-12", "Fonts and requests: every @font-face is a bundled family (Space Grotesk, Inter, JetBrains Mono, Noto Naskh Arabic, Noto Nastaliq Urdu, rsL Menu *; no Segoe, Aptos, Calibri, Consolas or Cascadia file); the interface font stack starts with Segoe UI Variable Text (named only); no request to a host outside the mocked set and no console error",
+      bad.length === 0 && pageFaces.length > 0 && /^"?Segoe UI Variable Text"?,/.test(bodyFont) && o.st.unknown.length === 0 && o.st.errors.length === 0,
+      { pageFaces, fileFaces: [...fileFaces], bad, bodyFont: bodyFont.slice(0, 80), unknown: o.st.unknown.slice(0, 5), errors: o.st.errors.slice(0, 3) });
+  } catch (e) { fail("OS-12", "Fonts and requests", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+}
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {
   await checkOsFixture(browser);
+  await checkOsApp(browser);
 }
 async function checkRd7(browser) {
   const { radarContext, radarHits, unknownRadar, panel } = rdHelpers(browser);
@@ -950,7 +1002,8 @@ const HD1_BEFORE = {
   // [x, y, w, h, has title] of every shown header control at 1024 × 768 (review M1/M2), DOM order, measured by
   // hdPinnedBoxes in the DS pinned environment (text masked) from the 2422d8d build; @env as in the DS baselines.
   boxes1024: {
-    "@env": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono"},
+    "@env": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter"}, // v2.12 (WP53): the Office font stack names Segoe UI Variable Text first (ADR-0032)
+    "@env.ar": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono"}, // Arabic: Noto Naskh first, the Office stack not used
     en: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
     de: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
     ar: [[698, 10, 150, 36, 0], [542, 10, 150, 36, 0], [444, 10, 92, 36, 0], [310, 10, 128, 36, 0], [212, 10, 92, 36, 0], [110, 10, 96, 36, 0], [29, 12, 75, 32, 1], [965, 56, 47, 32, 0], [913, 56, 47, 32, 0], [831, 56, 75, 32, 0], [778, 56, 47, 32, 0], [644, 56, 128, 32, 0], [494, 56, 144, 32, 0], [442, 56, 47, 32, 0], [635, 94, 73, 32, 1], [556, 94, 73, 32, 0], [512, 94, 38, 32, 0], [468, 94, 38, 32, 1], [424, 94, 38, 32, 1], [380, 94, 38, 32, 0], [315, 94, 59, 32, 0], [271, 94, 38, 32, 1], [227, 94, 38, 32, 1], [183, 94, 38, 32, 1], [148, 97, 26, 26, 1], [122, 97, 26, 26, 1], [96, 97, 26, 26, 1], [12, 94, 75, 32, 0]],
@@ -1552,7 +1605,7 @@ async function hdPinnedBoxes(w, h, lang) {
         ev[`${w}-${want}`] = { frame, probe, contrast: ax.slice(0, 6) };
         if (!oneTheme) T.frames = false;
         if (probe.nWrong) T[want] = false;
-        if (probe.meta !== (want === "light" ? "#F5F7FA" : "#0B1B33")) T.meta = false;
+        if (probe.meta !== (want === "light" ? "#F3F6FA" : "#0B1B33")) T.meta = false; // v2.12 (WP53): light #F5F7FA → #F3F6FA (ADR-0032)
         if (ax.length) T.contrast = false;
         await p.screenshot({ path: path.join(OUT, `21-theme-${w}-${want}.png`) });
       }
@@ -1573,7 +1626,7 @@ async function hdPinnedBoxes(w, h, lang) {
     record("T-1", "Both themes: axe colour contrast passes at 390 and 1366 px", T.contrast, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.contrast])));
     record("T-2", "Light theme has no dark block ≥ 2000 px² and dark theme no white block (header included)", T.light && T.dark, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.wrong])));
     record("T-3", "First frame after switching shows one theme only (shell, table, footer)", T.frames, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.frame])));
-    record("T-4", "theme-color meta follows the theme (#F5F7FA light, #0B1B33 dark)", T.meta, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.meta])));
+    record("T-4", "theme-color meta follows the theme (#F3F6FA light, #0B1B33 dark)", T.meta, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.meta])));
     record("T-5", "System follows the OS live and after reload", T.system, ev.system);
   }
 
@@ -7837,7 +7890,7 @@ async function hdPinnedBoxes(w, h, lang) {
         if (w === 1024) {
           const pinned = await hdPinnedBoxes(w, h, lang);
           if (process.env.HD_DUMP) console.log("HD_DUMP_PINNED", id, JSON.stringify(pinned));
-          const envDiffs = dsEnvDiffs(HD1_BEFORE.boxes1024["@env"], pinned.env);
+          const envDiffs = dsEnvDiffs(HD1_BEFORE.boxes1024[`@env.${lang}`] || HD1_BEFORE.boxes1024["@env"], pinned.env); // v2.12 (WP53): Arabic keeps its own body stack
           if (envDiffs.length) bad.push(`${id} pinned boxes: ${envDiffs.join("; ")}`);
           const base = HD1_BEFORE.boxes1024[lang] || [];
           if (base.length !== pinned.boxes.length) bad.push(`${id}: ${pinned.boxes.length} control boxes, before ${base.length}`);
@@ -8190,7 +8243,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const base = fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, "utf8")) : null;
     const now = await ds1Snapshot();
     const diffs = base ? [...dsEnvDiffs(base["@env"], now["@env"]), ...dsCompare(base, now)] : ["no baseline"];
-    record("DS-1", `Main screen at rest: header, controls, list toolbar, columns, rows and footer within ±${DS_TOLERANCE_PX} px of the baseline (v2.7.0; re-captured 16 Nov 2026 for the two-line header, spec §3 item 9, and 28 Dec 2026 for the Help button, item 11); default colours unchanged (text masked, clock frozen, FX mocked)`,
+    record("DS-1", `Main screen at rest: header, controls, list toolbar, columns, rows and footer within ±${DS_TOLERANCE_PX} px of the baseline (v2.7.0; re-captured 16 Nov 2026 for the two-line header, spec §3 item 9, 28 Dec 2026 for the Help button, item 11, and 30 Dec 2026 for the v2.12 colour scope, spec call 6, ADR-0032); default colours unchanged (text masked, clock frozen, FX mocked)`,
       diffs.length === 0, diffs.length ? diffs.slice(0, 12).join(" | ") : `${Object.keys(now.boxes).length} boxes`);
   }
   if (!HD_ONLY && !BK_ONLY) {
@@ -8198,7 +8251,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const base = fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, "utf8")) : null;
     const now = await ds2Snapshot();
     const diffs = base ? [...dsEnvDiffs(base["@env"], now["@env"]), ...["detail", "paper", "ledger"].flatMap((k) => (base[k] ? dsCompare(dsDropKeys(base[k], DS2_GLYPH_KEYS[k]), dsDropKeys(now[k], DS2_GLYPH_KEYS[k]), `${k} `) : [`${k}: no baseline`]))] : ["no baseline"];
-    record("DS-2", `Detail sheet (top + chart layers), paper dialog and ledger dialog at rest within ±${DS_TOLERANCE_PX} px of v2.7.0; default colours unchanged; only the §3 allowed additions excluded (text masked, clock frozen, FX mocked)`,
+    record("DS-2", `Detail sheet (top + chart layers), paper dialog and ledger dialog at rest within ±${DS_TOLERANCE_PX} px of v2.7.0; default colours unchanged (colours re-captured 30 Dec 2026 for the v2.12 colour scope, spec call 6, ADR-0032); only the §3 allowed additions excluded (text masked, clock frozen, FX mocked)`,
       diffs.length === 0, diffs.length ? `${diffs.length} differences: ${diffs.slice(0, 12).join(" | ")}` : ["detail", "paper", "ledger"].map((k) => `${k} ${Object.keys(now[k].boxes).length}`).join(", ") + " boxes");
   }
 

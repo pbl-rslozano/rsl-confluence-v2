@@ -30,7 +30,12 @@ test("a saved system preference stays system", () => {
 });
 
 test("theme colours for the browser/status bar", () => {
-  assert.deepEqual(THEME_COLORS, { light: "#F5F7FA", dark: "#0B1B33" });
+  assert.deepEqual(THEME_COLORS, { light: "#F3F6FA", dark: "#0B1B33" });
+});
+
+// v2.12 (WP53): the light page colour is the Office shell's --o-bg (#F3F6FA), so the browser bar matches the page.
+test("light meta follows the page", () => {
+  assert.equal(THEME_COLORS.light, "#F3F6FA");
 });
 
 test("desktop window theme: System hands control back to the OS (Tauri setTheme(null))", async () => {

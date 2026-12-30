@@ -2299,7 +2299,7 @@ export default function Home() {
             {/* v2.8 WP20: the info line is hidden while the list is expanded, so the required rate credit moves here. */}
             {listExpanded && rateCredit && (
               <a data-testid="fx-credit-expanded" href={rateCredit.url} target="_blank" rel="noopener noreferrer"
-                className="shrink-0 text-cyan-300/90 hover:underline">{rateCredit.text}</a>
+                className="shrink-0 text-cyan-300 hover:underline">{rateCredit.text}</a>
             )}
             {listExpanded && (
               <Button
@@ -2729,7 +2729,7 @@ export default function Home() {
                   replay open (review round 1); none for the default source. */}
               {rateCredit && (
                 <p data-testid="fx-credit-detail" className="text-[10px] text-zinc-500">
-                  <a href={rateCredit.url} target="_blank" rel="noopener noreferrer" className="text-cyan-300/90 hover:underline">{rateCredit.text}</a>
+                  <a href={rateCredit.url} target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:underline">{rateCredit.text}</a>
                 </p>
               )}
               {/* v2.8 WP26 (§3.8): plain link to the pair on the venue's own site — the very last thing in the sheet. */}
@@ -2737,7 +2737,7 @@ export default function Home() {
                 const href = exchangeUrl(detailAsset.src, detailAsset.pair);
                 return href ? (
                   <p data-testid="view-on-exchange" className="text-xs">
-                    <a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-300/90 hover:underline">
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:underline">
                       {t("detail.viewOn", { exchange: SOURCE_LABELS[detailAsset.src] ?? detailAsset.src })}
                     </a>
                   </p>
@@ -2797,7 +2797,7 @@ export default function Home() {
       <PrivateApiDialog open={privateApiOpen} onOpenChange={setPrivateApiOpen} profile={privateApiProfile} onProfileChange={setPrivateApiProfile} providerLink={providerLink} onProviderLinkChange={setProviderLink} />
       {/* custom scrollbar styles */}
       <style jsx global>{`
-        body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        body { font-family: var(--o-font); } /* v2.12 (WP53): the Office font stack (Segoe UI named only; bundled Inter next) */
         /* v2.5: theme colours come from tokens in globals.css (data-theme), not class-substring overrides. */
         @media (max-width: 640px) {
           .market-table th, .market-table td { padding-left: .55rem; padding-right: .55rem; }
@@ -3212,12 +3212,12 @@ function FxInfoLine({ t, native, display, shown, fx, usdtPhp, onSources }: {
   return (
     <div data-testid="fx-info" className="shrink-0 border-b border-zinc-800 bg-zinc-900/60 px-4 py-1 text-[11px] text-zinc-400">
       {parts.join(" · ")}
-      {attribution && <> · <a href={attribution.url} target="_blank" rel="noopener noreferrer" className="text-cyan-300/90 hover:underline">{attribution.text}</a></>}
+      {attribution && <> · <a href={attribution.url} target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:underline">{attribution.text}</a></>}
       {stale && <span className="ms-2 rounded border border-amber-500/40 px-1 text-amber-300">{t("fx.stale")}</span>}
       {phPrem !== undefined && (
         <span className="ms-2 text-sky-300/90">{t("ph.usdtPremium", { dev: `${phPrem > 0 ? "+" : ""}${phPrem.toFixed(2)} %` })}</span>
       )}
-      <button type="button" onClick={onSources} className="ms-2 text-cyan-300/90 underline-offset-2 hover:underline">{t("fx.sources")}</button>
+      <button type="button" onClick={onSources} className="ms-2 text-cyan-300 underline-offset-2 hover:underline">{t("fx.sources")}</button>
     </div>
   );
 }

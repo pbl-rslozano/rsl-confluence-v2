@@ -60,7 +60,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // v2.5: per-scheme defaults; lib/theme.ts applyTheme() updates them when the user picks a theme.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F5F7FA" },
+    { media: "(prefers-color-scheme: light)", color: "#F3F6FA" },
     { media: "(prefers-color-scheme: dark)", color: "#0B1B33" },
   ],
   width: "device-width",

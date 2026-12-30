@@ -555,7 +555,7 @@ function EtfBlock({ port, t, usd, day }: { port: RadarPort; t: T; usd: (n: numbe
     <div data-testid="radar-etf" className="rounded border border-zinc-800 px-2 py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold text-zinc-100">{t("radar.etf.title")}</span>
-        <label className="cursor-pointer rounded border border-zinc-700 px-2 py-1 text-[11px] text-cyan-300 hover:bg-zinc-800">
+        <label className="cursor-pointer rounded border border-zinc-700 px-2 py-1 text-[11px] text-cyan-300 hover:bg-zinc-900">
           {t("radar.etf.import")}
           <input type="file" data-testid="radar-etf-file" accept=".csv,text/csv" className="sr-only"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
@@ -787,7 +787,7 @@ function Thresholds({ value, t }: { value: RadarThresholds; t: T }) {
         <ThresholdField id="liqMult" label={t("radar.th.liqMult")} value={value.liqMult} t={t} />
         <ThresholdField id="whaleMinUsd" label={t("radar.th.whaleMinUsd")} value={value.whaleMinUsd} t={t} wide />
       </div>
-      <button type="button" data-testid="radar-th-reset" className="mt-2 rounded border border-zinc-700 px-2 py-1 text-[11px] text-cyan-300 hover:bg-zinc-800"
+      <button type="button" data-testid="radar-th-reset" className="mt-2 rounded border border-zinc-700 px-2 py-1 text-[11px] text-cyan-300 hover:bg-zinc-900"
         onClick={() => setRadarThresholds(DEFAULT_THRESHOLDS)}>{t("radar.th.reset")}</button>
     </details>
   );

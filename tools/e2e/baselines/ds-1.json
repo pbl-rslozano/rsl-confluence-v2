@@ -1,10 +1,10 @@
 {
-  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); captured from http://127.0.0.1:4185/",
+  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); captured from http://127.0.0.1:4192/",
   "@env": {
     "timeZone": "Asia/Riyadh",
     "languages": "en-US",
     "interXxxx12px": 27.844,
-    "fontSubstitutes": "Cascadia Mono → JetBrains Mono"
+    "fontSubstitutes": "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter"
   },
   "boxes": {
     "header": [
@@ -567,10 +567,10 @@
     ]
   },
   "colours": {
-    "body": "rgb(245, 247, 250)",
+    "body": "rgb(243, 246, 250)",
     "header": "rgba(255, 255, 255, 0.94)",
     "thead": "rgb(255, 255, 255)",
-    "footer": "rgb(245, 247, 250)",
+    "footer": "rgb(243, 246, 250)",
     "th": "rgb(91, 107, 130)",
     "rowText": "rgb(31, 41, 55)"
   }

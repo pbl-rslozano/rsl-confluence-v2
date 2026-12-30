@@ -160,7 +160,7 @@
 :root {
   --font-brand: "Space Grotesk", Inter, sans-serif;
   --font-ui: Inter, "Segoe UI", system-ui, sans-serif;
-  --font-code: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --font-code: "Cascadia Mono", "JetBrains Mono", Consolas, monospace; /* v2.12 (WP53): Office stack, Cascadia named only */
 }
 :lang(ar) body, [lang="ar"] { font-family: "Noto Naskh Arabic", var(--font-ui); }
 :lang(ur) body, [lang="ur"] { font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic", var(--font-ui); line-height: 1.9; }
@@ -309,6 +309,29 @@ html.ct-shell, html.ct-shell body { height: 100%; overflow: hidden; overscroll-b
 :root[data-theme="light"] .rsl-brand-host .rsl-name { color: #0e1726; }
 :root[data-theme="light"] .rsl-brand-host .rsl-app { background-image: linear-gradient(100deg, #0e1726 0 38%, #3d7bff 46%, #0755f5 52%, #7524f4 58%, #0e1726 66% 100%); }
 :root[data-theme="light"] .rsl-brand-host .rsl-meta { color: #5b6b82; }
+/* v2.12 (WP53, spec call 6) — colour scope: the app's neutral surfaces, text and accents point at the Office shell
+   tokens (office-kit.css), so the whole app takes the logo blue accent and the shell's page, panel and line colours in
+   both themes. Data colours (emerald, rose, amber, neutral, logo plates, chart series, --fng-*) are unchanged. */
+:root, :root[data-theme="dark"], :root[data-theme="light"] {
+  --color-zinc-950: var(--o-bg);
+  --color-zinc-900: var(--o-panel);
+  --color-zinc-800: var(--o-line);
+  --color-zinc-100: var(--o-text);
+  --color-cyan-300: var(--o-accent);
+  --color-cyan-400: var(--o-accent);
+  --color-cyan-500: var(--o-accent);
+  --background: var(--o-bg);
+  --foreground: var(--o-text);
+  --border: var(--o-line);
+  --ring: var(--o-accent);
+  --primary: var(--o-accent);
+}
+/* Table rows keep their height whatever the interface font (Segoe UI on Windows is not measurable here; spec call 3). */
+main table td { line-height: 20px; }
+/* Temporary (deleted with the old header at the cut-over, plan Task 11): the v2.11 header keeps its Inter-first stack
+   while it still renders without the shell flag, so its two-row layout (HD-1) is measured as before. Languages with their
+   own body font (ar, ur, hi, bn, zh, ja, ko) inherit it as before. */
+html:not(:lang(ar)):not(:lang(ur)):not(:lang(hi)):not(:lang(bn)):not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) header.brand-surface { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
   transition: none !important;
   animation-duration: 0s !important;

@@ -94,7 +94,7 @@ export function LanguageMenu({ inline = false, onPicked }: { inline?: boolean; o
             aria-selected={l.code === lang}
             onMouseEnter={() => setActive(i)}
             onClick={() => void pick(l.code)}
-            className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm [@media(pointer:coarse)]:min-h-12 ${i === active ? "bg-zinc-800" : ""} ${l.code === lang ? "text-cyan-300" : "text-zinc-200"}`}
+            className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm [@media(pointer:coarse)]:min-h-12 ${i === active ? "bg-zinc-950" : ""} ${l.code === lang ? "text-cyan-300" : "text-zinc-200"}`}
           >
             <Flag code={l.flag} />
             <span lang={l.code} dir={l.dir} className="lang-native font-medium">{l.native}</span>

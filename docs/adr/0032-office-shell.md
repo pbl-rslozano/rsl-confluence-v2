@@ -43,7 +43,12 @@ and an acceptance suite tied to today's header.
     `--o-file-b:#4338CA` (spec "Look").
 
 ## Acceptance changes
-Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture).
+Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture), OS-12 (fonts and requests).
 
 | ID | Old assertion | New assertion | Reason |
 |---|---|---|---|
+| DS-1 | Main screen colours equal the 28 Dec 2026 baseline | Colours re-captured (`tools/e2e/baselines/ds-1.json`); boxes unchanged (93 boxes, 0 differences > 2 px); `@env.fontSubstitutes` adds `Segoe UI Variable Text → Inter` | Colour scope, spec call 6: page `#F5F7FA` → `#F3F6FA`, surfaces, text and accent through the `--o-*` tokens |
+| DS-2 | Detail sheet, paper and ledger dialog colours equal v2.7.0 | Colours re-captured (`ds-2.json`); boxes unchanged except the already-excluded glyph key | Colour scope, spec call 6 |
+| T-4 | theme-color meta `#F5F7FA` light | `#F3F6FA` light (`#0B1B33` dark unchanged) | The light page is the shell's `--o-bg` |
+| HD-1 | Pinned-environment record `fontSubstitutes` "Cascadia Mono → JetBrains Mono" | "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter" (Arabic keeps "Cascadia Mono → JetBrains Mono": its body stack puts Noto Naskh first) | The interface font stack names Segoe UI Variable Text first (spec "Look"); the boxes are unchanged |
+| T-1, ID-8.12a, BLD-9.4-10*, M-10, P-2 (no assertion changed) | — | — | Kept green by presentation fixes: accent link text at full opacity (`text-cyan-300/90` → `text-cyan-300`, 5 places) and the language menu's highlighted row on `bg-zinc-950` instead of `bg-zinc-800` (logo blue on the `--o-line` grey is 4.06:1) |

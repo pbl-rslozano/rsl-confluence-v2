@@ -11,7 +11,7 @@ export type ThemePref = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 /** Browser `theme-color`, Android/iOS status bar and splash background per theme. */
-export const THEME_COLORS: Record<ResolvedTheme, string> = { light: "#F5F7FA", dark: "#0B1B33" };
+export const THEME_COLORS: Record<ResolvedTheme, string> = { light: "#F3F6FA", dark: "#0B1B33" };
 
 /** localStorage key read by the pre-paint script in layout.tsx (must stay in sync). */
 export const THEME_PREF_KEY = "ct-theme-pref";
