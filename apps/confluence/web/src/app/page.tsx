@@ -2,7 +2,7 @@
 
 import { ScoringProfileEditor } from "@/components/scoring-profile-editor";
 import { normalizeScoringProfile, type ScoringProfile } from "@/lib/scoring-profile";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { TokenIcon } from "@web3icons/react/dynamic";
 import { MONOGRAM, plateFor } from "@/lib/logo-plate";
 import {
@@ -52,6 +52,13 @@ import { LanguageMenu } from "@/rsl/components/LanguageMenu";
 import { AboutDialog } from "@/rsl/components/AboutDialog";
 import { StatusFooter } from "@/rsl/components/StatusFooter";
 import { UpdateNotice } from "@/rsl/components/UpdateNotice";
+import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeShell, useOfficeShellFlag } from "@/components/office-shell";
+import type { RibbonActions, RibbonState } from "@/lib/office-ribbon";
+import { readRibbonCfg } from "@/lib/office-ribbon-store";
+import { appIconSvg } from "@/lib/app-icon";
+import { LANGUAGES } from "@rsl/core-kit/core/rsl-i18n.js";
+import { languageShown } from "@/lib/language-gate";
+import { CATALOG_META } from "@/rsl/i18n/catalogs";
 import { HeaderTip } from "@/components/header-tip";
 import {
   type ConfluenceResult,
@@ -1880,6 +1887,58 @@ export default function Home() {
       </>
   );
 
+  /* v2.12 (WP53): the Office-style shell (ADR-0032). Until the cut-over (plan Task 11) it renders only with the device
+     flag localStorage["ct-office-shell"] = "1"; without it the page is unchanged. The model reads the live state through
+     this getter when the kit refreshes; each command calls the handler the old header control called. */
+  const officeFlag = useOfficeShellFlag();
+  const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
+  const officeIconId = useId();
+  const officeTodo = () => undefined; // commands wired tab by tab (plan Tasks 5–9)
+  const officeGet = (): { s: RibbonState; a: RibbonActions; t: typeof t } => {
+    let store: Storage | null = null;
+    try { store = window.localStorage; } catch { /* storage blocked */ }
+    const s: RibbonState = {
+      loading, profileReady, autoRefresh,
+      timeframe, timeframes: TIMEFRAMES.map((tf) => ({ value: tf.value, label: t(`tf.${tf.value}`) })),
+      dataSource, sources: DATA_SOURCES.map((d) => ({ value: d.value, label: d.label })),
+      quote, quoteModes: quoteModes.map((m) => ({ value: m, label: `${m === BEST ? t("quote.best") : m}${m !== BEST && stableQuote(m)?.peg === "EUR" ? " (EUR)" : ""}` })),
+      assetClass, assetClasses: ASSET_CLASS_FILTERS.map((c) => ({ value: c, label: t(`ac.${c}`) })),
+      universeLimit,
+      displayPref, currencies: [{ value: "AUTO", label: t("fx.auto", { code: autoCurrency() }) }, ...fiatCodes.map((code) => ({ value: code, label: fiatName.get(code) ? `${code} · ${fiatName.get(code)}` : code }))],
+      fngOpen, themePref, lang: rsl.lang,
+      languages: LANGUAGES.filter((l) => languageShown(l.code, rsl.showDrafts, CATALOG_META)).map((l) => ({ code: l.code, label: l.native })),
+      reversalCount: reversalAlert.length,
+      mode: officeModeNow(), line: readRibbonCfg(store).line, narrow: officeNarrow,
+      workspace: id.customer.shortName, build: `${APP.version} (build ${APP.build})`, contactHref: contactMailto({ name: APP.name }, APP.contactSubject),
+    };
+    const a: RibbonActions = {
+      refresh: officeTodo, toggleAuto: officeTodo, setTimeframe: officeTodo, setDataSource: officeTodo, setQuote: officeTodo, setAssetClass: officeTodo, setUniverse: officeTodo,
+      setCurrency: officeTodo, openRates: officeTodo, toggleFng: officeTodo, openRadar: officeTodo, openLedger: officeTodo, openPaper: officeTodo, openReversal: officeTodo,
+      setTheme: officeTodo, setLang: officeTodo, setMode: officeTodo, toggleExpand: officeTodo,
+      openAbout: officeTodo, openPrivateApi: officeTodo, openHelp: officeTodo, openTour: officeTodo, openHowScoring: officeTodo,
+    };
+    return { s, a, t };
+  };
+  // The only triggers of refresh(): the state its labels, enabled() and active() read — never scan progress or rows.
+  const shell = useOfficeShell(officeGet, [loading, profileReady, autoRefresh, themePref, rsl.lang, rsl.showDrafts, reversalAlert.length, timeframe, dataSource, quote, assetClass, universeLimit, displayPref, fngOpen, officeNarrow], officeFlag);
+  const statusItems = (
+    <>
+      {health && health.source === dataSource && (
+        <span
+          data-testid="source-health"
+          data-state={health.state}
+          className={`whitespace-nowrap ${health.state === "ok" ? "text-emerald-400" : health.state === "slow" ? "text-zinc-300" : "text-amber-300"}`}
+          title={health.state === "blocked" ? t("health.blockedHelp") : health.state === "network-blocked" ? t("health.networkBlockedHelp") : undefined}
+        >
+          {t("health.label", { source: selectedSource.label })}: {health.state === "rate-limited"
+            ? t("health.rateLimited", { time: new Date(health.until ?? Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })
+            : t(`health.${{ ok: "ok", slow: "slow", blocked: "blocked", "network-blocked": "networkBlocked", stale: "stale" }[health.state]}`)}
+        </span>
+      )}
+      <Legend />
+    </>
+  );
+
   /* ========================================================================== *
    *  Render
    * ========================================================================== */
@@ -1889,6 +1948,17 @@ export default function Home() {
       style={{ paddingTop: "env(safe-area-inset-top)" }}
       data-list-expanded={listExpanded ? "true" : undefined}
     >
+      {/* v2.12 (WP53): the kit mounts on this empty node; React never renders into it (ADR-0032). */}
+      {officeFlag && <div id="office" />}
+      {officeFlag && (
+        <OfficeShellContext.Provider value={shell}>
+          <OfficeSlot id="icon"><span className="ct-app-icon" dangerouslySetInnerHTML={{ __html: appIconSvg(officeIconId) }} /></OfficeSlot>
+          <OfficeSlot id="brand"><BrandBlock /><h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1></OfficeSlot>
+          <OfficeSlot id="ws"><bdi>{id.customer.shortName}</bdi></OfficeSlot>
+          <OfficeSlot id="chip"><CustomerChip onClick={() => setAboutOpen(true)} /></OfficeSlot>
+          <OfficeSlot id="lang"><LanguageMenu /></OfficeSlot>
+        </OfficeShellContext.Provider>
+      )}
       {/* ----------------------------------------------------------------- *
        *  Header — deliberately dense.
        *
@@ -1898,7 +1968,7 @@ export default function Home() {
        *  first row of data. This collapses the same information into two thin
        *  rows (~76px) and gives the reclaimed height to the table.
        * ----------------------------------------------------------------- */}
-      <header hidden={listExpanded} className="brand-surface relative z-30 shrink-0 border-b border-cyan-400/15 backdrop-blur">
+      {!officeFlag && <header hidden={listExpanded} className="brand-surface relative z-30 shrink-0 border-b border-cyan-400/15 backdrop-blur">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
         <div className="mx-auto w-full max-w-[1600px] px-3">
           {/* Row 1 — brand + controls. v2.8 (owner decision 16 Nov 2026, spec §3 item 9): at ≥ 1280 px exactly two lines —
@@ -2167,7 +2237,7 @@ export default function Home() {
             </div>
           )}
         </div>
-      </header>
+      </header>}
 
       {watchlistScope && unavailableMembers.length > 0 && (
         <p role="status" className="px-4 py-1 text-xs text-amber-300">Unavailable watchlist instruments: {unavailableMembers.join(", ")}</p>
@@ -2513,27 +2583,19 @@ export default function Home() {
       {/* v2.5.1: update notice (ADR-0012) — in the column above the footer, so the footer stays last. */}
       <UpdateNotice />
 
-      {/* ---------- Footer — one thin line ---------- */}
+      {/* ---------- Footer — one thin line (v2.12 WP53: the shell's 24 px status bar with the flag on) ---------- */}
+      {officeFlag ? (
+        <footer id="status">
+          <StatusFooter>{statusItems}</StatusFooter>
+        </footer>
+      ) : (
       <footer
         className="shrink-0 border-t border-zinc-800 bg-zinc-950"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <StatusFooter>
-          {health && health.source === dataSource && (
-            <span
-              data-testid="source-health"
-              data-state={health.state}
-              className={`whitespace-nowrap ${health.state === "ok" ? "text-emerald-400" : health.state === "slow" ? "text-zinc-300" : "text-amber-300"}`}
-              title={health.state === "blocked" ? t("health.blockedHelp") : health.state === "network-blocked" ? t("health.networkBlockedHelp") : undefined}
-            >
-              {t("health.label", { source: selectedSource.label })}: {health.state === "rate-limited"
-                ? t("health.rateLimited", { time: new Date(health.until ?? Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })
-                : t(`health.${{ ok: "ok", slow: "slow", blocked: "blocked", "network-blocked": "networkBlocked", stale: "stale" }[health.state]}`)}
-            </span>
-          )}
-          <Legend />
-        </StatusFooter>
+        <StatusFooter>{statusItems}</StatusFooter>
       </footer>
+      )}
       <AboutDialog open={aboutOpen} onOpenChange={onAboutOpenChange} cloudBackup={cloudBackup} />
       {/* v2.10 (WP40): the guided tour — offered once after the first-run wizard, and from About → Take the tour. */}
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}

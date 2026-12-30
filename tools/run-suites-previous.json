@@ -487,6 +487,12 @@
    "cwd": "apps/confluence/web",
    "cmd": "node scripts/run-engine-tests.mjs office-ribbon.test.mjs",
    "wp": "WP53"
+  },
+  {
+   "id": "apps/confluence/web#test:app-icon",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs app-icon.test.mjs",
+   "wp": "WP54"
   }
  ],
  "removals": [

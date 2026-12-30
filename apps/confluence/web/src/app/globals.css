@@ -368,3 +368,32 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 .fng-stroke { stroke: var(--fng-c); }
 :root[data-theme="light"] .fng-fill { fill: var(--fng-l); }
 :root[data-theme="light"] .fng-stroke { stroke: var(--fng-l); }
+
+/* ===================================================================================
+   v2.12 (WP53) Office shell — app CSS over the kit (unlayered, so it beats @layer office; ADR-0032).
+   =================================================================================== */
+/* Title bar: icon, brand block, workspace name, chip, language menu. The bar is navy in both themes (spec "Look"). */
+#office .o-title [data-slot] { display: flex; align-items: center; min-width: 0; flex: none; }
+#office .o-title .o-doc { display: flex; justify-content: center; }
+#office .o-title [data-slot="ws"] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#office .o-title [data-slot="ws"] bdi { color: var(--o-bar-m); font-size: 12px; }
+#office .ct-app-icon, #office .ct-app-icon svg { display: block; width: 24px; height: 24px; }
+:root[data-theme] .o-title .rsl-brand-host .rsl-name { color: #fff; }
+:root[data-theme] .o-title .rsl-brand-host .rsl-app { background-image: linear-gradient(100deg, #fff 0 38%, #7fb0ff 46%, #0755F5 52%, #7524F4 58%, #fff 66% 100%); }
+:root[data-theme] .o-title .rsl-brand-host .rsl-meta { color: var(--o-bar-m); }
+:root .o-title .rsl-holo-chip { color: #E6EEF8; background: linear-gradient(rgb(15 33 61 / .72), rgb(15 33 61 / .72)) padding-box, linear-gradient(120deg, #00D9F5, #7524F4, #00D9F5) border-box; height: 26px; }
+#office .o-title [data-slot="lang"] button[aria-haspopup="listbox"] { height: 26px; color: var(--o-bar-t); border-color: #3A5077; background: transparent; }
+#office .o-title [data-slot="lang"] button[aria-haspopup="listbox"]:hover { background: rgba(255, 255, 255, .12); }
+/* Status bar: the existing StatusFooter in one 24 px line from 1024 px (only the disclaimer may truncate, keeping its
+   title); wraps to auto height below 1024 px; every text at least 12 px (spec call 5). */
+#status { font-size: 12px; }
+#status * { font-size: max(12px, 1em); }
+#status > div { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 0; flex-wrap: nowrap; gap: 16px; line-height: 16px; justify-content: space-between; }
+#status > div > span:first-child { flex: 1 1 auto; min-width: 0; flex-basis: auto; }
+#status > div > span:last-child { display: flex; flex: none; align-items: center; gap: 12px; }
+#status [data-testid="status-stamp"] { white-space: nowrap; letter-spacing: normal; }
+@media (max-width: 1023.98px) {
+  #status { height: auto; min-height: 24px; flex-wrap: wrap; white-space: normal; padding-block: 2px; }
+  #status > div { flex-wrap: wrap; row-gap: 2px; }
+  #status > div > span:last-child { flex: 1 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 2px; }
+}

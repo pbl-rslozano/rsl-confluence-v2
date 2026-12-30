@@ -494,7 +494,9 @@ async function osPage(c, st) {
   await waitRows(p);
   return p;
 }
-/* acceptance-ids: OS-12 */
+/** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
+const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
+/* acceptance-ids: OS-5, OS-12 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -519,6 +521,42 @@ async function checkOsApp(browser) {
       bad.length === 0 && pageFaces.length > 0 && /^"?Segoe UI Variable Text"?,/.test(bodyFont) && o.st.unknown.length === 0 && o.st.errors.length === 0,
       { pageFaces, fileFaces: [...fileFaces], bad, bodyFont: bodyFont.slice(0, 80), unknown: o.st.unknown.slice(0, 5), errors: o.st.errors.slice(0, 3) });
   } catch (e) { fail("OS-12", "Fonts and requests", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-5: title bar and status bar (shell flag on)
+  try {
+    o = await osContext(browser, { colorScheme: "light" });
+    await osFlag(o.c);
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    await p.waitForTimeout(300);
+    const title = await p.evaluate(() => {
+      const h = document.querySelector("#office header.o-title");
+      const name = h.querySelector(".rsl-brand-host .rsl-name");
+      return { h: h.getBoundingClientRect().height, brand: !!h.querySelector(".rsl-brand-host .rsl-brand"), ws: h.querySelector('[data-slot="ws"] bdi')?.textContent ?? null,
+        chip: !!h.querySelector(".rsl-holo-chip"), icon: !!h.querySelector('[data-slot="icon"] svg'), nameColor: name ? getComputedStyle(name).color : null, theme: document.documentElement.dataset.theme };
+    });
+    const lang = await p.locator("#office header.o-title").getByRole("button", { name: /^Language:/ }).count();
+    const statusAt = async (w) => {
+      await p.setViewportSize({ width: w, height: 768 });
+      await p.waitForTimeout(250);
+      return p.evaluate(() => {
+        const st = document.getElementById("status"); if (!st) return { missing: true };
+        const R = st.getBoundingClientRect();
+        const legend = [...st.querySelectorAll("*")].find((e) => /Bullish/.test(e.textContent) && /Bearish/.test(e.textContent) && e.children.length === 3);
+        const items = { health: st.querySelector('[data-testid="source-health"]'), legend, stamp: st.querySelector('[data-testid="status-stamp"]'), credit: st.querySelector('[data-testid="status-credit"]') };
+        const fit = Object.fromEntries(Object.entries(items).map(([k, e]) => { if (!e) return [k, "missing"]; const r = e.getBoundingClientRect(); return [k, r.left >= R.left - 1 && r.right <= R.right + 1 && r.top >= R.top - 1 && r.bottom <= R.bottom + 1 && e.scrollWidth <= e.clientWidth + 1 ? "ok" : `${Math.round(r.left)}-${Math.round(r.right)}/${Math.round(r.top)}-${Math.round(r.bottom)} sw${e.scrollWidth}>${e.clientWidth}`]; }));
+        const small = [];
+        const tw = document.createTreeWalker(st, NodeFilter.SHOW_TEXT);
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.textContent.trim()) continue; const fs = parseFloat(getComputedStyle(n.parentElement).fontSize); if (fs < 12) small.push(`${n.textContent.trim().slice(0, 20)}:${fs}`); }
+        return { h: Math.round(R.height * 10) / 10, fit, small: small.slice(0, 5), clipped: st.scrollHeight > st.clientHeight + 1, sideways: document.documentElement.scrollWidth > innerWidth + 1 };
+      });
+    };
+    const s1366 = await statusAt(1366), s1024 = await statusAt(1024), s860 = await statusAt(860);
+    const okLine = (s) => !s.missing && Math.abs(s.h - 24) <= 1 && Object.values(s.fit).every((v) => v === "ok") && !s.small.length && !s.sideways;
+    record("OS-5", "Shell title bar and status bar (flag on, 1366 × 768): title bar 40 px with the app icon, brand block, workspace name, workspace chip and the Language menu; wordmark white on the navy bar in the light theme; status bar one 24 px line at 1366 and 1024 px with source health, legend, Powered-by stamp and credit each fully inside, every text ≥ 12 px; at 860 px it wraps with nothing clipped; no sideways scroll",
+      Math.abs(title.h - 40) <= 1 && title.brand && title.ws === "Personal" && title.chip && title.icon && lang === 1 && title.theme === "light" && title.nameColor === "rgb(255, 255, 255)"
+        && okLine(s1366) && okLine(s1024) && !s860.missing && s860.h > 24 && Object.values(s860.fit).every((v) => v === "ok") && !s860.clipped && !s860.small.length && !s860.sideways,
+      { title, lang, s1366, s1024, s860 });
+  } catch (e) { fail("OS-5", "Shell title bar and status bar", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

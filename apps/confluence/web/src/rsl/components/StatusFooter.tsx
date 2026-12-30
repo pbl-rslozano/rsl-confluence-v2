@@ -21,8 +21,8 @@ export function StatusFooter({ children }: { children?: React.ReactNode }) {
       </span>
       <span className="contents sm:flex sm:items-center sm:gap-3">
         {children}
-        <span dir="ltr" className="min-w-0 font-mono tracking-tight sm:whitespace-nowrap sm:tracking-normal">{poweredBy({ name: APP.name, version: APP.version, year: APP.year, build: APP.build })}</span>
-        <span dir="ltr" className="ms-auto whitespace-nowrap sm:ms-0">{APP.credit}</span>
+        <span dir="ltr" data-testid="status-stamp" className="min-w-0 font-mono tracking-tight sm:whitespace-nowrap sm:tracking-normal">{poweredBy({ name: APP.name, version: APP.version, year: APP.year, build: APP.build })}</span>
+        <span dir="ltr" data-testid="status-credit" className="ms-auto whitespace-nowrap sm:ms-0">{APP.credit}</span>
       </span>
     </div>
   );
