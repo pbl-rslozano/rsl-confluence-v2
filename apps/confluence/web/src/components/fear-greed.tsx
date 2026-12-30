@@ -10,6 +10,8 @@
  * A collapsed widget makes no request (not even on hover). Alternative.me's terms: the source is named right next to the gauge.
  * Every provider value is rendered as text (no innerHTML). The gauge is not mirrored in right-to-left languages
  * (0 is on the left everywhere, as on Alternative.me); the 31-day history reads oldest -> newest in reading order, so it is.
+ * v2.11 (WP49): the panel sits in the context strip (page.tsx) beside the Market dominance card — half the row from 1024 px,
+ * stacked under it below — and the strip, not the panel, holds the 15 vh (phone) / 55 vh height limit and the top border.
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -43,6 +45,7 @@ export function useFngOpen(): [boolean, (open: boolean) => void] {
   return [open, set];
 }
 
+/** v2.11 final review (M-9): the chip opens the whole context strip, so its name covers both cards (visible text kept). */
 export function FearGreedToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { t } = useRsl();
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -51,7 +54,9 @@ export function FearGreedToggle({ open, onToggle }: { open: boolean; onToggle: (
       type="button"
       data-testid="fng-toggle"
       aria-expanded={open}
-      aria-controls="fng-panel"
+      aria-controls="context-strip"
+      aria-label={t("fng.toggleLabel")}
+      title={t("fng.toggleLabel")}
       onClick={onToggle}
       className="relative ms-auto inline-flex h-4 shrink-0 items-center gap-0.5 whitespace-nowrap rounded px-0 text-[10px] tracking-normal after:absolute after:-inset-x-1 after:-inset-y-[5px] after:content-[''] sm:gap-1 sm:px-1 sm:text-[11px] sm:tracking-wider uppercase text-zinc-400 hover:text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
     >
@@ -248,7 +253,7 @@ export function FearGreedPanel({ port }: { port: FngPort }) {
       data-testid="fng-panel"
       role="region"
       aria-labelledby="fng-title"
-      className="max-h-[15vh] overflow-y-auto border-t border-zinc-800/60 py-1 text-xs sm:max-h-[55vh] sm:py-1.5 text-zinc-300"
+      className="min-w-0 py-1 text-xs sm:py-1.5 text-zinc-300"
     >
       {/* From sm up the title line carries the band and date (the gauge shows only the value there) and the Show values switch. */}
       <div className="sm:mb-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">

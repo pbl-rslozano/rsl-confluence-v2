@@ -1,4 +1,4 @@
-// v2.11 (WP48): captures the 25 user-guide screenshots (docs/user-guide/images/*.webp) from a local static build on the
+// v2.11 (WP48): captures the 26 user-guide screenshots (v2.11 WP49: + market-strip) (docs/user-guide/images/*.webp) from a local static build on the
 // acceptance tests' sample data, never real prices. Every image carries a "Sample data" mark. WebP quality 80 is encoded by
 // the pinned Chromium itself (canvas), so no image library is added.
 // Usage: build static, serve apps/confluence/web/out, then  node tools/e2e/capture-guide-images.cjs <url> [name …]
@@ -30,8 +30,8 @@ async function context(browser, opts = {}, realClock = false) {
     if (u.pathname.endsWith("/ticker/price")) return json({ symbol: u.searchParams.get("symbol"), price: "101" });
     return json(klines(u.searchParams.get("symbol") || "X", Math.min(1000, Number(u.searchParams.get("limit") || 200)), stepOf(u), now));
   });
-  // One sample exchange-rate answer (needed for the PH premium); every other rate source, Fear & Greed, the radar and the
-  // update file are refused, so nothing real appears in a picture.
+  // One sample exchange-rate answer (needed for the PH premium); every other rate source, the radar and the update file are
+  // refused, so nothing real appears in a picture (Fear & Greed and market dominance get sample answers, v2.11 WP49).
   const cors = { "access-control-allow-origin": "*", "content-type": "application/json" };
   const rates = { PHP: 58.5, EUR: 0.92, GBP: 0.79, JPY: 150, SAR: 3.75 };
   await c.route(/^https:\/\/api\.frankfurter\.dev\/v2\//, (route) => {
@@ -39,7 +39,17 @@ async function context(browser, opts = {}, realClock = false) {
     if (u.pathname.endsWith("/currencies")) return route.fulfill({ status: 200, headers: cors, body: JSON.stringify([...Object.keys(rates), "USD"]) });
     return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(Object.entries(rates).map(([quote, rate]) => ({ date: "2026-12-19", base: "USD", quote, rate }))) });
   });
-  await c.route(/^https:\/\/(cdn\.jsdelivr\.net|latest\.currency-api\.pages\.dev|open\.er-api\.com|data-api\.ecb\.europa\.eu|www\.floatrates\.com|api\.alternative\.me|fapi\.binance\.com)\//, (r) => r.fulfill({ status: 503, body: "" }));
+  await c.route(/^https:\/\/(cdn\.jsdelivr\.net|latest\.currency-api\.pages\.dev|open\.er-api\.com|data-api\.ecb\.europa\.eu|www\.floatrates\.com|fapi\.binance\.com)\//, (r) => r.fulfill({ status: 503, body: "" }));
+  // v2.11 (WP49): sample Fear & Greed, CoinGecko /global and DefiLlama /stablecoins answers for the context-strip picture
+  // (made-up values in the sources' formats; every other DefiLlama path is refused).
+  const DAY_S = 86400, dayS = Math.floor(now / 86400e3) * DAY_S;
+  const fng = Array.from({ length: 31 }, (_, i) => { const v = [38, 33, 29, 41, 47, 52, 49, 44, 40, 36][i % 10]; return { value: String(v), value_classification: v < 45 ? "Fear" : "Neutral", timestamp: String(dayS - i * DAY_S) }; });
+  await c.route(/^https:\/\/api\.alternative\.me\//, (r) => r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ name: "Fear and Greed Index", data: fng, metadata: { error: null } }) }));
+  await c.route(/^https:\/\/api\.coingecko\.com\//, (r) => r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: { total_market_cap: { usd: 3.2e12 }, updated_at: Math.floor(now / 1000),
+    market_cap_percentage: { btc: 57.95, eth: 9.58, usdt: 7.22, xrp: 4.1, bnb: 3.5, usdc: 2.6, sol: 2.4, doge: 1.1 } } }) }));
+  await c.route(/^https:\/\/stablecoins\.llama\.fi\//, (r) => (new URL(r.request().url()).pathname === "/stablecoins"
+    ? r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ peggedAssets: [["USDT", 188.2e9], ["USDC", 77.6e9], ["USDe", 6.0e9], ["DAI", 4.0e9]].map(([symbol, usd]) => ({ symbol, pegType: "peggedUSD", circulating: { peggedUSD: usd } })) }) })
+    : r.fulfill({ status: 503, body: "" })));
   await c.route("**/updates/latest.json", (r) => r.fulfill({ status: 404, body: "" }));
   const p = await c.newPage();
   // Coins.ph pictures run on the real clock: the app's Coins.ph request pacing waits on elapsed time, which a fixed clock stops.
@@ -111,6 +121,7 @@ const SHOTS = [
   ["first-start-workspace", { fresh: "workspace" }, async () => {}],
   ["terminal-light", {}, async (p) => theme(p, "Light")],
   ["terminal-dark", {}, async (p) => theme(p, "Dark")],
+  ["market-strip", {}, async (p) => { await theme(p, "Dark"); await p.getByTestId("fng-toggle").click(); await p.getByTestId("dom-row").first().waitFor({ timeout: 15000 }); await p.getByTestId("fng-gauge").waitFor({ timeout: 15000 }); await p.waitForTimeout(600); }],
   ["detail-overview", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await p.waitForTimeout(800); }],
   ["detail-analysis", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await sheetTo(p, /Trend (&|and) reversal/i); }],
   ["detail-levels", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await sheetTo(p, /Fair[- ]value gaps|Key levels/i); }],

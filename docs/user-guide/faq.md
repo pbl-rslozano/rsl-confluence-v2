@@ -4,7 +4,7 @@ Short answers; each one links to the section of the user manual that explains it
 
 ## Safety and what the app does
 
-### Does the Terminal place orders or trade for me?
+### Does the Terminal trade for me or send any orders?
 No. It reads public market prices and never places an order on any exchange. Paper trading is simulated: proposals need your approval and fill only in the app's own paper account. Alerts only tell you; they never trade. See [Paper trading](#12-paper-trading).
 
 ### Is the trading bot switched on?
@@ -70,6 +70,9 @@ It draws possible paths from past data on the chart and opens the chart full scr
 It writes each day's index value (0–100, not a percentage) above its bar, so you can read it instead of guessing from the height. It is off by default and remembered on this device. See [Fear & Greed](#fear--greed-v28).
 
 ## Sources, timeframes and data
+
+### Where do the dominance figures come from?
+The top 5 shares come from CoinGecko's public market data (no key), the stablecoin line from DefiLlama. The app asks only while the strip is open — once an hour for figures it has, and about a minute after a failed try — and dates every figure; it never shows figures older than 24 hours. Like Fear & Greed they are context only and never change a signal. See [Market dominance](#market-dominance-v211).
 
 ### Which exchanges can I scan?
 Binance, Bybit, Bitget, OKX, Coinbase, Coins.ph, Upbit and Gate.io, using their public prices. Each source is scanned on its own; a failed source never borrows another's candles. See [Sources, quotes and timeframes](#7-sources-quotes-display-currency-timeframes-and-asset-classes).

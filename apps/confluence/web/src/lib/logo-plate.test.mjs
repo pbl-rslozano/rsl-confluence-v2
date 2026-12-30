@@ -1,7 +1,8 @@
 // v2.11 (WP45): every asset logo sits on a gradient plate whose tone suits the logo's own colours, so it stays visible
 // in the dark and the light theme. Run: node scripts/run-engine-tests.mjs logo-plate.test.mjs (from apps/confluence/web)
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 import { PLATE, RING, contrast, plateFor, plateTone } from "./logo-plate.ts";
 import { DARK_PLATE_SYMBOLS } from "./logo-plate-tones.ts";
 
@@ -43,10 +44,28 @@ ok("globals.css defines --logo-plate-ring", ring === RING, String(ring));
 for (const bg of ["#0b1220", "#111827", "#f5f7fa", "#ffffff"]) ok(`ring ≥ 3:1 against ${bg}`, ring && contrast(ring, bg) >= 3, ring ? contrast(ring, bg).toFixed(2) : "");
 for (const t of ["--logo-plate-light-from", "--logo-plate-light-to", "--logo-plate-dark-from", "--logo-plate-dark-to"]) ok(`globals.css defines ${t}`, css.includes(t + ":"));
 
+// v2.11 minors (M-2): TokenIcon looks a symbol up in the library's metadata (first match) and draws the component its
+// filePath names — a Token<NAME> for "token:*", a Network<Name> for "network:*". The tone map follows that icon.
+const reactDir = realpathSync(join(web, "node_modules", "@web3icons", "react"));
+const { tokens: meta } = await import(createRequire(join(reactDir, "package.json")).resolve("@web3icons/common"));
+const pascal = (x) => x.split(/[-_ ]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+const iconFile = (fp) => { const [type, name] = fp.split(":"); return type === "network" ? join(reactDir, "dist", "icons", "networks", `Network${pascal(name)}.js`) : join(reactDir, "dist", "icons", "tokens", `Token${name.replace(/[- ]+/g, "_").toUpperCase()}.js`); };
+const fillsOf = (file) => existsSync(file) ? [...readFileSync(file, "utf8").split(/\bmono\s*:/)[0].matchAll(/(?:fill|stroke|stopColor)\s*:\s*'(#[0-9a-fA-F]{3,6})'/g)].map((m) => m[1]) : null;
+const symbols = [...new Set(meta.map((t) => (typeof t.symbol === "string" ? t.symbol.toLowerCase() : "")).filter(Boolean))];
+const resolved = symbols.map((sym) => { const m = meta.find((t) => typeof t.symbol === "string" && t.symbol.toLowerCase() === sym); return { sym, fp: m.filePath, fills: fillsOf(iconFile(m.filePath)) }; });
+console.log("logo-plate: the icon the library draws");
+const unresolved = resolved.filter((r) => r.fills === null);
+ok("every metadata symbol resolves to an icon file", symbols.length > 1500 && unresolved.length === 0, unresolved.slice(0, 5).map((r) => `${r.sym}:${r.fp}`).join(" "));
+const toneMismatch = resolved.filter((r) => r.fills && plateFor(r.sym) !== (r.fills.length ? plateTone(r.fills) : "light"));
+ok("resolved icon tone equals plateFor", toneMismatch.length === 0, toneMismatch.slice(0, 8).map((r) => `${r.sym}->${r.fp}`).join(" "));
+const netFirst = ["ftn", "inj", "sis", "ton", "minima", "ame", "hype", "gun", "juris", "mon", "crab", "l1", "uptick", "xpl", "plume", "pls"];
+const checkedNet = new Set(resolved.filter((r) => r.fp.startsWith("network:")).map((r) => r.sym));
+ok("the 16 symbols drawn as network icons are in the checked set", netFirst.every((x) => checkedNet.has(x)), netFirst.filter((x) => !checkedNet.has(x)).join(","));
+
 console.log("logo-plate: generated map");
 const map = Object.fromEntries([...DARK_PLATE_SYMBOLS].map((k) => [k, "dark"]));
 const fresh = {};
-for (const f of files) { const name = f.slice(5, -3); const fills = srcFills(name); if (fills.length && plateTone(fills) === "dark") fresh[name.toLowerCase()] = "dark"; }
+for (const r of resolved) if (r.fills && r.fills.length && plateTone(r.fills) === "dark") fresh[r.sym] = "dark";
 ok("the generated map equals a fresh run", JSON.stringify(Object.keys(map).sort()) === JSON.stringify(Object.keys(fresh).sort()), `${Object.keys(map).length} vs ${Object.keys(fresh).length}`);
 ok("plateFor('xrp') is dark, plateFor('xlm') is light, unknown is light", plateFor("XRP") === "dark" && plateFor("xlm") === "light" && plateFor("NOTACOIN") === "light");
 

@@ -2,7 +2,7 @@
 /**
  * help-blocks.tsx — v2.11 (WP48) renders Help Centre blocks (lib/help-md.ts) as React elements only: no HTML string is ever
  * injected. `#id` links call `onLink` (the Help Centre scrolls inside its own panel); images come from the app's own
- * help/ folder, lazy-loaded with their alt text. Every heading and anchor carries data-help-id for those jumps.
+ * help/ folder, lazy-loaded with their alt text and intrinsic size (v2.11 minors M-8). Every heading and anchor carries data-help-id for those jumps.
  */
 import type { ReactNode } from "react";
 import { plainText, type HelpBlock, type Inline } from "@/lib/help-md";
@@ -69,7 +69,7 @@ export function HelpBlocks({ blocks, onLink }: { blocks: HelpBlock[]; onLink: (h
           case "image": {
             const file = b.src.replace(/^images\//, "");
             return (
-              <img key={i} src={`help/${file}`} alt={b.alt} loading="lazy" decoding="async"
+              <img key={i} src={`help/${file}`} alt={b.alt} width={b.width} height={b.height} loading="lazy" decoding="async"
                 className="my-3 h-auto max-w-full rounded-md border border-zinc-800" />
             );
           }

@@ -286,3 +286,35 @@ records the venue itself (limits, timeframes, what is not verified).
 - **Not verified:** Gate's CORS, rate limits, candle row layout, timeframe alignment and terms (the API reference refused
   automated reading on 28 Nov 2026). The module paces at half the documented public limit and skips rows that are not on
   their bucket edge, so a wrong assumption shows as a feed error, not as wrong bars.
+
+## Amendment — v2.11 (28 Dec 2026, WP49: market dominance)
+Owner request of 28 Dec 2026 ("add additional information beside [Fear & Greed] like the top 5 crypto assets and 3 top
+stable coins market dominance"), design approved the same day; owner decision on the keyless tier: "Accept, hourly".
+Evidence: probe DOM-PROBE-1, `docs/research/evidence/wp49-dominance-probe-2026-12-28.json` (from the deployed app's own
+origin `https://effervescent-bubblegum-1e5c03.netlify.app`, 28 Dec 2026, cache no-store, credentials omit, redirect error):
+`GET https://api.coingecko.com/api/v3/global` returned HTTP 200, `application/json; charset=utf-8`, 3,735 bytes in 453 ms,
+CORS readable from the app origin; `GET https://stablecoins.llama.fi/stablecoins?includePrices=false` returned HTTP 200,
+`application/json; charset=utf-8`, 616,692 bytes in 642 ms, 491 pegged assets, CORS readable. So no same-origin rewrite is
+needed for either.
+- **App, `connect-src` (+1):** `https://api.coingecko.com`. It is in `CSP_HOSTS`
+  (`apps/confluence/web/src/lib/public-hosts.ts`), the desktop CSP and `tools/egress-manifest.json` `web.hosts`
+  (`api.coingecko.com`) and `web.csp` (R8, R11). R8 now lists 25 hosts. Path: `/api/v3/global` only; GET only, no key, no
+  credentials, no account and no order endpoint (paper trading only; R12, R20 — the module is
+  `src/lib/radar/dominance.ts`, scanned by R20 with the other radar modules).
+- **DefiLlama (already allowed, WP25):** a new path on the same host, `/stablecoins?includePrices=false`, through the
+  radar's shared gate and cooldown (`llamaGet`), so a 429 seen by either pauses both.
+- **Gate and cadence:** both hosts are contacted only while the Fear & Greed / Market dominance strip is open (on open when
+  the cache is older than an hour, then at most once an hour per device; a failing source is retried at most once an
+  hour). Collapsed at rest (the default), no request is made. A 429 or a rejected fetch starts a cooldown (Retry-After, at
+  most one hour; 60 s without one).
+- **Context only — not a vote:** the figures never reach scoring, the ledger, alerts, any paper-trading rule or the
+  recorder; the recorder, the gateway and the MCP never call these hosts.
+- **Terms** (CoinGecko API Terms, https://www.coingecko.com/en/api_terms, Latest Version 5 Sept 2025): §4.3
+  "Powered by Coingecko" attribution — the card shows "Powered by CoinGecko", linked, right under its bars; §6.1 cached
+  data refreshed at least every 24 hours — the card never shows CoinGecko figures older than 24 hours. The keyless API
+  docs (https://docs.coingecko.com/docs/keyless-public-api) require attribution and describe keyless access as about
+  5 calls per minute per IP, shared and dynamic, "not suitable for production workloads, scheduled polling"; the owner
+  accepts this for a personal, optional, hourly card (28 Dec 2026). No key or paid tier is used. CoinGecko is listed in
+  About → Data sources and thanks; the DefiLlama line names DefiLlama.
+- **Not verified:** CoinGecko's response headers beyond `content-type` (rate-limit headers, Retry-After on 429), and
+  whether a keyless 429 carries CORS headers (handled either way: a rejected fetch also starts the cooldown).

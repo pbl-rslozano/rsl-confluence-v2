@@ -241,6 +241,7 @@ async function rdMock(ctx, o = {}) {
   /* DefiLlama total stablecoin supply: 120 quiet days, then a +US$5B mint today (the supply-jump fixture) */
   await ctx.route(/^https:\/\/stablecoins\.llama\.fi\//, (route) => {
     const u = new URL(route.request().url());
+    if (u.pathname === "/stablecoins") return json(route, DOM_STABLES); // v2.11 (WP49): the market-dominance card
     if (u.pathname !== "/stablecoincharts/all") return json(route, { message: "not mocked" }, 404);
     const today = Math.floor(Date.now() / RD_D) * RD_D;
     let v = 280e9;
@@ -251,8 +252,27 @@ async function rdMock(ctx, o = {}) {
     }
     return json(route, rows);
   });
+  /* v2.11 (WP49): CoinGecko /global for the market-dominance card (no live call in any test) */
+  await ctx.route(/^https:\/\/api\.coingecko\.com\//, (route) => {
+    const u = new URL(route.request().url());
+    return u.pathname === "/api/v3/global" ? json(route, DOM_GLOBAL) : json(route, { error: "not mocked" }, 404);
+  });
   return st;
 }
+/**
+ * v2.11 (WP49) fixtures: the CoinGecko docs sample (btc 57.9539…, eth 9.5822…, usdt 7.2232…) extended with sol, bnb, xrp,
+ * usdc and doge; DefiLlama pegged assets (USDT 188.2 of 278.8 bn → 67.5 %, USDC 27.8 %, USDe 2.2 %).
+ */
+const DOM_GLOBAL = { data: { active_cryptocurrencies: 13690, total_market_cap: { usd: 3.2e12 }, updated_at: Math.floor(Date.now() / 1000),
+  market_cap_percentage: { btc: 57.95390905, eth: 9.58223, usdt: 7.22322, xrp: 4.1, bnb: 3.5, usdc: 2.6, sol: 2.4, doge: 1.1 } } };
+const DOM_STABLES = { peggedAssets: [
+  { id: "1", name: "Tether", symbol: "USDT", pegType: "peggedUSD", circulating: { peggedUSD: 188.2e9 } },
+  { id: "2", name: "USD Coin", symbol: "USDC", pegType: "peggedUSD", circulating: { peggedUSD: 77.6e9 } },
+  { id: "146", name: "Ethena USDe", symbol: "USDe", pegType: "peggedUSD", circulating: { peggedUSD: 6.0e9 } },
+  { id: "5", name: "Dai", symbol: "DAI", pegType: "peggedUSD", circulating: { peggedUSD: 4.0e9 } },
+  { id: "9", name: "Other", symbol: "OTHR", pegType: "peggedUSD", circulating: { peggedUSD: 3.0e9 } },
+  { id: "50", name: "Euro Coin", symbol: "EURC", pegType: "peggedEUR", circulating: { peggedEUR: 0.2e9 } },
+] };
 /** v2.10 (WP43): the radar checks' shared helpers (RD-1 … RD-9 and `--rd7-only`). */
 function rdHelpers(browser) {
   const radarContext = async (extra = {}, pre = null) => {
@@ -806,10 +826,10 @@ const HD1_BEFORE = {
   // accessible names in DOM (= keyboard) order: desktop = every width ≥ 640 px (identical at 1024–1920 px), phone = 390 px
   names: {
     desktop: {
-      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
-      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help: user manual and FAQ (F1)", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
-      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة: دليل المستخدم والأسئلة الشائعة (F1)", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
-      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help: user manual and FAQ (F1)", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
+      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help — user manual & FAQ", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
+      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help — user manual & FAQ", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
+      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة — دليل المستخدم والأسئلة الشائعة", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
+      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help — user manual & FAQ", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
     },
     phone: {
       en: ["button: Personal — Workspace: rsLozano — Personal trading desk", "combobox: Timeframe", "combobox: Data source", "button: More controls", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: Language: English", "button: Refresh"],
@@ -5876,11 +5896,14 @@ async function hdPinnedBoxes(w, h, lang) {
       return { c, p, st, hits };
     };
     const listTop = (p) => p.evaluate(() => Math.round(document.querySelector("main").getBoundingClientRect().top * 10) / 10);
+    // v2.11 (WP49): requests to the dominance card's two sources (rdMock logs host + path).
+    const domHits = (st) => ({ cg: st.requests.filter((r) => r === "api.coingecko.com/api/v3/global").length, llama: st.requests.filter((r) => r === "stablecoins.llama.fi/stablecoins").length });
 
     /* FG-1: at rest one collapsed chip ends the counts line; no panel; no request; the line did not grow or wrap */
     {
-      const { c, p, hits } = await fngContext();
+      const { c, p, hits, st: st0 } = await fngContext();
       await p.waitForTimeout(4000);
+      const domAtRest = domHits(st0); // v2.11 (WP49): the dominance card makes no request at rest either
       const geo = await p.evaluate(() => {
         const toggles = [...document.querySelectorAll('[data-testid="fng-toggle"]')];
         const t = toggles[0];
@@ -5889,7 +5912,7 @@ async function hdPinnedBoxes(w, h, lang) {
         const tr = t?.getBoundingClientRect(), rr = row?.getBoundingClientRect(), cr = chip?.getBoundingClientRect();
         const last = row ? [...row.children].filter((el) => getComputedStyle(el).display !== "none").pop() : null;
         return {
-          toggles: toggles.length, expanded: t?.getAttribute("aria-expanded"), controls: t?.getAttribute("aria-controls"), text: t?.textContent?.trim(),
+          toggles: toggles.length, expanded: t?.getAttribute("aria-expanded"), controls: t?.getAttribute("aria-controls"), text: t?.textContent?.trim(), label: t?.getAttribute("aria-label") ?? "",
           inHeader: !!t?.closest("header"), isLast: last === t, hasStat: /assets/i.test(chip?.textContent || ""),
           panels: document.querySelectorAll('[data-testid="fng-panel"], #fng-panel').length,
           chipH: t ? Math.round(tr.height * 10) / 10 : null, statH: cr ? Math.round(cr.height * 10) / 10 : null,
@@ -5935,9 +5958,9 @@ async function hdPinnedBoxes(w, h, lang) {
       const noWrap = noTrunc && stable && oneLineMax && injOk;
       // One line: the row is the StatChip's height plus the row's own vertical padding (py-1 = 8 px), within 1 px.
       const oneLine = geo.rowH !== null && Math.abs(geo.rowH - (geo.statH + 8)) <= 1 && geo.chipH <= geo.statH + 1;
-      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line, no panel, no request to api.alternative.me; the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
-        geo.toggles === 1 && geo.expanded === "false" && geo.controls === "fng-panel" && /Fear & Greed/.test(geo.text) && geo.inHeader && geo.isLast && geo.hasStat && geo.sameLine && geo.endOfLine && oneLine && noWrap && geo.panels === 0 && hits.length === 0,
-        { geo, wrap, wrapInj, noTrunc, stable, oneLineMax, injOk, hits });
+      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line (v2.11 final review M-9: it controls the whole context strip and its name covers both cards), no panel, no request to api.alternative.me (nor, v2.11 WP49, to api.coingecko.com or DefiLlama /stablecoins); the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
+        geo.toggles === 1 && geo.expanded === "false" && geo.controls === "context-strip" && /Fear & Greed/.test(geo.text) && /Fear & Greed/.test(geo.label) && /dominance/i.test(geo.label) && geo.inHeader && geo.isLast && geo.hasStat && geo.sameLine && geo.endOfLine && oneLine && noWrap && geo.panels === 0 && hits.length === 0 && domAtRest.cg === 0 && domAtRest.llama === 0,
+        { geo, wrap, wrapInj, noTrunc, stable, oneLineMax, injOk, hits, domAtRest });
       await c.close();
     }
 
@@ -6060,7 +6083,7 @@ async function hdPinnedBoxes(w, h, lang) {
         { open: { ...open, text: undefined }, below, gaugeOk, oneRequest, reloaded, collapsed, narrow, phone, stale, staleOk, oneRow, histOk, summary, unavailable, badText: (badText || "").slice(0, 120) });
     }
     /* v2.11 (WP47): FG-3 values above the bars (1366 px), FG-4 thinned at 360 px, FG-5 RTL, FG-6 the smaller panel (owner, 27 Dec 2026) */
-    /* acceptance-ids: FG-3, FG-4, FG-5, FG-6 */
+    /* acceptance-ids: FG-3, FG-4, FG-5, FG-5b, FG-6 */
     {
       const { c, p } = await fngContext();
       await p.getByTestId("fng-toggle").click();
@@ -6119,6 +6142,11 @@ async function hdPinnedBoxes(w, h, lang) {
       record("FG-6", "Smaller Fear & Greed panel (owner, 27 Dec 2026) at 1366 px: gauge ≤ 160 px wide showing only the value (every visible gauge text ≥ 11 px rendered); band and date on the title line beside the heading, aria-hidden, on one line (the gauge's label still carries value, band and date); panel ≤ 190 px tall",
         sizeOk, { ...size, texts: size.texts.map((f) => +f.toFixed(1)), panelH: +size.panelH.toFixed(1) });
       // FG-3: off by default; the switch's hit area; on → one label per bar; remembered across a reload.
+      // v2.11 (WP49): from 1024 px the panel is half the row (the page is at most 1600 px wide, so its history stays under the
+      // 620 px that 31 labels at 20 px need), so "one label per bar" is checked at 1000 px, where the strip stacks and the
+      // panel has the full row; at 1366 px the labels are thinned like on a phone (checked below as fg3at1366).
+      await p.setViewportSize({ width: 1000, height: 800 });
+      await p.waitForTimeout(400);
       const off = await read();
       const sw = p.locator('[data-testid="fng-values-switch"]').filter({ visible: true });
       const hit = await sw.evaluate((el) => {
@@ -6133,12 +6161,16 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByTestId("fng-gauge").waitFor({ timeout: 15000 });
       await p.waitForTimeout(800);
       const again = await read();
-      const fg3bad = [...judge(on, true), ...(off.labels.length ? ["labels shown while off"] : []), ...(off.checked !== "false" ? [`off state ${off.checked}`] : []),
+      await p.setViewportSize({ width: 1366, height: 768 });
+      await p.waitForTimeout(600);
+      const at1366 = await read();
+      const fg3at1366 = [...judge(at1366, false), ...(at1366.labels.length < 2 ? [`1366 px: ${at1366.labels.length} labels`] : [])].map((x) => `1366 px: ${x}`);
+      const fg3bad = [...fg3at1366, ...judge(on, true), ...(off.labels.length ? ["labels shown while off"] : []), ...(off.checked !== "false" ? [`off state ${off.checked}`] : []),
         ...(on.checked !== "true" ? [`on state ${on.checked}`] : []), ...(again.checked !== "true" || again.labels.length !== 31 ? ["not remembered"] : []),
         ...(Object.values(hit).every(Boolean) ? [] : [`hit ${JSON.stringify(hit)}`]), ...(off.switches !== 1 ? [`${off.switches} visible switches`] : []),
         ...(/Show values/.test(off.name) && /Index value, 0–100/.test(off.described) ? [] : [`name "${off.name}" / "${off.described}"`])];
-      record("FG-3", "Fear & Greed \"Show values\": off by default (no labels); one visible switch named \"Show values\" with help \"Index value, 0–100\" and a hit area of 24 × 24 (centre and ± 11 px both ways); on at 1366 px: one label per bar, the integer value of its bar (no %), centred over it (the outermost may move inward but still cover it), ≥ 11 px, no overlap, inside the row and no sideways scroll, hidden from screen readers; remembered after a reload",
-        fg3bad.length === 0, fg3bad.length ? fg3bad.slice(0, 10).join(" | ") : `${on.labels.length} labels`);
+      record("FG-3", "Fear & Greed \"Show values\": off by default (no labels); one visible switch named \"Show values\" with help \"Index value, 0–100\" and a hit area of 24 × 24 (centre and ± 11 px both ways); on at 1000 px (full-row panel): one label per bar, the integer value of its bar (no %), centred over it (the outermost may move inward but still cover it), ≥ 11 px, no overlap, inside the row and no sideways scroll, hidden from screen readers; remembered after a reload (v2.11 WP49: the panel is half the row from 1024 px, so the every-bar check moved from 1366 to 1000 px; at 1366 px the labels are thinned, newest shown, none overlapping)",
+        fg3bad.length === 0, fg3bad.length ? fg3bad.slice(0, 10).join(" | ") : `${on.labels.length} labels at 1000 px, ${at1366.labels.length} at 1366 px`);
       // FG-4: 360 px (phone layout): the switch is the phone copy; labels thinned, newest shown, no overlap.
       await p.setViewportSize({ width: 360, height: 740 });
       await p.waitForTimeout(600);
@@ -6146,8 +6178,9 @@ async function hdPinnedBoxes(w, h, lang) {
       const fg4bad = [...judge(narrow, false), ...(narrow.labels.length >= 31 || narrow.labels.length < 2 ? [`${narrow.labels.length} labels`] : []), ...(narrow.switches !== 1 || narrow.checked !== "true" ? [`switch ${narrow.switches}/${narrow.checked}`] : [])];
       record("FG-4", "Fear & Greed values at 360 px: one visible switch (on), labels thinned (fewer than 31), each equal to its bar's value and centred over it, the newest shown, none overlapping, inside the row, no sideways scroll",
         fg4bad.length === 0, fg4bad.length ? fg4bad.slice(0, 10).join(" | ") : `${narrow.labels.length} labels`);
-      // FG-5: right-to-left (Arabic, a draft language here): labels follow the mirrored bars, newest on the left.
-      await p.setViewportSize({ width: 1366, height: 768 });
+      // FG-5: right-to-left (Arabic, a draft language here): labels follow the mirrored bars, newest on the left (1000 px: the
+      // full-row panel, where every bar is labelled, v2.11 WP49).
+      await p.setViewportSize({ width: 1000, height: 800 });
       await p.getByRole("button", { name: /^Language:|^اللغة/ }).click();
       await p.locator("#rsl-lang-ar").click();
       await p.waitForFunction(() => document.documentElement.dir === "rtl");
@@ -6158,7 +6191,162 @@ async function hdPinnedBoxes(w, h, lang) {
         ...(order.every((d, k) => k === 0 || d < order[k - 1]) ? [] : ["labels not newest → oldest from left to right"])];
       record("FG-5", "Fear & Greed values in a right-to-left language: every label over its own (mirrored) bar with its value, newest on the left, so the row reads oldest → newest in reading order",
         fg5bad.length === 0, fg5bad.length ? fg5bad.slice(0, 10).join(" | ") : `${rtl.labels.length} labels`);
+      // FG-5b (v2.11 final review I-1, owner 29 Dec 2026: desktop keeps half width with thinned labels): Arabic at 1366 px —
+      // thinned, each over its own mirrored bar, newest on the left, none overlapping, inside the row.
+      await p.setViewportSize({ width: 1366, height: 768 });
+      await p.waitForTimeout(600);
+      const rtlHalf = await read();
+      const orderHalf = [...rtlHalf.labels].sort((a, b) => a.cx - b.cx).map((l) => l.day);
+      const fg5bBad = [...judge(rtlHalf, false), ...(rtlHalf.labels.length < 2 || rtlHalf.labels.length >= 31 ? [`${rtlHalf.labels.length} labels`] : []),
+        ...(orderHalf.length && orderHalf[0] === rtlHalf.bars.map((b) => b.day).sort().pop() ? [] : ["newest is not on the left"]),
+        ...(orderHalf.every((d, k) => k === 0 || d < orderHalf[k - 1]) ? [] : ["labels not newest → oldest from left to right"])];
+      record("FG-5b", "Fear & Greed values in a right-to-left language at 1366 px (half-width panel, owner decision 29 Dec 2026): labels thinned, each over its own mirrored bar with its value, newest on the left, none overlapping, inside the row, no sideways scroll",
+        fg5bBad.length === 0, fg5bBad.length ? fg5bBad.slice(0, 10).join(" | ") : `${rtlHalf.labels.length} labels`);
       await c.close();
+    }
+    /* v2.11 (WP49): Fear & Greed at half width beside a Market dominance card (owner, 28 Dec 2026); sources mocked in rdMock */
+    /* acceptance-ids: DOM-1, DOM-2, DOM-3, DOM-3b, DOM-3c, DOM-3d */
+    {
+      const domRead = (p) => p.evaluate(() => {
+        const panel = document.querySelector('[data-testid="dom-panel"]');
+        const norm = (x) => (x || "").replace(/\s+/g, " ").trim();
+        if (!panel) return null;
+        return {
+          rows: [...panel.querySelectorAll('[data-testid="dom-row"]')].map((r) => ({ sym: r.dataset.symbol, text: norm(r.textContent) })),
+          stables: norm(panel.querySelector('[data-testid="dom-stables"]')?.textContent), updated: norm(panel.querySelector('[data-testid="dom-updated"]')?.textContent),
+          status: norm(panel.querySelector('[data-testid="dom-status"]')?.textContent), text: norm(panel.textContent),
+          cgLink: panel.querySelector('a[href="https://www.coingecko.com"]')?.textContent?.trim() ?? null,
+          gauge: !!document.querySelector('[data-testid="fng-gauge"]'), fngUnavailable: /unavailable/i.test(document.querySelector('[data-testid="fng-panel"]')?.textContent || ""),
+        };
+      });
+      const openStrip = async (p) => {
+        await p.getByTestId("fng-toggle").click();
+        await p.getByTestId("dom-panel").waitFor({ timeout: 10000 }).catch(() => null);
+        await p.getByTestId("fng-gauge").waitFor({ timeout: 10000 }).catch(() => null);
+      };
+      // DOM-1 and DOM-2: one context, mocked data; CoinGecko's own updated_at 17 minutes before now (final review M-12).
+      const { c, p, st } = await fngContext();
+      const cgUpdated = Math.floor(Date.now() / 60000) * 60000 - 17 * 60000;
+      await c.route(/^https:\/\/api\.coingecko\.com\//, (route) => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify({ data: { ...DOM_GLOBAL.data, updated_at: cgUpdated / 1000 } }) }));
+      const cgUpdatedHm = await p.evaluate((t) => { const d = new Date(t), z = (n) => String(n).padStart(2, "0"); return `${z(d.getHours())}:${z(d.getMinutes())}`; }, cgUpdated);
+      await openStrip(p);
+      await p.getByTestId("dom-row").first().waitFor({ timeout: 10000 }).catch(() => null);
+      await p.waitForTimeout(600);
+      const hitsOpen = domHits(st);
+      const geo = () => p.evaluate(() => {
+        const s = document.querySelector('[data-testid="context-strip"]'), f = document.querySelector('[data-testid="fng-panel"]'), d = document.querySelector('[data-testid="dom-panel"]');
+        if (!s || !f || !d) return null;
+        const sr = s.getBoundingClientRect(), fr = f.getBoundingClientRect(), dr = d.getBoundingClientRect();
+        const r1 = (x) => Math.round(x * 10) / 10;
+        return { stripW: r1(sr.width), stripH: r1(sr.height), fTop: r1(fr.top), dTop: r1(dr.top), fW: r1(fr.width), dW: r1(dr.width), fBottom: r1(fr.bottom), fLeft: r1(fr.left), fRight: r1(fr.right), dLeft: r1(dr.left), dRight: r1(dr.right),
+          docOver: document.documentElement.scrollWidth - innerWidth, stripOver: s.scrollWidth - s.clientWidth, ih: innerHeight };
+      });
+      const lay = {};
+      for (const [w, h] of [[1366, 768], [1024, 768], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); lay[w] = await geo(); }
+      // v2.11 final review (owner, 29 Dec 2026): on a phone the two cards are a horizontal swipe with two dots.
+      const swipe = {};
+      const dotState = () => p.evaluate(() => {
+        const s = document.querySelector('[data-testid="context-strip"]'), sr = s.getBoundingClientRect();
+        const card = (sel) => { const r = document.querySelector(sel).closest('[data-testid="context-card"]').getBoundingClientRect(); return { left: Math.round(r.left - sr.left), w: Math.round(r.width) }; };
+        const dots = [...document.querySelectorAll('[data-testid="context-dot"]')].map((d) => ({ name: d.getAttribute("aria-label"), current: d.getAttribute("aria-current"), w: Math.round(d.getBoundingClientRect().width), h: Math.round(d.getBoundingClientRect().height), shown: d.getClientRects().length > 0 }));
+        return { stripW: Math.round(s.clientWidth), snap: getComputedStyle(s).scrollSnapType, ox: getComputedStyle(s).overflowX, fng: card('[data-testid="fng-panel"]'), dom: card('[data-testid="dom-panel"]'), dots, docOver: document.documentElement.scrollWidth - innerWidth, stripH: Math.round(s.parentElement.getBoundingClientRect().height * 10) / 10, ih: innerHeight };
+      });
+      swipe.start = await dotState();
+      await p.getByTestId("context-dot").nth(1).click();
+      await p.waitForTimeout(700);
+      swipe.dom = await dotState();
+      await p.getByTestId("context-dot").nth(0).click();
+      await p.waitForTimeout(700);
+      swipe.back = await dotState();
+      lay.swipe = swipe;
+      const swipeOk = (() => {
+        const a = swipe.start, b = swipe.dom, c = swipe.back;
+        const names = a.dots.map((d) => d.name).join("|") === "Fear & Greed|Market dominance" && a.dots.every((d) => d.shown && d.w >= 24 && d.h >= 24);
+        const fits = [a, b, c].every((x) => x.fng.w <= x.stripW + 0.5 && x.dom.w <= x.stripW + 0.5 && x.docOver <= 0 && x.stripH <= 0.15 * x.ih + 1);
+        return names && fits && /x/.test(a.snap) && /mandatory/.test(a.snap) && /auto|scroll/.test(a.ox)
+          && Math.abs(a.fng.left) <= 2 && a.dots[0].current === "true" && a.dots[1].current !== "true"
+          && Math.abs(b.dom.left) <= 2 && b.dots[1].current === "true" && b.dots[0].current !== "true"
+          && Math.abs(c.fng.left) <= 2 && c.dots[0].current === "true";
+      })();
+      await p.setViewportSize({ width: 1366, height: 768 });
+      await p.waitForTimeout(400);
+      const FNG_H = 180.3; // the v2.11 Fear & Greed panel at 1366 px before WP49 (measured 28 Dec 2026)
+      const side = (g) => !!g && Math.abs(g.fTop - g.dTop) <= 2 && g.fW <= 0.52 * g.stripW && g.dW <= 0.52 * g.stripW && g.stripH <= FNG_H + 4 && g.docOver <= 0 && g.stripOver <= 1
+        && (g.fRight <= g.dLeft + 1 || g.dRight <= g.fLeft + 1);
+      record("DOM-1", "Fear & Greed and Market dominance side by side at 1366 and 1024 px (same top ± 2 px, each ≤ 52 % of the strip, strip no taller than the v2.11 Fear & Greed panel, 180.3 px, + 4 px); at 390 px a horizontal swipe (x mandatory snap), cards and dots together inside the 15 vh phone limit, each card no wider than the strip, both reachable by two dots named Fear & Greed and Market dominance (aria-current on the visible one, 24 px targets); no sideways page overflow",
+        side(lay[1366]) && side(lay[1024]) && swipeOk, lay);
+      const dom = await domRead(p);
+      const want = ["BTC 58.0 %", "ETH 9.6 %", "XRP 4.1 %", "BNB 3.5 %", "SOL 2.4 %"];
+      const rowsOk = !!dom && JSON.stringify(dom.rows.map((r) => r.text)) === JSON.stringify(want) && !dom.rows.some((r) => /^USD/.test(r.sym || ""));
+      const stablesOk = !!dom && /Stablecoins/.test(dom.stables) && /USDT 67\.5 %/.test(dom.stables) && /USDC 27\.8 %/.test(dom.stables) && /USDe 2\.2 %/.test(dom.stables) && !/DAI/.test(dom.stables);
+      record("DOM-2", "Market dominance on mocked data: the top five non-stablecoins in share order (no stablecoin among them), the top three stablecoins as shares of all stablecoin supply, \"Updated hh:mm\" from CoinGecko's own update time, stablecoins spelt as DefiLlama spells them (USDe), \"Context only — not a vote\" and \"Powered by CoinGecko\" (linked) inside the card; one request per source per open",
+        rowsOk && stablesOk && dom.updated === `Updated ${cgUpdatedHm}` && /Context only — not a vote/.test(dom.text) && /Powered by CoinGecko/.test(dom.text) && dom.cgLink === "CoinGecko" && hitsOpen.cg === 1 && hitsOpen.llama === 1,
+        { ...dom, text: undefined, hitsOpen, cgUpdatedHm });
+      await c.close();
+
+      // DOM-3: CoinGecko answers 429 → top part unavailable, stablecoin line kept, Fear & Greed unaffected; reopening makes no CoinGecko request.
+      const r3 = await fngContext();
+      await r3.c.route(/^https:\/\/api\.coingecko\.com\//, (route) => route.fulfill({ status: 429, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: "{}" }));
+      await openStrip(r3.p);
+      await r3.p.waitForFunction(() => /Not available right now/.test(document.querySelector('[data-testid="dom-status"]')?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
+      const d3 = await domRead(r3.p);
+      const h3a = domHits(r3.st);
+      await r3.p.getByTestId("fng-toggle").click();
+      await r3.p.waitForTimeout(300);
+      await openStrip(r3.p);
+      await r3.p.waitForTimeout(1500);
+      const h3b = domHits(r3.st);
+      record("DOM-3", "CoinGecko rate-limited (429): the card says \"Not available right now\" for the top five, keeps the stablecoin line, Fear & Greed beside it is unaffected, and reopening the strip makes no CoinGecko request",
+        !!d3 && /Not available right now/.test(d3.status) && d3.rows.length === 0 && /USDT 67\.5 %/.test(d3.stables) && d3.gauge && !d3.fngUnavailable && h3a.cg === 1 && h3b.cg === 1,
+        { ...(d3 || {}), text: undefined, h3a, h3b });
+      await r3.c.close();
+
+      // DOM-3b: the CoinGecko request fails at the network level (as a blocked or CORS-less answer does in a browser).
+      const r3b = await fngContext();
+      await r3b.c.route(/^https:\/\/api\.coingecko\.com\//, (route) => route.abort("failed"));
+      await openStrip(r3b.p);
+      await r3b.p.waitForFunction(() => /Not available right now/.test(document.querySelector('[data-testid="dom-status"]')?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
+      const d3b = await domRead(r3b.p);
+      record("DOM-3b", "CoinGecko request fails (network error): the card says \"Not available right now\" for the top five and Fear & Greed beside it is unaffected",
+        !!d3b && /Not available right now/.test(d3b.status) && d3b.rows.length === 0 && d3b.gauge && !d3b.fngUnavailable, { ...(d3b || {}), text: undefined });
+      await r3b.c.close();
+
+      // DOM-3d (final review M-5): DefiLlama /stablecoins fails and nothing is cached → a short line says so; the top five and
+      // Fear & Greed are unaffected.
+      const r3d = await fngContext();
+      await r3d.c.route(/^https:\/\/stablecoins\.llama\.fi\/stablecoins/, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "busy" }));
+      await openStrip(r3d.p);
+      await r3d.p.waitForFunction(() => /Stablecoins not available right now/.test(document.querySelector('[data-testid="dom-stables-status"]')?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
+      const d3d = await domRead(r3d.p);
+      const s3d = await r3d.p.evaluate(() => (document.querySelector('[data-testid="dom-stables-status"]')?.textContent || "").trim());
+      record("DOM-3d", "DefiLlama stablecoins unavailable (503, nothing cached): the card says \"Stablecoins not available right now\", keeps the top five and Fear & Greed beside it is unaffected",
+        !!d3d && s3d === "Stablecoins not available right now" && d3d.rows.length === 5 && !d3d.stables && d3d.gauge && !d3d.fngUnavailable, { ...(d3d || {}), text: undefined, s3d });
+      await r3d.c.close();
+
+      // DOM-3c: a 2 h old cache and CoinGecko 503: the cached rows stay, dated "Last update …".
+      const r3c = await fngContext();
+      await r3c.c.route(/^https:\/\/api\.coingecko\.com\//, (route) => route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "busy" }));
+      await r3c.p.evaluate(() => new Promise((resolve, reject) => {
+        const req = indexedDB.open("rsl-conf");
+        req.onerror = () => reject(new Error("idb"));
+        req.onsuccess = () => {
+          const db = req.result, tx = db.transaction("meta", "readwrite"), t = Date.now() - 2 * 3600e3;
+          tx.objectStore("meta").put({ asOf: t, cgAsOf: t, llamaAsOf: t, totalUsd: 3.1e12, stableTotalUsd: 270e9, sources: { cg: true, llama: true },
+            top: [{ symbol: "btc", pct: 57.1 }, { symbol: "eth", pct: 9.9 }, { symbol: "xrp", pct: 4.0 }, { symbol: "bnb", pct: 3.4 }, { symbol: "sol", pct: 2.5 }],
+            stables: [{ symbol: "usdt", pct: 66.0 }, { symbol: "usdc", pct: 28.0 }, { symbol: "usde", pct: 2.0 }] }, "dominance-cache");
+          tx.oncomplete = () => { db.close(); resolve(true); };
+          tx.onerror = () => reject(new Error("idb put"));
+        };
+      }));
+      await openStrip(r3c.p);
+      await r3c.p.waitForFunction(() => /^Last update/.test((document.querySelector('[data-testid="dom-updated"]')?.textContent || "").trim()) && document.querySelectorAll('[data-testid="dom-row"]').length === 5, null, { timeout: 15000 }).catch(() => null);
+      await r3c.p.waitForTimeout(1000);
+      const d3c = await domRead(r3c.p);
+      const h3c = domHits(r3c.st);
+      record("DOM-3c", "With a 2 h old cache and CoinGecko answering 503, the cached top five stay, dated \"Last update …\" (never shown as current), and the stablecoin line refreshes",
+        !!d3c && d3c.rows.length === 5 && d3c.rows[0].text === "BTC 57.1 %" && /^Last update /.test(d3c.updated) && /USDT 67\.5 %/.test(d3c.stables) && h3c.cg === 1,
+        { ...(d3c || {}), text: undefined, h3c });
+      await r3c.c.close();
     }
   }
   } // end of the full run (skipped with --ds-only / --hd-only / --bk-only)
@@ -7537,7 +7725,7 @@ async function hdPinnedBoxes(w, h, lang) {
       bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { rows: ev, theme: more.cycle.map((x) => x.current).join(" → "), focusTips: more.focusTips.length });
   }
   /* ===== v2.11 (WP48): in-app Help Centre — user manual and FAQ, offline ===== */
-  /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-4 */
+  /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-3b, HELP-4 */
   if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
     const helpOpen = (p) => p.getByTestId("help-centre").waitFor({ timeout: 10000 }).then(() => true, () => false);
     const helpClose = async (p) => { await p.keyboard.press("Escape"); await p.getByTestId("help-centre").waitFor({ state: "detached", timeout: 5000 }).catch(() => null); };
@@ -7561,6 +7749,25 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.mouse.click(5, 300);
     await p.keyboard.press("F1");
     ways.f1 = await helpOpen(p);
+    // v2.11 minors (M-6): F1 inside the open Help Centre (focus in its search box) is swallowed: a window listener added
+    // after the app's sees it default-prevented, no page opens and Help stays open.
+    await p.evaluate(() => { window.__helpF1 = null; window.addEventListener("keydown", (e) => { if (e.key === "F1") window.__helpF1 = e.defaultPrevented; }); });
+    const pagesBefore = c.pages().length;
+    await p.getByTestId("help-search").focus();
+    await p.keyboard.press("F1");
+    await p.waitForTimeout(300);
+    ways.f1Swallowed = await p.evaluate(() => window.__helpF1 === true);
+    ways.f1NoNewPage = c.pages().length === pagesBefore;
+    ways.f1StillOpen = (await p.getByTestId("help-centre").count()) === 1;
+    // v2.11 minors (M-11d): tabs follow the WAI-ARIA pattern (aria-controls → role=tabpanel; ← → move between tabs).
+    ways.tabsControl = await p.evaluate(() => [...document.querySelectorAll('[data-testid="help-centre"] [role="tab"]')].every((t) => {
+      const id = t.getAttribute("aria-controls"); const el = id && document.getElementById(id); return !!el && el.getAttribute("role") === "tabpanel";
+    }));
+    await p.getByTestId("help-tab-manual").focus();
+    await p.keyboard.press("ArrowRight");
+    ways.arrowToFaq = await p.evaluate(() => document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true" && document.activeElement?.getAttribute("data-testid") === "help-tab-faq");
+    await p.keyboard.press("ArrowLeft");
+    ways.arrowToManual = await p.evaluate(() => document.querySelector('[data-testid="help-tab-manual"]')?.getAttribute("aria-selected") === "true");
     // A contents click scrolls the panel to that section.
     await p.getByTestId("help-toc").getByRole("button", { name: "12. Paper trading" }).click();
     await p.waitForTimeout(400);
@@ -7568,7 +7775,14 @@ async function hdPinnedBoxes(w, h, lang) {
       const panel = document.querySelector('[data-testid="help-panel"]'), h = panel?.querySelector('[data-help-id="12-paper-trading"]');
       return !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) < 40;
     });
-    await helpClose(p);
+    // v2.11 minors (M-9): Esc with a search typed clears it and keeps Help open; Esc again closes it.
+    await p.getByTestId("help-search").fill("abc");
+    await p.getByTestId("help-search").focus();
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    ways.escClears = (await p.getByTestId("help-centre").count()) === 1 && (await p.getByTestId("help-search").inputValue()) === "";
+    await p.keyboard.press("Escape");
+    ways.escThenCloses = await p.getByTestId("help-centre").waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
     await p.mouse.click(5, 300);
     await p.keyboard.press("Shift+Slash");
     ways.question = await helpOpen(p);
@@ -7577,11 +7791,15 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.keyboard.type("?");
     ways.notWhileTyping = !(await p.getByTestId("help-centre").count());
     await p.getByRole("textbox", { name: /Filter table/i }).first().fill("");
-    record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section",
+    record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section; F1 inside Help is swallowed (no new page); Esc with a search clears it, the next Esc closes; tabs control a tabpanel and ← → move between them",
       Object.values(ways).every(Boolean), ways);
     // HELP-2: search finds a manual term and an FAQ term; a result shows its text.
     await p.getByTestId("help-open").click();
     await helpOpen(p);
+    // v2.11 minors (M-11c): FAQ questions open in place; every one is closed at the start.
+    await p.getByTestId("help-tab-faq").click();
+    await p.getByTestId("help-faq-item").first().waitFor({ timeout: 5000 }).catch(() => null);
+    const faqStart = await p.evaluate(() => { const d = [...document.querySelectorAll('[data-testid="help-faq-item"]')]; return { n: d.length, open: d.filter((x) => x.open).length, details: d.every((x) => x.tagName === "DETAILS") }; });
     await p.getByTestId("help-search").fill("kill switch");
     const manualHit = await p.locator('[data-testid="help-results"] button[data-kind="manual"]').count();
     await p.getByTestId("help-search").fill("passphrase");
@@ -7599,11 +7817,27 @@ async function hdPinnedBoxes(w, h, lang) {
       const panel = document.querySelector('[data-testid="help-panel"]');
       const h = [...(panel?.querySelectorAll("[data-help-id]") ?? [])].find((e) => /passphrase/i.test(e.textContent || ""));
       const tab = document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected");
-      return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom };
+      return { tab, visible: !!h && h.getBoundingClientRect().top >= panel.getBoundingClientRect().top - 2 && h.getBoundingClientRect().top < panel.getBoundingClientRect().bottom,
+        opened: !!h?.closest("details")?.open, nearTop: !!h && Math.abs(h.getBoundingClientRect().top - panel.getBoundingClientRect().top) <= 40,
+        // A question near the end of the list cannot scroll higher than the panel's end: then it must be fully in view there.
+        atEnd: !!h && Math.abs(panel.scrollTop - (panel.scrollHeight - panel.clientHeight)) <= 2 && h.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1,
+        // final review M-10: focus goes to the opened question's summary (the disclosure button), never left elsewhere.
+        focusSummary: !!h && document.activeElement === h.closest("details")?.querySelector("summary") };
     });
-    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab",
-      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark,
-      { manualHit, faqHit, ...shown, ...a11y });
+    // HELP-2b: a manual link to an FAQ question (§18 → "Where is this help when I am offline?") opens that question.
+    await p.getByTestId("help-tab-manual").click();
+    const toFaq = p.getByTestId("help-panel").locator('a[href="#where-is-this-help-when-i-am-offline"]').first();
+    await toFaq.waitFor({ timeout: 5000 }).catch(() => null);
+    const linkFound = (await toFaq.count()) > 0;
+    if (linkFound) { await toFaq.scrollIntoViewIfNeeded(); await toFaq.click(); await p.waitForTimeout(400); }
+    const viaLink = await p.evaluate(() => {
+      const h = document.querySelector('[data-testid="help-panel"] [data-help-id="where-is-this-help-when-i-am-offline"]');
+      return { faqTab: document.querySelector('[data-testid="help-tab-faq"]')?.getAttribute("aria-selected") === "true", opened: !!h?.closest("details")?.open };
+    });
+    record("HELP-2", "Help search finds a manual term (kill switch) and an FAQ term (passphrase), highlights the match and announces the count in a status line (the panel itself is not a live region); choosing the FAQ result shows that question in the FAQ tab; FAQ questions open in place: all closed at the start, a search result or a manual link to a question opens it and lands it at the top of the panel (or, for a question near the end of the list, fully in view with the panel scrolled to its end ± 2 px), with focus on that question's summary",
+      manualHit > 0 && faqHit > 0 && shown.tab === "true" && shown.visible && shown.opened && (shown.nearTop || shown.atEnd) && shown.focusSummary && a11y.live === null && /^Results: \d+$/.test(a11y.status) && a11y.mark
+        && faqStart.n >= 30 && faqStart.open === 0 && faqStart.details && linkFound && viaLink.faqTab && viaLink.opened,
+      { manualHit, faqHit, ...shown, ...a11y, faqStart, linkFound, viaLink });
     await helpClose(p);
     await c.close();
 
@@ -7638,6 +7872,62 @@ async function hdPinnedBoxes(w, h, lang) {
     record("HELP-3", "After one online visit, with the browser offline (every network request fails), the Help Centre opens for the first time from the offline cache, shows the manual and search works; its pictures are precached",
       swReady && controlled && offOpen && offHits > 0 && offImg, { swReady, controlled, offOpen, offHits, offImg });
     await co.close();
+
+    // HELP-3b (v2.11 minors M-5): one picture fails on the first visit (404); the rest of the help files are still cached,
+    // content.json first, and the Help Centre opens offline with the manual shown.
+    const cb = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await mockExchanges(cb);
+    let broken404 = 0; // final review M-6: the picture really failed (the route answered 404 to the service worker's request)
+    await cb.route("**/help/paper.webp", (r) => { broken404++; return r.fulfill({ status: 404, body: "" }); });
+    const pb = await cb.newPage();
+    await pb.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(pb);
+    await waitRows(pb);
+    const b3 = await pb.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return { sw: false };
+      await navigator.serviceWorker.ready;
+      for (let k = 0; k < 40; k++) {
+        const content = !!(await caches.match("./help/content.json")), img = !!(await caches.match("./help/about.webp"));
+        if (content && img) return { sw: true, content, img, broken: !!(await caches.match("./help/paper.webp")) };
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return { sw: true, content: !!(await caches.match("./help/content.json")), img: false };
+    }).catch((e) => ({ error: String(e) }));
+    b3.controlled = await pb.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 }).then(() => true, () => false);
+    await cb.setOffline(true);
+    await pb.mouse.click(5, 300);
+    await pb.keyboard.press("F1");
+    b3.open = await helpOpen(pb);
+    b3.manual = await pb.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    b3.broken404 = broken404;
+    await cb.close();
+    record("HELP-3b", "One help picture fails (404 seen, not cached) on the first visit: the other help files are still cached (content.json first), and offline the Help Centre opens and shows the manual",
+      b3.sw && b3.content && b3.img && b3.broken === false && b3.broken404 >= 1 && b3.controlled && b3.open && b3.manual, b3);
+
+    // HELP-6 (v2.11, owner report 30 Dec 2026): the built app opened straight from a file (file:// index.html, as when an
+    // extracted zip is double-clicked). The browser refuses fetch() for file:// URLs, so the manual must come from the copy
+    // built into the app; its pictures load as images. Runs when the static build is on disk beside this script.
+    const outIndex = path.join(__dirname, "..", "..", "apps", "confluence", "web", "out", "index.html");
+    if (fs.existsSync(outIndex)) {
+      const cf = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+      await mockExchanges(cf);
+      const pf = await cf.newPage();
+      await pf.goto(require("node:url").pathToFileURL(outIndex).href, { waitUntil: "domcontentloaded" });
+      await completeFirstRun(pf);
+      await waitRows(pf);
+      await pf.mouse.click(5, 300);
+      await pf.keyboard.press("F1");
+      const f = { open: await helpOpen(pf) };
+      f.manual = await pf.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+      f.failedMsg = await pf.evaluate(() => /Open the app once while online/.test(document.querySelector('[data-testid="help-centre"]')?.textContent || ""));
+      await pf.evaluate(() => document.querySelector('[data-testid="help-panel"] img')?.scrollIntoView());
+      f.img = await pf.waitForFunction(() => { const i = document.querySelector('[data-testid="help-panel"] img'); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => true, () => false);
+      await cf.close();
+      record("HELP-6", "The built app opened from a file (file:// index.html): F1 opens the Help Centre with the manual from the copy built into the app (no load-failed message) and its pictures load",
+        f.open && f.manual && !f.failedMsg && f.img, f);
+    } else {
+      record("HELP-6", "Help Centre from a file:// build (skipped: no static build on disk next to the tests)", true, { skipped: true, outIndex });
+    }
 
     // HELP-4: a 390 px phone (from More controls) and a right-to-left interface: the text stays English, left to right; axe clean.
     const cp = await newContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -7686,10 +7976,18 @@ async function hdPinnedBoxes(w, h, lang) {
     const rtl = await pr.evaluate(() => { const panel = document.querySelector('[data-testid="help-panel"]'); return { page: document.documentElement.dir, lang: panel.getAttribute("lang"), dir: getComputedStyle(panel).direction }; });
     await pr.addScriptTag({ content: AXE });
     const axeH = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
+    // v2.11 minors (M-11c): axe again with the FAQ tab selected and one question open.
+    await pr.getByTestId("help-tab-faq").click();
+    const firstQ = pr.getByTestId("help-faq-item").first();
+    const faqTabbed = await firstQ.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    if (faqTabbed) await firstQ.locator("summary").click();
+    const faqOpened = faqTabbed && await firstQ.evaluate((d) => d.open).catch(() => false);
+    const axeF = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
+    axeH.push(...axeF.map((v) => ({ ...v, id: `faq:${v.id}` })));
     await cr.close();
-    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue",
-      phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
-      { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
+    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue (also with the FAQ tab selected and one question open)",
+      phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && faqOpened && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
+      { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, faqOpened, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
   }
 
   /* ===== v2.11 (WP45): a round gradient plate behind every asset logo, the same in both themes ===== */
@@ -7707,6 +8005,19 @@ async function hdPinnedBoxes(w, h, lang) {
         bg: cs.backgroundImage, ring: cs.boxShadow, radius: cs.borderRadius, w: Math.round(r.width), h: Math.round(r.height), gw: g ? Math.round(g.width) : 0 };
     }), scope);
     const bad = [], seen = {};
+    // v2.11 minors (M-11b): the reversal-alert dialog's logos too, when an alert fires (the mocked scan may raise none).
+    const alertPlates = () => p.evaluate(() => {
+      const d = [...document.querySelectorAll("[role=dialog]")].find((x) => /Reversal Warning/.test(x.textContent || ""));
+      return d ? [...d.querySelectorAll("[data-logo-plate]")].map((el) => ({ sym: el.dataset.symbol ?? "?", bg: getComputedStyle(el).backgroundImage, ring: getComputedStyle(el).boxShadow })) : null;
+    });
+    const alertLogos = await alertPlates();
+    let alertNote = "reversal alert: none fired (skipped)";
+    if (alertLogos) {
+      alertNote = `reversal alert: ${alertLogos.length} plates`;
+      if (!alertLogos.length) bad.push("reversal alert: no logo plates");
+      for (const x of alertLogos) if (!/linear-gradient/.test(x.bg) || !/rgb\(107, 114, 128\)/.test(x.ring)) bad.push(`reversal alert ${x.sym}: ${x.bg} ${x.ring}`);
+      await p.keyboard.press("Escape");
+    }
     for (const theme of ["Dark", "Light"]) {
       await chooseTheme(p, theme);
       const rows = await plates("tbody [data-logo-plate]");
@@ -7726,8 +8037,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.locator("tbody tr").first().click();
     const sheet = await p.waitForSelector("[role=dialog] [data-logo-plate]", { timeout: 8000 }).then(() => plates("[role=dialog] [data-logo-plate]")).catch(() => []);
     if (!sheet.length || !/linear-gradient/.test(sheet[0].bg)) bad.push(`detail sheet plate: ${JSON.stringify(sheet[0] ?? null)}`);
-    record("LOGO-1", "Asset logos sit on a round gradient plate with a #6b7280 ring, glyph at 72 % of the plate, in the scanner rows and the detail sheet; the plate (tone and gradient) is the same in the dark and light themes; XRP's white logo gets the dark plate",
-      bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : tones.join(", "));
+    record("LOGO-1", "Asset logos sit on a round gradient plate with a #6b7280 ring, glyph at 72 % of the plate, in the scanner rows, the detail sheet and the reversal-alert dialog (when an alert fires); the plate (tone and gradient) is the same in the dark and light themes; XRP's white logo gets the dark plate",
+      bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : `${alertNote}; ${tones.join(", ")}`);
     await c.close();
   }
   /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 items 9 and 11) */

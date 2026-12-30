@@ -213,10 +213,46 @@ The **Fear & Greed** chip at the end of the counts line (the line under the head
   so you no longer have to guess from the bar's height. It is off by default and remembered on this device. On a computer
   or tablet the switch is at the end of the panel's title line; on a phone it is at the end of the "Last 31 days" line.
   On narrow screens only every second or third day is labelled so the numbers do not overlap; today's value is always
-  shown, and every value is also in the tooltip of its bar.
+  shown, and every value is also in the tooltip of its bar. Since the panel shares its row with **Market dominance**
+  (below), a computer screen labels every second day too (the owner's choice, so both cards fit side by side); every day
+  is labelled when the window is narrower than 1024 px and the panel has the full width.
 - **Smaller panel (v2.11).** On a computer or tablet the panel takes about 40 % less height: the gauge shows today's value,
   and the band and date (for example **Extreme Fear · Updated 27 Dec 2026**) sit on the title line next to
   **Crypto Fear & Greed**. On a phone the panel looks as before.
+
+<!-- wp:WP49 -->
+<a id="wp49"></a>
+### Market dominance (v2.11)
+The same **Fear & Greed** chip now opens a strip with two cards: **Crypto Fear & Greed** on the left and **Market
+dominance** on the right, each half the width of the screen from 1024 px. On narrower screens and phones the two cards are one
+**swipe**: Fear & Greed shows first; swipe sideways, or tap the second of the two dots under the strip (**Market
+dominance**), to see the other card, and the first dot (**Fear & Greed**) to go back. The strip keeps the same small
+height as before; a card taller than it scrolls inside it. Like Fear & Greed it is **context only — not a vote**: it never
+changes a score, a signal, an alert or a paper-trading rule. The chip's name for screen readers is **Market context:
+Fear & Greed and dominance**.
+
+![The context strip: Fear & Greed beside Market dominance.](images/market-strip.webp)
+
+- **Top 5.** The five largest assets by their share of the whole crypto market cap, as labelled bars (for example
+  **BTC 58.0 %**). Stablecoins are left out (they are on their own line), so the list shows where risk money sits. A long
+  name is cut to 10 characters; point at it to see the whole key.
+  A coin is left out as a stablecoin only when it is on the app's short stablecoin list, or when DefiLlama lists a
+  dollar-pegged token of that name whose supply is at least half of that coin's market cap, so a small token that happens
+  to share a big coin's ticker does not hide it.
+- **Stablecoins.** One line with the three largest stablecoins, spelt as DefiLlama spells them (for example **USDe**),
+  each as its share of **all** dollar-pegged stablecoin supply (for example **USDT 67.5 %**), and the total supply. If
+  only this line cannot be loaded, the card says **Stablecoins not available right now**.
+- **Time.** **Updated** and the time CoinGecko last updated its figures (for the stablecoin line alone, the time they were
+  fetched). If a source cannot be reached, the card says **Not available right now** for that part, or keeps its last
+  figures dated **Last update** with their date and time — never for more than 24 hours, even while the strip stays open,
+  and never shown as current.
+- **Sources.** **Powered by CoinGecko** (linked; CoinGecko's public market data, no key) for the top 5, and DefiLlama for
+  the stablecoin line; both are listed in **About → Data sources & thanks**.
+- **When it contacts the internet.** Only while the strip is **open**: when you open it the last figures show at once
+  from this device, and the app asks `api.coingecko.com` or `stablecoins.llama.fi` again only for the part that is missing
+  or more than an hour old (while the strip stays open it checks every 15 minutes). A source that failed is tried again
+  after about a minute, or after the wait it asks for when it says "too many requests" (at most an hour); the other part
+  keeps its hour. Collapsed, nothing is fetched.
 
 ### The table
 | Column | Meaning |
@@ -1221,7 +1257,7 @@ A failed source never borrows another source's candles. Missing rows are listed,
 - **Restore.** **Restore backup** checks the file (format, checksum, app and version) before it replaces anything, then reloads. To keep an **encrypted copy in your own cloud storage** instead, see *Cloud backup (encrypted, v2.8)* below.
 - **Audit trail.** A tamper-evident log of important actions: app start, settings changes, identity changes, backups, ledger exports and imports, and every paper-trading decision. About shows *intact (n entries)*, or *BROKEN at #k* if an entry was altered.
 - **Identity.** **Edit identity** changes the workspace, logo and your name; **Export identity (JSON)** saves it.
-- **Privacy.** The app only reads public data: market prices from the exchange you choose (Binance, Bybit, Bitget, OKX, Coinbase, Coins.ph, Upbit and Gate.io — on the web, Coins.ph, Upbit and Gate.io are reached through the app's own address), the public update file, the Fear & Greed index from `api.alternative.me` only while that widget is open, and — only when a price needs converting, every 6 hours or on **Update now** — exchange rates from the source you chose: `api.frankfurter.dev` (Automatic falls back to `cdn.jsdelivr.net` / `latest.currency-api.pages.dev`), or `data-api.ecb.europa.eu`, `open.er-api.com` or `www.floatrates.com` when you pick them. A custom source is never contacted; you import its file. **Cloud backup hosts (v2.8)** are contacted only after you open **Cloud backup**, choose a provider and sign in; they are listed in that section. No account, identifier or cookie is sent and there is no tracking; like any web request, each source sees your internet address (for Coins.ph on the web, Netlify's). **On Windows**, the desktop app runs on Microsoft's WebView2 Runtime, whose Microsoft Defender SmartScreen (on by default) and automatic updates may contact Microsoft — see the WebView2 notice under **About → Open-source licences**.
+- **Privacy.** The app only reads public data: market prices from the exchange you choose (Binance, Bybit, Bitget, OKX, Coinbase, Coins.ph, Upbit and Gate.io — on the web, Coins.ph, Upbit and Gate.io are reached through the app's own address), the public update file, the Fear & Greed index from `api.alternative.me` and the market-dominance figures from `api.coingecko.com` and `stablecoins.llama.fi` (v2.11) only while that strip is open, and — only when a price needs converting, every 6 hours or on **Update now** — exchange rates from the source you chose: `api.frankfurter.dev` (Automatic falls back to `cdn.jsdelivr.net` / `latest.currency-api.pages.dev`), or `data-api.ecb.europa.eu`, `open.er-api.com` or `www.floatrates.com` when you pick them. A custom source is never contacted; you import its file. **Cloud backup hosts (v2.8)** are contacted only after you open **Cloud backup**, choose a provider and sign in; they are listed in that section. No account, identifier or cookie is sent and there is no tracking; like any web request, each source sees your internet address (for Coins.ph on the web, Netlify's). **On Windows**, the desktop app runs on Microsoft's WebView2 Runtime, whose Microsoft Defender SmartScreen (on by default) and automatic updates may contact Microsoft — see the WebView2 notice under **About → Open-source licences**.
 - **Market radar hosts (v2.8).** Only while the **Radar** panel is open, or while **Record radar context** is on, the app also reads: `fapi.binance.com` (Binance USDⓈ-M futures: funding, open interest, long/short and taker ratios, mark and index price; GET only, no keys, no orders), the live liquidation streams `wss://fstream.binance.com` and `wss://stream.bybit.com`, `publicreporting.cftc.gov` (weekly CFTC positions, at most every 12 hours), `stablecoins.llama.fi` (DefiLlama total stablecoin supply, once a day), and the exchange prices it already uses: Binance spot, Bybit, Bitget, OKX and Coinbase candles and prices, Upbit through the app's own relay (`/x/upbit/…` on the web) and Coins.ph (through the app's own address on the web). With the panel closed and the setting off, none of them is contacted. No account, identifier or cookie is sent; each source sees your internet address. Paid keys for CoinGlass or Whale Alert, if you add them, stay in the desktop gateway, which sends them only to that provider. An ETF file you import never leaves the device. The panel's remembered state (open or closed, collapsed sections, alert thresholds) stays in this device's browser storage and is not part of a backup; imported ETF rows, the radar's cache and its 5-minute log are saved with **Export backup** and come back with **Restore backup**.
 - **Hosts, by name (v2.8).** Market prices come from `data-api.binance.vision` (Binance), `api.bybit.com` (Bybit), `api.bitget.com` (Bitget), `www.okx.com` (OKX), `api.exchange.coinbase.com` (Coinbase), `api.pro.coins.ph` (Coins.ph), `api.upbit.com` (Upbit) and `api.gateio.ws` (Gate.io); on the published web app (`effervescent-bubblegum-1e5c03.netlify.app`) Coins.ph, Upbit and Gate.io are reached through that address instead. The optional local gateway (section 13) runs on your own computer and is reached at `127.0.0.1:8787` or `localhost:8787`; with your own keys it alone contacts `open-api-v4.coinglass.com` (CoinGlass) and `leviathan.whale-alert.io` (Whale Alert). The rate, radar and Fear & Greed hosts are in the bullets above; the cloud backup hosts are in *Cloud backup* below. When you connect a read-only exchange key under **Private API** (section 13), the gateway also calls that exchange's account endpoint: `api.binance.com` or `testnet.binance.vision`, `api.bybit.com` or `api-testnet.bybit.com`, `api.bitget.com`; for B2 or R2 backup it reaches your own bucket host (`s3.<region>.backblazeb2.com`, `<account>.r2.cloudflarestorage.com`).
 - Market data belongs to each exchange or data provider and is shown for personal use. Exchange rates are reference rates for information, not rates you can trade at.
@@ -1293,7 +1329,7 @@ Your payment app shows who you are paying before you confirm.
 When a newer version is published, a line appears above the footer with the new version; on Android it also shows the download size and SHA-256 fingerprint. On the web, choose **Reload to update**. On Android, choose **Download update**: the system browser downloads the signed APK, and installing it keeps your data (from v2.6 to v2.7.0 only, uninstall first: see *Android: moving from v2.6* in §1). On iPhone, install the new build with Sideloadly. On desktop, install the new installer. **Later** hides the notice until the next version. Under **About → Updates** you can switch automatic checks off, check now, and see the last result. The check runs when the app opens, when it comes back online, and every 6 hours. It only reads one public file (`/updates/latest.json`); no account, identifier or cookie is sent.
 
 ## 18. Offline use
-Without a connection the last scan stays on screen and the footer shows **Offline**. Refresh when you are back online. Market data is never served from the offline copy. The display currency keeps working with the last saved rates (marked stale after 3 days), or with the built-in Gulf pegs.
+Without a connection the last scan stays on screen and the footer shows **Offline**. Refresh when you are back online. Market data is never served from the offline copy. The display currency keeps working with the last saved rates (marked stale after 3 days), or with the built-in Gulf pegs. The Help Centre (section 22) works offline too: see the FAQ question [Where is this help when I am offline?](#where-is-this-help-when-i-am-offline).
 
 ## 19. Keyboard and desktop menu
 | Keys | Where | Action |
@@ -1314,8 +1350,11 @@ Without a connection the last scan stays on screen and the footer shows **Offlin
 | Ctrl/⌘ + , | Desktop app | Open About (settings) |
 | Ctrl/⌘ + E | Desktop app | Open About to export a backup |
 | F1 or ? | Anywhere except in fields and open dialogs | Open the user manual and FAQ (v2.11) |
+| F1 | Help Centre | Nothing (the browser's own help does not open) |
+| Esc | Help Centre search | Clear the search; Esc again closes the Help Centre |
+| ← → | Help Centre tabs | Move between **User manual** and **FAQ** |
 
-The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (User manual, F1; Contact developer…; About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live.
+The desktop app also has menus: **File** (Export backup…, Restore backup…), **View** (Refresh scan, Full screen), **Help** (User manual, F1; Contact developer…; About) and **Settings…** (under **Tools** on Windows and Linux, in the app menu on macOS). The backup and settings items open About, where those actions live. **Help → User manual** follows the same rule as the F1 key, whether you press F1 or choose it with the mouse: it does nothing while you are typing in a field or while another dialog is open (the menu cannot tell a click from the key).
 
 ## 20. Troubleshooting
 | Problem | What to do |
@@ -1386,7 +1425,9 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 offline. Open them with the **?** button in the header (after About), **About → User manual & FAQ**, the desktop menu
 **Help → User manual**, or the **F1** or **?** key (not while you are typing in a field). The Help Centre has two tabs,
 **User manual** and **FAQ**, a contents list, and a search box that finds words in both. Links inside it jump to the
-section they name; it never opens a web page.
+section they name; it never opens a web page. In the FAQ each question opens in place: click it to show its answer, click
+it again to hide it (all are closed when you open the tab); a search result or a link to a question opens it for you, and
+search finds words in closed answers too.
 
 ✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 

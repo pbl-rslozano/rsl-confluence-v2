@@ -42,7 +42,8 @@ import { useMediaQuery, PHONE_QUERY } from "@/lib/use-media-query";
 import { applyTheme, cssSupportsColorMix, migrateThemePref, resolveTheme, toStoredBackground, THEME_PREF_KEY, type ThemePref } from "@/lib/theme";
 import { useRsl } from "@/rsl/RslContext";
 import { RadarHost } from "@/components/radar-panel";
-import { FearGreedPanel, FearGreedToggle, useFngOpen } from "@/components/fear-greed";
+import { FearGreedToggle, useFngOpen } from "@/components/fear-greed";
+import { ContextStrip } from "@/components/context-strip";
 import { loadRadarLog, type RadarContext } from "@/lib/radar/snapshot";
 import { APP } from "@/rsl/app-info";
 import { BrandBlock } from "@/rsl/components/BrandBlock";
@@ -586,7 +587,7 @@ export default function Home() {
   const currentScanRef = useRef<{ source: DataSource; tf: string }>({ source: DEFAULT_APP_PREFERENCES.dataSource, tf: DEFAULT_APP_PREFERENCES.timeframe });
   useEffect(() => rsl.onMenuAction((menuId) => {
     if (menuId === "about" || menuId === "settings" || menuId.startsWith("backup.")) setAboutOpen(true);
-    if (menuId === "help") requestHelp();
+    if (menuId === "help") requestHelp({ source: "menu" }); // v2.11 minors (M-7): the Help Centre applies the F1 rule
     else if (menuId === "refresh") loadRef.current();
     else if (menuId === "contact") rsl.openExternal(contactMailto({ name: APP.name }, APP.contactSubject));
   }), [rsl]);
@@ -2157,7 +2158,8 @@ export default function Home() {
             <FearGreedToggle open={fngOpen} onToggle={() => setFngOpen(!fngOpen)} />
           </div>
           {/* The header is not sticky (a shrink-0 block above the list), so the open panel pushes the list down and never covers it; it scrolls inside 15 vh on a phone, 55 vh from the sm breakpoint. */}
-          {fngOpen && <FearGreedPanel port={rsl.port} />}
+          {/* v2.11 (WP49): one switch opens the context strip — Fear & Greed at half the row beside Market dominance from 1024 px, a two-card swipe below. Context only. */}
+          {fngOpen && <ContextStrip port={rsl.port} />}
 
           {loading && progress.total > 0 && (
             <div className="h-0.5 w-full overflow-hidden rounded bg-zinc-800">
@@ -2536,8 +2538,8 @@ export default function Home() {
       {/* v2.10 (WP40): the guided tour — offered once after the first-run wizard, and from About → Take the tour. */}
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}
         venueState={health && health.source === scanSrc ? health.state : null} alertRules={alertRules.rules.length} forwardTests={forward.tests.length} t={t} formatDate={rsl.i18n.formatDate} />
-      {/* v2.10 (WP37): How scoring works — from About → Help and the scoring profile editor; built from the live engine. */}
       <HelpCentre />
+      {/* v2.10 (WP37): How scoring works — from About → Help and the scoring profile editor; built from the live engine. */}
       <HowScoringWorks rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} profile={scoringProfile}
         scanning={loading} onRunScan={() => loadRef.current()} t={t} formatDate={rsl.i18n.formatDate} />
       <LedgerDialog

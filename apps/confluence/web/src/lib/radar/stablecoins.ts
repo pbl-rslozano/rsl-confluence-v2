@@ -71,18 +71,33 @@ export function parseSupply(json: unknown): SupplyPoint[] {
   return [...byDay.entries()].sort((a, b) => a[0] - b[0]).map(([day, usd]) => ({ day, usd }));
 }
 
-/** The whole daily series (cooldown check, gate, cooldown check, one GET). */
-export async function fetchStablecoinSupply(signal?: AbortSignal): Promise<SupplyPoint[]> {
+/** Starts (or extends) the host's cooldown, e.g. after a network error seen by another caller (v2.11 WP49). */
+export function llamaPause(ms: number): void {
+  cooldownUntil = Math.max(cooldownUntil, clock.now() + Math.min(Math.max(0, ms), MAX_COOLDOWN_MS));
+}
+
+/**
+ * v2.11 (WP49): one GET of a DefiLlama stablecoin path through the shared gate and cooldown (cooldown check, gate,
+ * cooldown check, GET), so a 429 seen by the radar also pauses the market-dominance card and the other way round.
+ * A 429 starts the cooldown (Retry-After, at most one hour; 60 s without one) and throws RateLimitError.
+ */
+export async function llamaGet(path: string, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<Response> {
   if (llamaCooldown() > 0) throw cooling();
   await gate.take(signal);
   if (llamaCooldown() > 0) throw cooling();
-  const res = await fetch(`${LLAMA_BASE}/stablecoincharts/all`, { cache: "no-store", credentials: "omit", redirect: "error", signal, headers: { accept: "application/json" } });
+  const res = await fetcher(`${LLAMA_BASE}${path}`, { cache: "no-store", credentials: "omit", redirect: "error", signal, headers: { accept: "application/json" } });
   if (res.status === 429) {
     const header = Number(res.headers.get("retry-after"));
     const retryAfterMs = Number.isFinite(header) && header > 0 ? Math.min(header * 1000, MAX_COOLDOWN_MS) : DEFAULT_COOLDOWN_MS;
     cooldownUntil = Math.max(cooldownUntil, clock.now() + retryAfterMs);
     throw new RateLimitError("DefiLlama: rate limited (429).", retryAfterMs);
   }
+  return res;
+}
+
+/** The whole daily series (cooldown check, gate, cooldown check, one GET). */
+export async function fetchStablecoinSupply(signal?: AbortSignal): Promise<SupplyPoint[]> {
+  const res = await llamaGet("/stablecoincharts/all", signal);
   if (!res.ok) throw new Error(`DefiLlama stablecoin supply ${res.status}`);
   return parseSupply((await res.json()) as unknown);
 }

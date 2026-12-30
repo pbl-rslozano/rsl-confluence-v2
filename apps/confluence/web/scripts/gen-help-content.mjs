@@ -16,16 +16,12 @@ const en = readFileSync(join(docs, "en.md"), "utf8");
 const faq = readFileSync(join(docs, "faq.md"), "utf8");
 const version = JSON.parse(readFileSync(join(web, "package.json"), "utf8")).version;
 
-// FAQ: "## Topic" groups, "### Question" items; the answer is everything up to the next heading.
-const items = [];
-let topic = "";
-for (const b of md.toBlocks(faq)) {
-  if (b.type === "heading" && b.level <= 2) { topic = md.plainText(b.inlines); continue; }
-  if (b.type === "heading" && b.level === 3) { items.push({ id: b.id, topic, q: md.plainText(b.inlines), a: [] }); continue; }
-  if (items.length) items[items.length - 1].a.push(b);
-}
+// FAQ: "## Topic" groups, "### Question" items (help-md.ts faqItems, also used by the parity test).
+const items = md.faqItems(faq);
+// v2.11 minors (M-8): every picture gets its intrinsic width/height from its WebP header (no reflow when it loads).
+const sizeOf = (src) => { const f = join(docs, src); return existsSync(f) ? md.webpSize(readFileSync(f)) : null; };
 
-const out = { manual: { version, sha256: sha(en), blocks: md.toBlocks(en) }, faq: { sha256: sha(faq), items } };
+const out = { manual: { version, sha256: sha(en), blocks: md.withImageSizes(md.toBlocks(en), sizeOf) }, faq: { sha256: sha(faq), items } };
 const json = JSON.stringify(out) + "\n";
 writeFileSync(join(web, "src", "lib", "help-content.generated.json"), json);
 

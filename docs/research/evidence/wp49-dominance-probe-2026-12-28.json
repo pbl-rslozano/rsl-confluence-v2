@@ -1,0 +1,13 @@
+{
+  "id": "DOM-PROBE-1",
+  "at": "2026-12-28T20:25:21.884Z",
+  "method": "fetch() from a same-origin page without a page CSP (THIRD-PARTY-NOTICES.txt) on the deployed origin, Claude desktop built-in browser (Chromium); cache no-store, credentials omit, redirect error",
+  "origin": "https://effervescent-bubblegum-1e5c03.netlify.app",
+  "note": "A cross-origin fetch that resolves with readable status and body means the response carried a matching Access-Control-Allow-Origin; the header itself is not exposed to script (not CORS-safelisted), so it reads null.",
+  "results": [
+    { "url": "https://api.coingecko.com/api/v3/global", "status": 200, "corsReadable": true, "contentType": "application/json; charset=utf-8", "bytes": 3735, "ms": 453,
+      "sample": { "total_market_cap.usd": 1797592463168.1443, "updated_at": 1798489392, "market_cap_percentage_keys": ["bnb","btc","eth","figr_heloc","hype","sol","trx","usdc","usdt","xrp"] } },
+    { "url": "https://stablecoins.llama.fi/stablecoins?includePrices=false", "status": 200, "corsReadable": true, "contentType": "application/json; charset=utf-8", "bytes": 616692, "ms": 642,
+      "sample": { "peggedAssets": 491, "first": [["USDT","peggedUSD",169190153793.7737],["USDC","peggedUSD",69198854335.81213],["USDe","peggedUSD",5064654419.7914]] } }
+  ]
+}
