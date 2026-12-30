@@ -4,7 +4,7 @@ Short answers; each one links to the section of the user manual that explains it
 
 ## Safety and what the app does
 
-### Does the Terminal place orders or trade for me?
+### Does the Terminal trade for me or send any orders?
 No. It reads public market prices and never places an order on any exchange. Paper trading is simulated: proposals need your approval and fill only in the app's own paper account. Alerts only tell you; they never trade. See [Paper trading](#12-paper-trading).
 
 ### Is the trading bot switched on?
