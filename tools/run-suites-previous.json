@@ -439,6 +439,12 @@
    "cwd": ".",
    "cmd": "node --test tools/rust-loopback.test.mjs",
    "wp": "WP43"
+  },
+  {
+   "id": "apps/confluence/web#test:logo-plate",
+   "cwd": "apps/confluence/web",
+   "cmd": "node scripts/run-engine-tests.mjs logo-plate.test.mjs",
+   "wp": "WP45"
   }
  ],
  "removals": [

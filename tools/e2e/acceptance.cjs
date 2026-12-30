@@ -695,10 +695,20 @@ async function ds1Snapshot() {
 //          §3.7  the risk > 1 % warning (text inside the proposal box)            [data-testid=paper-warning]
 //   detail §3.8  "View on [exchange]" (WP26, end of the sheet, below the compared region)   [data-testid=view-on-exchange]
 //          §3.1  "Scenarios (simulation)" (WP22, collapsed, right after the Pattern panel)  [data-testid=scenarios-section]
+//          §3 item 10  the logo glyph inside the title's logo plate (v2.11 WP45): not hidden; its box (and its children's)
+//                      is left out of the comparison on both sides by DS2_GLYPH_KEYS below; the plate box is still compared
 //   ledger §3.4  collapsed Scenario check at the end of the dialog (WP22)               [data-testid=ledger-scenario-check]
 //          §3 item 4  collapsed "Classic vs Confluence v2 (test)", just before the Scenario check (WP23)   [data-testid=ledger-v2-compare]
 // §3.5 block reasons and §3.7 text inside existing boxes need no exclusion (text is masked). Never add a selector for
 // anything that is not on the §3 list.
+// §3 item 10 (v2.11 WP45, owner 27 Dec 2026): the glyph drawn at 72 % inside the detail sheet title's logo plate. Only
+// this box key and the keys under it are dropped from both snapshots; the plate box (…h2/0:span/0:span) is still compared.
+const DS2_GLYPH_KEYS = { detail: ["div/0:div/0:h2/0:span/0:span/0:svg"] };
+const dsDropKeys = (snap, prefixes = []) => {
+  if (!snap || !prefixes.length) return snap;
+  const keep = ([k]) => !prefixes.some((pre) => k === pre || k.startsWith(pre + "/"));
+  return { ...snap, boxes: Object.fromEntries(Object.entries(snap.boxes || {}).filter(keep)), colours: Object.fromEntries(Object.entries(snap.colours || {}).filter(keep)) };
+};
 const DS2_ALLOWED = {
   detail: ['[data-testid="view-on-exchange"]', '[data-testid="scenarios-section"]'],
   paper: ['[data-testid="paper-more-limits"]', '[data-testid="paper-more-stats"]', '[data-testid="paper-add-note"]', '[data-testid="paper-lock-drawdown"]', '[data-testid="paper-drawdown"]', '[data-testid="paper-warning"]'],
@@ -7318,6 +7328,44 @@ async function hdPinnedBoxes(w, h, lang) {
     record("HD-1", "Header control ribbon: exactly 2 rows at 1280/1366/1440/1920 px in en, de, ar and ru, and at 1280 px in ru/de/fr with a 24-character workspace name; every control kept with its accessible name in keyboard = visual order (theme radios → one button cycling System → Light → Dark); icon buttons have hover (title) and keyboard-focus tooltips, not announced twice; nothing overflows; at 1024 px every control box (±1 px, DS pinned environment, text masked) and title state unchanged; 1024 and 390 px header height, row count and names unchanged",
       bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { rows: ev, theme: more.cycle.map((x) => x.current).join(" → "), focusTips: more.focusTips.length });
   }
+  /* ===== v2.11 (WP45): a round gradient plate behind every asset logo, the same in both themes ===== */
+  /* acceptance-ids: LOGO-1 */
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) {
+    const c = await newContext(browser, { reducedMotion: "reduce", serviceWorkers: "block", deviceScaleFactor: 1, viewport: { width: 1366, height: 768 } });
+    await rdMock(c);
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, { operator: "R" });
+    await waitRows(p);
+    const plates = (scope) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map((el) => {
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect(), g = el.firstElementChild?.getBoundingClientRect();
+      return { sym: el.dataset.symbol ?? "?", tone: el.dataset.logoPlate,
+        bg: cs.backgroundImage, ring: cs.boxShadow, radius: cs.borderRadius, w: Math.round(r.width), h: Math.round(r.height), gw: g ? Math.round(g.width) : 0 };
+    }), scope);
+    const bad = [], seen = {};
+    for (const theme of ["Dark", "Light"]) {
+      await chooseTheme(p, theme);
+      const rows = await plates("tbody [data-logo-plate]");
+      if (rows.length < 4) bad.push(`${theme}: ${rows.length} row plates`);
+      for (const x of rows) {
+        if (!/linear-gradient/.test(x.bg)) bad.push(`${theme} ${x.sym}: no gradient (${x.bg})`);
+        if (!/rgb\(107, 114, 128\)/.test(x.ring)) bad.push(`${theme} ${x.sym}: ring ${x.ring}`);
+        if (x.w !== x.h || !(/%$/.test(x.radius) ? parseFloat(x.radius) >= 50 : parseFloat(x.radius) >= x.w / 2)) bad.push(`${theme} ${x.sym}: not round ${x.w}x${x.h} ${x.radius}`);
+        if (x.gw && Math.abs(x.gw - Math.round(x.w * 0.72)) > 1) bad.push(`${theme} ${x.sym}: glyph ${x.gw} of ${x.w}`);
+        const key = x.sym;
+        if (seen[key] && (seen[key].tone !== x.tone || seen[key].bg !== x.bg)) bad.push(`${x.sym}: plate changes with the theme`);
+        seen[key] = x;
+      }
+    }
+    const xrp = seen.XRP, tones = Object.values(seen).map((x) => `${x.sym}:${x.tone}`);
+    if (xrp && xrp.tone !== "dark") bad.push(`XRP plate ${xrp.tone}`);
+    await p.locator("tbody tr").first().click();
+    const sheet = await p.waitForSelector("[role=dialog] [data-logo-plate]", { timeout: 8000 }).then(() => plates("[role=dialog] [data-logo-plate]")).catch(() => []);
+    if (!sheet.length || !/linear-gradient/.test(sheet[0].bg)) bad.push(`detail sheet plate: ${JSON.stringify(sheet[0] ?? null)}`);
+    record("LOGO-1", "Asset logos sit on a round gradient plate with a #6b7280 ring, glyph at 72 % of the plate, in the scanner rows and the detail sheet; the plate (tone and gradient) is the same in the dark and light themes; XRP's white logo gets the dark plate",
+      bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : tones.join(", "));
+    await c.close();
+  }
   /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 item 9) */
   if (!HD_ONLY && !BK_ONLY) {
     const baseFile = path.join(__dirname, "baselines", "ds-1.json");
@@ -7331,7 +7379,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const baseFile = path.join(__dirname, "baselines", "ds-2.json");
     const base = fs.existsSync(baseFile) ? JSON.parse(fs.readFileSync(baseFile, "utf8")) : null;
     const now = await ds2Snapshot();
-    const diffs = base ? [...dsEnvDiffs(base["@env"], now["@env"]), ...["detail", "paper", "ledger"].flatMap((k) => (base[k] ? dsCompare(base[k], now[k], `${k} `) : [`${k}: no baseline`]))] : ["no baseline"];
+    const diffs = base ? [...dsEnvDiffs(base["@env"], now["@env"]), ...["detail", "paper", "ledger"].flatMap((k) => (base[k] ? dsCompare(dsDropKeys(base[k], DS2_GLYPH_KEYS[k]), dsDropKeys(now[k], DS2_GLYPH_KEYS[k]), `${k} `) : [`${k}: no baseline`]))] : ["no baseline"];
     record("DS-2", `Detail sheet (top + chart layers), paper dialog and ledger dialog at rest within ±${DS_TOLERANCE_PX} px of v2.7.0; default colours unchanged; only the §3 allowed additions excluded (text masked, clock frozen, FX mocked)`,
       diffs.length === 0, diffs.length ? `${diffs.length} differences: ${diffs.slice(0, 12).join(" | ")}` : ["detail", "paper", "ledger"].map((k) => `${k} ${Object.keys(now[k].boxes).length}`).join(", ") + " boxes");
   }
