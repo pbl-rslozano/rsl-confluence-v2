@@ -1,10 +1,12 @@
 /* rsL Core Kit in the lowest cascade layer: its global html/body/* rules can never
    override the terminal's Tailwind theme; its .rsl-* classes still apply. */
-@layer rsl-kit, theme, base, components, utilities;
+@layer rsl-kit, theme, base, office, components, utilities;
 @import "@rsl/core-kit/tokens/rsl-tokens.css" layer(rsl-kit);
 @import "@rsl/core-kit/ui/rsl-shell.css" layer(rsl-kit);
 @import "tailwindcss";
 @import "tw-animate-css";
+/* v2.12 (WP53): the Office-style shell kit (ADR-0032), after Tailwind's preflight (base) and before utilities. */
+@import "./office-kit.css" layer(office);
 
 @custom-variant dark (&:is(.dark *));
 

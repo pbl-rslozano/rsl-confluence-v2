@@ -273,7 +273,11 @@
     "HELP-3",
     "HELP-3b",
     "HELP-6",
-    "HELP-4"
+    "HELP-4",
+    "OS-1",
+    "OS-2",
+    "OS-3",
+    "OS-4"
   ],
   "removals": []
 }

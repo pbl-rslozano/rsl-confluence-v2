@@ -28,6 +28,8 @@ const RD7_ONLY = process.argv.includes("--rd7-only");
 // (the same `--repeat` as `--rd7-only`).
 const TOUR8_ONLY = process.argv.includes("--tour8-only");
 const RD7_REPEAT = Math.max(1, Number(argAfter("--repeat")) || 1);
+// v2.12 (WP53): `--os-only` runs just the Office-shell checks (OS-*: the kit fixture, then the app's shell checks).
+const OS_ONLY = process.argv.includes("--os-only");
 const OUT = path.join(__dirname, "evidence");
 fs.mkdirSync(OUT, { recursive: true });
 const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -338,6 +340,138 @@ async function checkTour8(browser) {
   } finally {
     if (c) await c.close().catch(() => null);
   }
+}
+/* ---------- v2.12 (WP53) Office shell: the vendored kit on a fixture page (ADR-0032, spec builder-check call 1) ---------- */
+const OS_KIT_JS = path.join(__dirname, "..", "..", "apps", "confluence", "web", "src", "lib", "office-kit.js");
+const OS_KIT_CSS = path.join(__dirname, "..", "..", "apps", "confluence", "web", "src", "app", "office-kit.css");
+/** A page with the kit CSS (under a Tailwind-preflight-like `svg{display:block}`) and script, mounted with three tabs;
+ *  Home › Find holds two slot commands (filter, watch: real inputs, as React portals put them) and `cmd-a`. */
+async function osFixture(browser, viewport) {
+  const css = fs.readFileSync(OS_KIT_CSS, "utf8");
+  const c = await browser.newContext({ viewport });
+  const p = await c.newPage();
+  await p.setContent(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>svg{display:block;vertical-align:middle}</style><style>${css}</style></head>
+<body style="margin:0;display:flex;flex-direction:column;height:100vh"><div id="office"></div><main id="main" style="flex:1">page</main><footer id="status">status</footer></body></html>`);
+  await p.addScriptTag({ path: OS_KIT_JS });
+  await p.evaluate(() => {
+    window.__runs = 0;
+    const o = {
+      storageKey: "os-fixture", titleHtml: '<div data-slot="brand"></div>', tabsSlot: "stats",
+      tabs: [
+        { id: "home", label: "Home", groups: [
+          { label: "Run", icon: "check", cmds: [{ id: "b", label: "Bee", icon: "add", run: () => {} }, { id: "c", label: "Cee", icon: "copy", run: () => {} }] },
+          { label: "Find", icon: "table", cmds: [{ id: "filter", slot: true }, { id: "watch", slot: true }, { id: "a", label: "Alpha", icon: "check", testid: "cmd-a", ariaLabel: "Alpha command", run: () => { window.__runs++; } }] }] },
+        { id: "two", label: "Two", groups: [{ label: "G2", cmds: [{ id: "d", label: "Dee", icon: "new", run: () => {} }] }] },
+        { id: "three", label: "Three", groups: [{ label: "G3", cmds: [{ id: "e", label: "Eee", icon: "open", run: () => {} }] }] }],
+      filePages: [{ id: "info", label: "Info", icon: "info", render: (el) => { el.textContent = "info page"; } }, { id: "about", label: "About", icon: "info", end: 1, render: (el) => { el.textContent = "about"; } }],
+    };
+    window.__shell = window.OfficeShell.mount(o);
+    window.__shell2 = window.OfficeShell.mount(o);
+    for (const id of ["filter", "watch"]) {
+      const inp = document.createElement("input"); inp.id = "in-" + id; inp.setAttribute("aria-label", id); inp.style.width = "180px";
+      document.querySelector(`#office [data-slot="${id}"]`).appendChild(inp);
+    }
+    document.querySelector('#office [data-slot="brand"]').textContent = "brand";
+    window.__shell.refresh();
+  });
+  return { c, p };
+}
+/* acceptance-ids: OS-1, OS-2, OS-3, OS-4 */
+async function checkOsFixture(browser) {
+  const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
+  // OS-1
+  let f = null;
+  try {
+    f = await osFixture(browser, { width: 1366, height: 768 });
+    const { p } = f;
+    const same = await p.evaluate(() => window.__shell === window.__shell2);
+    const layers = await p.evaluate(() => [document.querySelectorAll("#oMenu").length, document.querySelectorAll("#oFile").length]);
+    await p.locator('#office [data-cmd="a"]').click();
+    const runs = await p.evaluate(() => window.__runs);
+    const svgDisplay = await p.evaluate(() => getComputedStyle(document.querySelector("#office svg.o-i")).display);
+    const desk = await p.getByTestId("cmd-a").count();
+    const deskLabel = await p.getByTestId("cmd-a").getAttribute("aria-label");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => document.querySelector('#office [data-g="1"]')?.classList.contains("P"));
+    await p.locator('#office [data-g="1"] [data-pop]').click();
+    await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
+    const inPop = await p.getByTestId("cmd-a").count();
+    const copyBare = await p.evaluate(() => { const b = document.querySelector('#oMenu [data-cmd="a"]'); return !!b && !b.hasAttribute("data-testid") && !b.hasAttribute("aria-label"); });
+    record("OS-1", "Shell kit: mount() twice returns the same shell (one #oMenu, one #oFile); a command runs once per click; test ids and aria-labels reach its button, the pop-up copy has none (one element per test id); kit icons stay inline under a preflight svg{display:block}",
+      same && layers[0] === 1 && layers[1] === 1 && runs === 1 && desk === 1 && deskLabel === "Alpha command" && inPop === 1 && copyBare && svgDisplay === "inline-block",
+      { same, layers, runs, desk, deskLabel, inPop, copyBare, svgDisplay });
+  } catch (e) { fail("OS-1", "Shell kit: mount guard, test ids and inline icons", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
+  // OS-2
+  try {
+    f = await osFixture(browser, { width: 1366, height: 768 });
+    const { p } = f;
+    await p.locator("#in-filter").click();
+    for (const ch of "btcet") { await p.keyboard.type(ch); await p.evaluate(() => window.__shell.refresh()); }
+    const a = await p.evaluate(() => { const i = document.getElementById("in-filter"); return { v: i.value, focus: document.activeElement === i, caret: i.selectionStart, inSlot: !!i.closest('#office [data-slot="filter"]') }; });
+    await p.keyboard.press("Home");
+    await p.evaluate(() => window.__shell.refresh());
+    const b = await p.evaluate(() => { const i = document.getElementById("in-filter"); return { focus: document.activeElement === i, caret: i.selectionStart }; });
+    record("OS-2", "Shell kit: a slot input keeps its value, focus and caret through refresh() after every key (no lost keystroke)",
+      a.v === "btcet" && a.focus && a.caret === 5 && a.inSlot && b.focus && b.caret === 0, { a, b });
+  } catch (e) { fail("OS-2", "Shell kit: slot input through refresh()", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
+  // OS-3
+  try {
+    f = await osFixture(browser, { width: 1366, height: 768 });
+    const { p } = f;
+    await p.locator("#oFileTab").click();
+    await p.locator("#oFile:not([hidden])").waitFor({ timeout: 3000 });
+    await p.evaluate(() => {
+      const d = document.body.appendChild(document.createElement("div")); d.id = "fake-dialog"; d.setAttribute("role", "dialog"); d.dataset.state = "open";
+      window.__escCap = (e) => { if (e.key === "Escape") { e.preventDefault(); queueMicrotask(() => { d.dataset.state = "closed"; }); } };
+      document.addEventListener("keydown", window.__escCap, { capture: true });
+    });
+    await p.keyboard.press("Escape");
+    const kept = await p.evaluate(() => !document.getElementById("oFile").hidden);
+    await p.evaluate(() => { document.removeEventListener("keydown", window.__escCap, { capture: true }); document.getElementById("fake-dialog").remove(); });
+    await p.keyboard.press("Escape");
+    const closed = await p.evaluate(() => document.getElementById("oFile").hidden);
+    record("OS-3", "Shell kit: Esc that a dialog handled (closed in a microtask, default prevented) leaves the File page open; the next Esc closes it",
+      kept && closed, { keptAfterDialogEsc: kept, closedAfterSecondEsc: closed });
+  } catch (e) { fail("OS-3", "Shell kit: Esc after a microtask-closed dialog", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
+  // OS-4
+  try {
+    f = await osFixture(browser, { width: 390, height: 844 });
+    const { p } = f;
+    const isP = await p.evaluate(() => document.querySelector('#office [data-g="1"]').classList.contains("P"));
+    await p.locator('#office [data-g="1"] [data-pop]').click();
+    const filterVis = await p.locator('#oMenu [data-slot="filter"] input').isVisible();
+    await p.locator('#oMenu [data-slot="filter"] input').fill("eth");
+    await p.keyboard.press("Tab");
+    const tabbed = await p.evaluate(() => ({ watch: !!document.activeElement?.closest('[data-slot="watch"]'), open: !document.getElementById("oMenu").hidden }));
+    await p.keyboard.press("Escape");
+    const back = await p.evaluate(() => ({ hidden: document.getElementById("oMenu").hidden, home: ["filter", "watch"].every((id) => !!document.querySelector(`#oBody [data-slot="${id}"] input`)), v: document.getElementById("in-filter").value }));
+    // portal click keeps pop-up
+    await p.locator('#office [data-g="1"] [data-pop]').click();
+    await p.evaluate(() => { const d = document.body.appendChild(document.createElement("div")); d.setAttribute("data-ct-popover", ""); d.style.cssText = "position:fixed;left:10px;top:600px;width:200px;height:80px;z-index:95;background:#eee"; d.innerHTML = '<button id="pp-btn">inside</button><span id="pp-txt">text</span>'; });
+    await p.locator("#pp-txt").click();
+    const portalClick = await p.evaluate(() => !document.getElementById("oMenu").hidden);
+    await p.locator("#pp-btn").focus();
+    await p.waitForTimeout(50);
+    const portalFocus = await p.evaluate(() => !document.getElementById("oMenu").hidden);
+    await p.keyboard.press("Escape");
+    // refresh while pop-up open
+    await p.evaluate(() => { document.getElementById("in-filter").value = ""; });
+    await p.locator('#office [data-g="1"] [data-pop]').click();
+    await p.locator('#oMenu [data-slot="filter"] input').click();
+    await p.keyboard.type("et");
+    await p.evaluate(() => window.__shell.refresh());
+    await p.keyboard.type("h");
+    const live = await p.evaluate(() => { const i = document.getElementById("in-filter"); return { v: i.value, focus: document.activeElement === i, inMenu: !!i.closest("#oMenu") }; });
+    await p.keyboard.press("Escape");
+    const after = await p.evaluate(() => { const g = document.querySelector('#oBody [data-g="1"]'), box = document.querySelector("#oBody .o-groups"); return { hidden: document.getElementById("oMenu").hidden, cls: g?.className, fits: box.scrollWidth <= box.clientWidth + 1 || box.style.overflowX === "auto", focusPop: document.activeElement === g?.querySelector("[data-pop]") }; });
+    record("OS-4", "Shell kit at 390 px: Find is a pop-up group; its slot inputs work inside the pop-up (Tab moves Filter → Watch and keeps it open) and go back with their values on Esc; a click or focus inside a [data-ct-popover] keeps the pop-up; refresh() while it is open keeps value and focus; Esc returns focus to the group button",
+      isP && filterVis && tabbed.watch && tabbed.open && back.hidden && back.home && back.v === "eth" && portalClick && portalFocus && live.v === "eth" && live.focus && live.inMenu && after.hidden && after.cls === "o-g P" && after.fits && after.focusPop,
+      { isP, filterVis, tabbed, back, portalClick, portalFocus, live, after });
+  } catch (e) { fail("OS-4", "Shell kit: pop-up slots at 390 px", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
+}
+/** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
+async function checkOs(browser) {
+  await checkOsFixture(browser);
 }
 async function checkRd7(browser) {
   const { radarContext, radarHits, unknownRadar, panel } = rdHelpers(browser);
@@ -1015,6 +1149,14 @@ async function hdPinnedBoxes(w, h, lang) {
   }
   if (TOUR8_ONLY) {
     for (let i = 1; i <= RD7_REPEAT; i++) { console.log(`TOUR-8 run ${i} of ${RD7_REPEAT}`); await checkTour8(browser); }
+    await dsBrowserClose();
+    await browser.close();
+    const failed = results.filter((r) => !r.pass);
+    console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    process.exit(failed.length ? 1 : 0);
+  }
+  if (OS_ONLY) {
+    await checkOs(browser);
     await dsBrowserClose();
     await browser.close();
     const failed = results.filter((r) => !r.pass);
@@ -8041,6 +8183,7 @@ async function hdPinnedBoxes(w, h, lang) {
       bad.length === 0, bad.length ? bad.slice(0, 10).join(" | ") : `${alertNote}; ${tones.join(", ")}`);
     await c.close();
   }
+  if (!DS_ONLY && !HD_ONLY && !BK_ONLY) await checkOs(browser); // v2.12 (WP53): OS-* (also `--os-only`)
   /* acceptance-ids: DS-1, DS-2 — layout at rest vs the baselines in tools/e2e/baselines/ (DS-2: v2.7.0-web; DS-1: re-captured for spec §3 items 9 and 11) */
   if (!HD_ONLY && !BK_ONLY) {
     const baseFile = path.join(__dirname, "baselines", "ds-1.json");
