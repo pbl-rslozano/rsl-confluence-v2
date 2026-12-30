@@ -1,5 +1,5 @@
 {
-  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); Boxes are [x, y, width, height] in CSS px; text masked = every non-blank text node replaced by the same placeholder before measuring; @env must match for the comparison to count. RE-CAPTURED 16 Nov 2026 (spec §3 item 9, owner decision 16 Nov 2026: header control ribbon compressed to two lines at >= 1280 px with icon buttons and tooltips) with `node tools/e2e/acceptance.cjs <url> --capture-ds1 tools/e2e/baselines/ds-1.json` from a fresh static build of branch v2.8/header-2-lines (base 2422d8d, WP29), served locally. Against the previous baseline (v2.7.0-web, tag v2.7.0-web, commit c268876, captured 15 Nov 2026) only 27 header.control boxes moved or resized (one more control: the theme button; the three theme radios are 0 x 0 at this width); header, main, list toolbar, table, columns, rows, footer, @env and colours are unchanged within 2 px. DS-2 keeps its v2.7.0-web baseline.",
+  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); captured from http://127.0.0.1:4185/",
   "@env": {
     "timeZone": "Asia/Riyadh",
     "languages": "en-US",
@@ -104,58 +104,58 @@
       32
     ],
     "header.control.15": [
-      762,
+      748,
       51,
       72,
       32
     ],
     "header.control.16": [
-      837,
+      821,
       51,
       72,
       32
     ],
     "header.control.17": [
-      913,
+      895,
       51,
       32,
       32
     ],
     "header.control.18": [
-      949,
+      929,
       51,
       72,
       32
     ],
     "header.control.19": [
-      1025,
+      1003,
       51,
       72,
       32
     ],
     "header.control.20": [
-      1101,
+      1077,
       51,
       32,
       32
     ],
     "header.control.21": [
-      1137,
+      1111,
       51,
       32,
       32
     ],
     "header.control.22": [
-      1209,
+      1179,
       51,
       32,
       32
     ],
     "header.control.23": [
-      0,
-      0,
-      0,
-      0
+      1213,
+      51,
+      32,
+      32
     ],
     "header.control.24": [
       0,
@@ -170,12 +170,18 @@
       0
     ],
     "header.control.26": [
-      1245,
+      0,
+      0,
+      0,
+      0
+    ],
+    "header.control.27": [
+      1247,
       51,
       32,
       32
     ],
-    "header.control.27": [
+    "header.control.28": [
       1281,
       51,
       73,

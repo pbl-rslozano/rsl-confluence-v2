@@ -4,7 +4,7 @@ import { ScoringProfileEditor } from "@/components/scoring-profile-editor";
 import { normalizeScoringProfile, type ScoringProfile } from "@/lib/scoring-profile";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { TokenIcon } from "@web3icons/react/dynamic";
-import { plateFor } from "@/lib/logo-plate";
+import { MONOGRAM, plateFor } from "@/lib/logo-plate";
 import {
   Activity,
   AlertTriangle,
@@ -32,6 +32,7 @@ import {
   TrendingUp,
   Zap,
   Info,
+  CircleHelp,
   Mail,
   BarChart3,
   FlaskConical,
@@ -70,6 +71,8 @@ import { forwardProgress, type ForwardTest } from "@/lib/forward-test";
 import { PaperAlerts } from "@/components/paper-alerts";
 import { GuidedTour } from "@/components/guided-tour";
 import { HowScoringWorks } from "@/components/how-scoring-works";
+import { HelpCentre } from "@/components/help-centre";
+import { requestHelp } from "@/lib/help-request";
 import { createIndexedDBAdapter } from "@rsl/core-kit/core/rsl-storage.js";
 import { emptyReversal, floorLabel, suppressedConfluence, thinNote, type SeriesScore } from "@/lib/scan-pipeline";
 import { emptySignal, patternAbstainKey } from "@/lib/pattern-signal";
@@ -367,7 +370,8 @@ function AssetLogo({ symbol, size = 28 }: { symbol: string; size?: number }) {
   const tone = plateFor(symbol);
   const glyph = Math.round(size * 0.72);
   const fallback = (
-    <span className="flex h-full w-full items-center justify-center text-[9px] font-bold" style={{ color: "#1f2937" }} aria-hidden="true">
+    <span className="flex h-full w-full items-center justify-center rounded-full text-[9px] font-bold" aria-hidden="true"
+      style={{ backgroundImage: `linear-gradient(180deg, ${MONOGRAM.plate[0]}, ${MONOGRAM.plate[1]})`, color: MONOGRAM.text }}>
       {symbol.slice(0, 3)}
     </span>
   );
@@ -582,6 +586,7 @@ export default function Home() {
   const currentScanRef = useRef<{ source: DataSource; tf: string }>({ source: DEFAULT_APP_PREFERENCES.dataSource, tf: DEFAULT_APP_PREFERENCES.timeframe });
   useEffect(() => rsl.onMenuAction((menuId) => {
     if (menuId === "about" || menuId === "settings" || menuId.startsWith("backup.")) setAboutOpen(true);
+    if (menuId === "help") requestHelp();
     else if (menuId === "refresh") loadRef.current();
     else if (menuId === "contact") rsl.openExternal(contactMailto({ name: APP.name }, APP.contactSubject));
   }), [rsl]);
@@ -1822,6 +1827,15 @@ export default function Home() {
       </Button>
       </HeaderTip>
   );
+  // v2.11 (WP48): the Help Centre (user manual and FAQ), after About. To keep the header on two rows at 1280 px with the
+  // longest language and workspace name (HD-1: Russian, 24-character name), the right-hand group's gap is 2 px from 1280 px.
+  const renderHelpButton = (cls = "") => (
+      <HeaderTip label={t("help.button")}>
+      <Button variant="outline" size="sm" data-testid="help-open" onClick={(e) => requestHelp({ returnTo: e.currentTarget })} aria-label={t("help.button")} title={t("help.button")} className={`h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0! ${cls}`}>
+        <CircleHelp className="h-3.5 w-3.5" />
+      </Button>
+      </HeaderTip>
+  );
   const renderAboutButton = (cls = "") => (
       <HeaderTip label={t("ctl.about")}>
       <Button variant="outline" size="sm" onClick={() => setAboutOpen(true)} aria-label={t("ctl.about")} title={t("ctl.about")} className={`h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0! ${cls}`}>
@@ -1951,6 +1965,7 @@ export default function Home() {
                 {renderApiButton()}
                 {renderContactButton()}
                 {renderAboutButton()}
+                {renderHelpButton()}
                 {renderThemeButton()}
               </div>
             )}
@@ -2007,7 +2022,7 @@ export default function Home() {
             </Button>
             </div>
 
-            <div className="ms-auto flex flex-wrap items-center gap-1.5 xl:gap-1">
+            <div className="ms-auto flex flex-wrap items-center gap-1.5 xl:gap-0.5">
               {!isPhone && <CustomerChip onClick={() => setAboutOpen(true)} />}
               <Button
                 variant="outline"
@@ -2067,6 +2082,7 @@ export default function Home() {
               <LanguageMenu />
               {!isPhone && renderContactButton()}
               {!isPhone && renderAboutButton()}
+              {!isPhone && renderHelpButton()}
               {!isPhone && renderThemeButton()}
 
               <Button
@@ -2521,6 +2537,7 @@ export default function Home() {
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}
         venueState={health && health.source === scanSrc ? health.state : null} alertRules={alertRules.rules.length} forwardTests={forward.tests.length} t={t} formatDate={rsl.i18n.formatDate} />
       {/* v2.10 (WP37): How scoring works — from About → Help and the scoring profile editor; built from the live engine. */}
+      <HelpCentre />
       <HowScoringWorks rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} profile={scoringProfile}
         scanning={loading} onRunScan={() => loadRef.current()} t={t} formatDate={rsl.i18n.formatDate} />
       <LedgerDialog

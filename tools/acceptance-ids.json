@@ -260,7 +260,11 @@
     "SC-FS-1",
     "SC-FS-2",
     "SC-FS-3",
-    "SC-FS-4"
+    "SC-FS-4",
+    "HELP-1",
+    "HELP-2",
+    "HELP-3",
+    "HELP-4"
   ],
   "removals": []
 }

@@ -83,6 +83,10 @@ pub fn run() {
             let refresh = MenuItemBuilder::with_id("refresh", "Refresh scan")
                 .accelerator("CmdOrCtrl+R")
                 .build(app)?;
+            // v2.11 (WP48): the in-app Help Centre (user manual and FAQ); the web view opens it on the "help" menu id.
+            let help_manual = MenuItemBuilder::with_id("help", "User manual")
+                .accelerator("F1")
+                .build(app)?;
             let contact = MenuItemBuilder::with_id("contact", "Contact developer…").build(app)?;
 
             let file = SubmenuBuilder::new(app, "File")
@@ -106,7 +110,7 @@ pub fn run() {
                 .separator()
                 .fullscreen()
                 .build()?;
-            let help = SubmenuBuilder::new(app, "Help").item(&contact).item(&about).build()?;
+            let help = SubmenuBuilder::new(app, "Help").item(&help_manual).separator().item(&contact).item(&about).build()?;
 
             // macOS: the first submenu is the application menu (About, Settings ⌘,, Quit ⌘Q).
             #[cfg(target_os = "macos")]
