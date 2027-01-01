@@ -43,7 +43,7 @@ and an acceptance suite tied to today's header.
     `--o-file-b:#4338CA` (spec "Look").
 
 ## Acceptance changes
-Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture), OS-2 (app case), OS-5 (title and status bar), OS-6 (Home), OS-12 (fonts and requests).
+Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture), OS-2 (app case), OS-5 (title and status bar), OS-6 (Home), OS-7 (Trade desk), OS-12 (fonts and requests).
 
 | ID | Old assertion | New assertion | Reason |
 |---|---|---|---|
@@ -52,4 +52,4 @@ Every changed assertion is listed here (R14: none removed). New checks: OS-1 …
 | T-4 | theme-color meta `#F5F7FA` light | `#F3F6FA` light (`#0B1B33` dark unchanged) | The light page is the shell's `--o-bg` |
 | HD-1 | Pinned-environment record `fontSubstitutes` "Cascadia Mono → JetBrains Mono" | "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter" (Arabic keeps "Cascadia Mono → JetBrains Mono": its body stack puts Noto Naskh first) | The interface font stack names Segoe UI Variable Text first (spec "Look"); the boxes are unchanged |
 | T-1, ID-8.12a, BLD-9.4-10*, M-10, P-2 (no assertion changed) | — | — | Kept green by presentation fixes: accent link text at full opacity (`text-cyan-300/90` → `text-cyan-300`, 5 places) and the language menu's highlighted row on `bg-zinc-950` instead of `bg-zinc-800` (logo blue on the `--o-line` grey is 4.06:1) |
-| (presentation only) Watchlists, Saved scans popovers | Open `<section>` absolutely positioned under its toggle in the header | The same section (content, test ids, labels, handlers) rendered in `<body>` inside `<div data-ct-popover>` (`components/shell-popover.tsx`), fixed under its toggle, start-aligned (mirrored in RTL), kept in the viewport, z-index 93; it opens and closes with its toggle as before; Esc with focus in it or on its toggle also closes it (default prevented); it closes when its toggle leaves the screen (another ribbon tab, a closed pop-up group) | The ribbon's groups (`overflow:hidden`) and the pop-up (`#oMenu{overflow:auto}`) would clip it |
+| (presentation only) Watchlists, Saved scans, Alert inbox, Scoring profile popovers | Open `<section>` absolutely positioned under its toggle in the header | The same section (content, test ids, labels, handlers) rendered in `<body>` inside `<div data-ct-popover>` (`components/shell-popover.tsx`), fixed under its toggle, start-aligned (mirrored in RTL), kept in the viewport, z-index 93; it opens and closes with its toggle as before; Esc with focus in it or on its toggle also closes it (default prevented); it closes when its toggle leaves the screen (another ribbon tab, a closed pop-up group) | The ribbon's groups (`overflow:hidden`) and the pop-up (`#oMenu{overflow:auto}`) would clip it |

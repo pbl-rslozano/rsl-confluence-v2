@@ -494,9 +494,13 @@ async function osPage(c, st) {
   await waitRows(p);
   return p;
 }
+/** Shows a ribbon tab: clicks it only when it is not the selected one (a second click within 450 ms collapses the ribbon, kit behaviour). */
+async function osShowTab(p, id) {
+  if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true") await p.locator(`#oTab-${id}`).click();
+}
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-5, OS-6, OS-12 */
+/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-12 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -640,6 +644,70 @@ async function checkOsApp(browser) {
     const typed = await p.evaluate(() => { const i = document.querySelector('#office [data-slot="filter"] input'); return { v: i?.value, focus: document.activeElement === i }; });
     record("OS-2", "Shell (app, 1366 px): typing in Filter while a scan finishes (the ribbon refreshes when loading ends) keeps every keystroke and the focus", typed.v === "btc" && typed.focus, typed);
   } catch (e) { fail("OS-6", "Shell Home tab", e); fail("OS-2", "Shell (app): Filter while a scan finishes", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-7: Trade desk commands (flag on, 1366 × 768).
+  try {
+    o = await osContext(browser);
+    await osFlag(o.c);
+    // A profile load held on the next page load (IndexedDB get of the saved scoring profile), released by the check.
+    await o.c.addInitScript(() => {
+      if (sessionStorage.getItem("os7-hold") !== "1") return;
+      window.__holdProfile = new Promise((r) => { window.__releaseProfile = r; });
+      const orig = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (k) {
+        const r = orig.call(this, k);
+        if (k === "scoring-profile-v1" && window.__holdProfile) {
+          const t = this.transaction; let h = null;
+          Object.defineProperty(t, "oncomplete", { configurable: true, set(fn) { h = fn; }, get() { return h; } });
+          t.addEventListener("complete", (e) => { window.__holdProfile.then(() => h && h.call(t, e)); });
+        }
+        return r;
+      };
+    });
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    await osShowTab(p, "desk");
+    const opens = async (testid, nameRe) => {
+      await p.getByTestId(testid).click();
+      const d = p.getByRole("dialog", { name: nameRe });
+      const ok = await d.waitFor({ timeout: 10000 }).then(() => true, () => false);
+      await p.keyboard.press("Escape");
+      await d.waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+      return ok;
+    };
+    const ledger = await opens("rb-ledger", /ledger/i);
+    await osShowTab(p, "desk");
+    const paper = await opens("rb-paper", /paper/i);
+    await osShowTab(p, "desk");
+    const revName = await p.getByTestId("rb-reversal").getAttribute("aria-label");
+    const reversal = await opens("rb-reversal", /reversal|alert/i);
+    await osShowTab(p, "desk");
+    const inside = async (btn, region) => {
+      await btn.click();
+      const sec = p.locator(`section[aria-label="${region}"]`);
+      await sec.waitFor({ timeout: 5000 });
+      return sec.evaluate((el) => { const b = el.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inside: el.contains(hit), portal: !!el.closest("[data-ct-popover]"), vis: b.width > 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1 }; });
+    };
+    const inbox = await inside(p.getByRole("button", { name: "Alert inbox", exact: true }), "Alert inbox");
+    await p.getByRole("button", { name: "Alert inbox", exact: true }).click();
+    const prof = await inside(p.getByRole("button", { name: /^Scoring profile · / }), "Scoring profile editor");
+    await p.getByTestId("hsw-open-profile").click();
+    const hsw = await p.getByTestId("hsw").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await p.keyboard.press("Escape");
+    await p.getByTestId("hsw").waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    // Held profile load: Scoring profile is off until the profile is ready.
+    await p.evaluate(() => sessionStorage.setItem("os7-hold", "1"));
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    await osShowTab(p, "desk");
+    const profBtn = p.getByRole("button", { name: /^Scoring profile · / });
+    await profBtn.waitFor({ timeout: 10000 });
+    const heldDisabled = await profBtn.isDisabled();
+    await p.evaluate(() => { sessionStorage.removeItem("os7-hold"); window.__releaseProfile?.(); });
+    const readyEnabled = await p.waitForFunction(() => { const b = [...document.querySelectorAll("button")].find((x) => /^Scoring profile · /.test(x.textContent || "")); return b && !b.disabled; }, null, { timeout: 10000 }).then(() => true, () => false);
+    record("OS-7", "Shell Trade desk tab (flag on, 1366 px): Ledger, Paper and reversal alerts open their dialogs (the reversal command's name carries the count); Alert inbox and Scoring profile open from their slots, fully visible and on top; How scoring works opens from the profile; Scoring profile is off until the saved profile has loaded",
+      ledger && paper && reversal && /reversal alert/.test(revName || "") && inbox.inside && inbox.portal && inbox.vis && prof.inside && prof.portal && prof.vis && hsw && heldDisabled && readyEnabled,
+      { ledger, paper, reversal, revName, inbox, prof, hsw, heldDisabled, readyEnabled });
+  } catch (e) { fail("OS-7", "Shell Trade desk tab", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

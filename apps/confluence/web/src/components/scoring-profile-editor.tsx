@@ -7,6 +7,7 @@ import { floorLabel } from "@/lib/scan-pipeline";
 import type { FundPulse } from "@/lib/preferences-store";
 import { onScoringMathsRequest, requestHowScoring } from "@/lib/how-scoring-request";
 import { ScoringMathsDialog } from "@/components/scoring-maths-dialog";
+import { ShellPopover } from "@/components/shell-popover";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -74,8 +75,9 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
           }
           setOpen(!open);
         }}>Scoring profile · {profile ? "Custom" : "Default"}</button>
-      {open && (
-        <section aria-label="Scoring profile editor" className="absolute start-0 top-full z-30 mt-1 grid w-72 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs">
+      {/* v2.12 (WP53): drawn in <body> under the toggle (ShellPopover), so the ribbon never clips it. */}
+      {open && (<ShellPopover anchor={toggle} onClose={() => setOpen(false)}>
+        <section aria-label="Scoring profile editor" className="grid max-h-[calc(100vh-12px)] w-72 gap-2 overflow-auto rounded border border-zinc-700 bg-zinc-900 p-3 text-xs shadow-xl">
           <p>Active engine <code>{configId}</code></p>
           {/* v2.10 (WP37): the plain-language page about the engine, built from it; focus comes back to this toggle. */}
           <button type="button" data-testid="hsw-open-profile" className="h-8 justify-self-start rounded border border-zinc-700 px-2"
@@ -139,7 +141,7 @@ export function ScoringProfileEditor({ profile, configId, onApply, disabled, liq
           </label>
           {message && <p role="status">{message}</p>}
         </section>
-      )}
+      </ShellPopover>)}
       <ScoringMathsDialog open={mathsOpen} onOpenChange={setMathsOpen} t={t} activeId={configId} />
     </div>
   );

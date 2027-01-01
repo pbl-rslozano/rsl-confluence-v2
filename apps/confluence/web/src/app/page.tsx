@@ -1945,6 +1945,12 @@ export default function Home() {
       </Button>
     </>
   );
+  const inboxControl = <ScannerInbox port={rsl.port} list={watchlistScope} timeframe={timeframe} ledger={ledgerStore} />;
+  const profileControl = (
+    <ScoringProfileEditor profile={scoringProfile} configId={activeConfigId} onApply={applyScoringProfile} disabled={!profileReady}
+      liquidityFloorUsd={liquidityFloorUsd} onLiquidityFloor={setLiquidityFloorUsd}
+      fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
+  );
   const officeFlag = useOfficeShellFlag();
   const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
   const officeIconId = useId();
@@ -1973,7 +1979,9 @@ export default function Home() {
       setTimeframe: (v) => { setDetailAsset(null); setTimeframe(v as TF); },
       setDataSource: (v) => { setDetailAsset(null); setDataSource(v as DataSource); },
       setQuote, setAssetClass: (v) => setAssetClass(v as AssetClassFilter), setUniverse: (n) => setUniverseLimit(n),
-      setCurrency: officeTodo, openRates: officeTodo, toggleFng: officeTodo, openRadar: officeTodo, openLedger: officeTodo, openPaper: officeTodo, openReversal: officeTodo,
+      setCurrency: officeTodo, openRates: officeTodo, toggleFng: officeTodo, openRadar: officeTodo,
+      // Trade desk (the old header's Ledger, Paper and reversal-alert buttons)
+      openLedger: () => setLedgerOpen(true), openPaper: () => setPaperOpen(true), openReversal: () => setAlertsOpen(true),
       setTheme: officeTodo, setLang: officeTodo, setMode: officeTodo, toggleExpand: officeTodo,
       openAbout: officeTodo, openPrivateApi: officeTodo, openHelp: officeTodo, openTour: officeTodo, openHowScoring: officeTodo,
     };
@@ -2021,6 +2029,8 @@ export default function Home() {
           <OfficeSlot id="watch"><div className="ct-slot-row">{watchControl}</div></OfficeSlot>
           <OfficeSlot id="watchlists">{watchlistsControl}</OfficeSlot>
           <OfficeSlot id="saved">{savedControl}</OfficeSlot>
+          <OfficeSlot id="inbox">{inboxControl}</OfficeSlot>
+          <OfficeSlot id="profile">{profileControl}</OfficeSlot>
         </OfficeShellContext.Provider>
       )}
       {/* v2.12 (WP53): the scan progress line sits on the ribbon's bottom edge. */}
@@ -2113,12 +2123,10 @@ export default function Home() {
               </div>
             )}
             {watchlistsControl}
-            <ScannerInbox port={rsl.port} list={watchlistScope} timeframe={timeframe} ledger={ledgerStore} />
+            {inboxControl}
             {/* ≥ 1280 px: line break after the alert inbox (its 6 px height is the gap between the two lines). */}
             <div aria-hidden="true" className="hidden xl:block xl:h-1.5 xl:basis-full" />
-            <ScoringProfileEditor profile={scoringProfile} configId={activeConfigId} onApply={applyScoringProfile} disabled={!profileReady}
-              liquidityFloorUsd={liquidityFloorUsd} onLiquidityFloor={setLiquidityFloorUsd}
-              fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
+            {profileControl}
             {savedControl}
             {filterControl}
 

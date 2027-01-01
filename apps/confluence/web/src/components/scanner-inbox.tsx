@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Inbox } from "lucide-react";
 import { HeaderTip } from "@/components/header-tip";
+import { ShellPopover } from "@/components/shell-popover";
 import type { LedgerRow } from "@/lib/ledger-metrics";
 import type { Watchlist } from "./scanner-watchlists";
 
@@ -25,6 +26,7 @@ export function ScannerInbox({ port, list, timeframe, ledger }: {
   port: Port; list: Watchlist | null; timeframe: string; ledger: { all(): Promise<LedgerRow[]> };
 }) {
   const [open, setOpen] = useState(false);
+  const toggleBtn = useRef<HTMLButtonElement>(null);
   const [events, setEvents] = useState<InboxEvent[]>([]);
   const [gatewayToken, setGatewayToken] = useState("");
   const [rankRule, setRankRule] = useState(false);
@@ -131,12 +133,13 @@ export function ScannerInbox({ port, list, timeframe, ledger }: {
     <div className="relative">
       {/* v2.8 header (owner decision 16 Nov 2026): icon-only at ≥ 1280 px; same accessible name; HeaderTip adds the hover title and the focus tooltip there only. */}
       <HeaderTip label="Alert inbox">
-        <button type="button" aria-expanded={open} aria-label="Alert inbox" onClick={() => void toggle()}
+        <button ref={toggleBtn} type="button" aria-expanded={open} aria-label="Alert inbox" onClick={() => void toggle()}
           className="h-8 rounded border border-zinc-700 px-2 text-xs xl:inline-flex xl:w-8 xl:items-center xl:justify-center xl:px-0">
           <Inbox aria-hidden="true" className="hidden h-3.5 w-3.5 xl:block" /><span className="xl:sr-only">Alert inbox</span>
         </button>
       </HeaderTip>
-      {open && <section aria-label="Alert inbox" className="absolute start-0 top-full z-30 mt-1 grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs">
+      {/* v2.12 (WP53): drawn in <body> under the toggle (ShellPopover), so the ribbon never clips it. */}
+      {open && <ShellPopover anchor={toggleBtn} onClose={() => setOpen(false)}><section aria-label="Alert inbox" className="grid w-64 gap-2 rounded border border-zinc-700 bg-zinc-900 p-3 text-xs shadow-xl">
         <label className="block">Alert rule
           <select value={rankRule ? "rank-rise" : "score"} onChange={(event) => {
             const rank = event.target.value === "rank-rise";
@@ -179,7 +182,7 @@ export function ScannerInbox({ port, list, timeframe, ledger }: {
             </button>
           </li>)}
         </ul>
-      </section>}
+      </section></ShellPopover>}
     </div>
   );
 }
