@@ -500,7 +500,7 @@ async function osShowTab(p, id) {
 }
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-12 */
+/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-12 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -708,6 +708,60 @@ async function checkOsApp(browser) {
       ledger && paper && reversal && /reversal alert/.test(revName || "") && inbox.inside && inbox.portal && inbox.vis && prof.inside && prof.portal && prof.vis && hsw && heldDisabled && readyEnabled,
       { ledger, paper, reversal, revName, inbox, prof, hsw, heldDisabled, readyEnabled });
   } catch (e) { fail("OS-7", "Shell Trade desk tab", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-8: Market tab and the stats strip in the tab row (flag on).
+  try {
+    o = await osContext(browser);
+    await osFlag(o.c);
+    const reqs = [];
+    o.c.on("request", (r) => reqs.push(new URL(r.url()).host));
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    await p.waitForTimeout(500);
+    const atRest = reqs.filter((h) => /api\.alternative\.me|api\.coingecko\.com/.test(h)).length;
+    const one = await p.locator('[data-testid="fng-toggle"]').count();
+    const chipInTabs = await p.locator('#office [data-slot="tabs"] [data-testid="fng-toggle"]').count();
+    const rowAt1366 = await p.evaluate(() => { const tabs = document.querySelector("#office .o-tabs"), st = document.querySelector('#office [data-slot="tabs"] [data-testid="scan-telemetry"]')?.closest(".ct-stats"), tl = document.querySelector("#office .o-tl"); if (!tabs || !st) return null; const a = tabs.getBoundingClientRect(), b = st.getBoundingClientRect(), c = tl.getBoundingClientRect(); return { tabsH: Math.round(a.height), sameRow: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, rightOfTabs: b.left >= c.left + 50 }; });
+    await osShowTab(p, "market");
+    const listTop = () => p.evaluate(() => document.querySelector("main")?.getBoundingClientRect().top ?? null);
+    const top0 = await listTop();
+    await p.getByTestId("rb-fng").click();
+    await p.getByTestId("context-strip").waitFor({ timeout: 10000 });
+    await p.waitForTimeout(300);
+    const both1 = { rb: await p.getByTestId("rb-fng").getAttribute("aria-pressed"), chip: await p.getByTestId("fng-toggle").getAttribute("aria-expanded") };
+    const stripH = await p.evaluate(() => document.getElementById("context-strip")?.closest(".ct-context")?.getBoundingClientRect().height ?? document.getElementById("context-strip").getBoundingClientRect().height);
+    const top1 = await listTop();
+    const underRibbon = await p.evaluate(() => { const s = document.getElementById("context-strip").getBoundingClientRect(), r = document.getElementById("office").getBoundingClientRect(); return s.top >= r.bottom - 1; });
+    await p.getByTestId("fng-toggle").click();
+    await p.getByTestId("context-strip").waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    const both0 = { rb: await p.getByTestId("rb-fng").getAttribute("aria-pressed"), chip: await p.getByTestId("fng-toggle").getAttribute("aria-expanded") };
+    await p.getByTestId("rb-radar").click();
+    const radar = await p.getByTestId("radar-panel").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await p.keyboard.press("Escape");
+    await p.getByTestId("radar-panel").waitFor({ state: "hidden", timeout: 5000 }).catch(() => null);
+    await osShowTab(p, "market");
+    await p.getByTestId("fx-sources-open").click();
+    const rates = await p.getByRole("dialog").waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    const price0 = await p.locator("tbody tr").first().locator("td").nth(2).textContent();
+    await osShowTab(p, "market");
+    await p.getByTestId("rb-currency").click();
+    await p.locator("#oMenu [role=menuitemradio]", { hasText: /^USD/ }).first().click();
+    await p.waitForFunction((was) => document.querySelector("tbody tr td:nth-child(3)")?.textContent !== was, price0, { timeout: 10000 }).catch(() => null);
+    const price1 = await p.locator("tbody tr").first().locator("td").nth(2).textContent();
+    // Watch + Apply shows "watching …" in the stats strip (moved from OS-6, plan Task 5 ruling).
+    await osShowTab(p, "home");
+    await p.locator('#office [data-slot="watch"] input').fill("BTC, ETH");
+    await p.locator('#office [data-slot="watch"] button', { hasText: "Apply" }).click();
+    const watching = await p.locator('#office [data-slot="tabs"]', { hasText: "watching BTC, ETH" }).count();
+    await p.setViewportSize({ width: 1000, height: 768 });
+    await p.waitForTimeout(300);
+    const at1000 = await p.evaluate(() => { const tl = document.querySelector("#office .o-tl").getBoundingClientRect(), st = document.querySelector('#office [data-slot="tabs"] .ct-stats').getBoundingClientRect(); return { below: st.top >= tl.bottom - 1, sideways: document.documentElement.scrollWidth > innerWidth + 1 }; });
+    record("OS-8", "Shell Market tab and stats (flag on): Fear & Greed from the ribbon and from the chip show the same state both ways (one fng-toggle, in the tab row); the context strip opens under the ribbon and pushes the list down by its height; Radar opens the radar panel; Rate sources opens its dialog; Display currency changes the shown prices; the stats (and \"watching …\") sit right of the tabs on the 32 px row at 1366 px and wrap below the tabs at 1000 px; no request to api.alternative.me or api.coingecko.com at rest",
+      atRest === 0 && one === 1 && chipInTabs === 1 && rowAt1366 && rowAt1366.tabsH === 32 && rowAt1366.sameRow && rowAt1366.rightOfTabs && both1.rb === "true" && both1.chip === "true" && both0.rb === "false" && both0.chip === "false"
+        && underRibbon && Math.abs((top1 - top0) - stripH) <= 2 && radar && rates && price1 !== price0 && /\$|USD/.test(price1 || "") && watching === 1 && at1000.below && !at1000.sideways,
+      { atRest, one, chipInTabs, rowAt1366, both1, both0, underRibbon, push: [top0, top1, stripH], radar, rates, price: [price0, price1], watching, at1000 });
+  } catch (e) { fail("OS-8", "Shell Market tab and stats", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

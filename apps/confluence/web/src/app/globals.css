@@ -410,3 +410,14 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 @keyframes o-spin { to { transform: rotate(360deg); } }
 #office [data-cmd="refresh"]:disabled .o-i { animation: o-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { #office [data-cmd="refresh"]:disabled .o-i { animation: none; } }
+/* The stats strip (counts, scan telemetry, notes, Fear & Greed chip) on the right of the 32 px tab row (spec call 3). */
+#office .o-tabs > [data-slot="tabs"] { display: contents; }
+#office .ct-stats { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 12px; overflow: hidden; white-space: nowrap; color: var(--o-muted); padding-inline: 8px 4px; }
+#office .ct-stats, #office .ct-stats * { font-size: 12px; }
+#office .ct-stats [data-testid="scan-telemetry"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#office .ct-stats > :last-child { flex: none; }
+@media (max-width: 1023.98px) {
+  #office .o-tabs { flex-wrap: wrap; height: auto; min-height: 32px; }
+  #office .o-tabs .o-tl { min-height: 32px; }
+  #office .ct-stats { order: 3; flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 2px; padding-block: 2px; }
+}

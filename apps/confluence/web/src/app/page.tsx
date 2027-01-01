@@ -1951,6 +1951,64 @@ export default function Home() {
       liquidityFloorUsd={liquidityFloorUsd} onLiquidityFloor={setLiquidityFloorUsd}
       fundPulse={fundPulse} onFundPulse={setFundPulse} fundRankColumn={fundRankColumn} onFundRankColumn={setFundRankColumn} recordRadar={recordRadar} onRecordRadar={setRecordRadar} confluenceV2Line={confluenceV2Line} onConfluenceV2Line={setConfluenceV2Line} t={t} />
   );
+  // Row 2 of the old header (counts, scan telemetry, notes, Fear & Greed chip): in the shell it sits in the tab row.
+  const statsItems = (
+    <>
+      <StatChip icon={<Activity className="h-3 w-3 text-zinc-400" />} label={t("stat.assets")} value={totals.total} />
+      <StatChip icon={<TrendingUp className="h-3 w-3 text-emerald-400" />} label={t("stat.bull")} value={totals.bull} sub={`${pct(totals.bull).toFixed(0)}%`} tone="emerald" />
+      <StatChip icon={<TrendingDown className="h-3 w-3 text-rose-400" />} label={t("stat.bear")} value={totals.bear} sub={`${pct(totals.bear).toFixed(0)}%`} tone="rose" />
+      <StatChip icon={<Minus className="h-3 w-3 text-zinc-400" />} label={t("stat.neutral")} value={totals.neutral} sub={`${pct(totals.neutral).toFixed(0)}%`} />
+      <StatChip icon={<RotateCcw className="h-3 w-3 text-amber-400" />} label={t("stat.rev")} value={`${totals.revUp}/${totals.revDown}`} tone="amber" />
+  
+      <span className="hidden text-zinc-700 sm:inline">|</span>
+      <FullTitle data-testid="scan-telemetry" className="hidden truncate sm:inline">
+        <bdi className="text-zinc-300">{id.customer.shortName}</bdi>
+        <span className="mx-1.5 text-zinc-700">·</span>
+        <span className="text-zinc-400">{selectedSource.label}</span>
+        <span className="mx-1.5 text-zinc-700">·</span>
+        {t("scan.duration", { s: (scanStats.durationMs / 1000).toFixed(1) })}
+        <span className="mx-1.5 text-zinc-700">·</span>
+        <span className={scanStats.errors ? "text-amber-400" : ""}>{t("scan.errors", { n: scanStats.errors })}</span>
+        {scanStats.stale > 0 && (
+          <>
+            <span className="mx-1.5 text-zinc-700">·</span>
+            <span className="font-semibold text-rose-400">{t("scan.stale", { n: scanStats.stale })}</span>
+          </>
+        )}
+        {/* v2.8 (WP19): crypto pairs the liquidity floor left out of the score (Coins.ph shows its own note). */}
+        {liquidityNote && (
+          <>
+            <span className="mx-1.5 text-zinc-700">·</span>
+            <span data-testid="liquidity-note" title={scanMeta.thin.join(", ")}>{t("liq.thin", liquidityNote)}</span>
+          </>
+        )}
+        {/* v2.8 (WP26 final wave): pairs left out because their US$ volume is unknown (not "thin"). */}
+        {scanMeta.source === dataSource && (scanMeta.unknownVolume?.length ?? 0) > 0 && (
+          <>
+            <span className="mx-1.5 text-zinc-700">·</span>
+            <span data-testid="unknown-volume-note" title={scanMeta.unknownVolume?.join(", ")}>{t("liq.unknown", { n: scanMeta.unknownVolume?.length ?? 0 })}</span>
+          </>
+        )}
+        <span className="mx-1.5 text-zinc-700">·</span>
+        {lastUpdate ? t("scan.updated", { time: rsl.i18n.formatDate(lastUpdate, { timeStyle: "medium", hour12: false }) }) : "—"}
+        {scanStats.newestBarTime > 0 && (
+          <>
+            <span className="mx-1.5 text-zinc-700">·</span>
+            <span title={t("scan.barHint")}>
+              {t("scan.bar", { time: rsl.i18n.formatDate(scanStats.newestBarTime, { timeStyle: "medium", hour12: false }) })}
+            </span>
+          </>
+        )}
+      </FullTitle>
+      {/* v2.8 (WP26): Upbit BTC market — prices stay in BTC (never converted through fiat FX). */}
+      {pricesInBtc && <span data-testid="prices-in-btc" className="text-amber-300/80">{t("scan.pricesInBtc")}</span>}
+      {monitorAssets.length > 0 && (
+        <span className="text-emerald-400/80">{t("scan.watching", { list: monitorAssets.join(", ") })}</span>
+      )}
+      {/* v2.8 (WP29): collapsed Fear & Greed chip, spec §3 item 8. No request while collapsed. */}
+      <FearGreedToggle open={fngOpen} onToggle={() => setFngOpen(!fngOpen)} />
+    </>
+  );
   const officeFlag = useOfficeShellFlag();
   const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
   const officeIconId = useId();
@@ -1979,7 +2037,9 @@ export default function Home() {
       setTimeframe: (v) => { setDetailAsset(null); setTimeframe(v as TF); },
       setDataSource: (v) => { setDetailAsset(null); setDataSource(v as DataSource); },
       setQuote, setAssetClass: (v) => setAssetClass(v as AssetClassFilter), setUniverse: (n) => setUniverseLimit(n),
-      setCurrency: officeTodo, openRates: officeTodo, toggleFng: officeTodo, openRadar: officeTodo,
+      // Market (the stats strip's Fear & Greed chip, the Radar tab, the old Display currency select and Rate sources button)
+      setCurrency: (v) => setDisplayPref(v), openRates: () => setFxDialog(true), toggleFng: () => setFngOpen(!fngOpen),
+      openRadar: () => document.querySelector<HTMLElement>('[data-testid="radar-tab"]')?.click(),
       // Trade desk (the old header's Ledger, Paper and reversal-alert buttons)
       openLedger: () => setLedgerOpen(true), openPaper: () => setPaperOpen(true), openReversal: () => setAlertsOpen(true),
       setTheme: officeTodo, setLang: officeTodo, setMode: officeTodo, toggleExpand: officeTodo,
@@ -2031,6 +2091,7 @@ export default function Home() {
           <OfficeSlot id="saved">{savedControl}</OfficeSlot>
           <OfficeSlot id="inbox">{inboxControl}</OfficeSlot>
           <OfficeSlot id="profile">{profileControl}</OfficeSlot>
+          <OfficeSlot id="tabs"><div className="ct-stats">{statsItems}</div></OfficeSlot>
         </OfficeShellContext.Provider>
       )}
       {/* v2.12 (WP53): the scan progress line sits on the ribbon's bottom edge. */}
@@ -2041,6 +2102,8 @@ export default function Home() {
           )}
         </div>
       )}
+      {/* v2.12 (WP53): the context strip opens under the ribbon and pushes the list down, as under the old header. */}
+      {officeFlag && fngOpen && <div className="ct-context mx-auto w-full max-w-[1600px] shrink-0 px-3"><ContextStrip port={rsl.port} /></div>}
       {/* ----------------------------------------------------------------- *
        *  Header — deliberately dense.
        *
@@ -2213,59 +2276,7 @@ export default function Home() {
           {/* v2.8 (WP29, owner decision 16 Nov 2026): one wrapping row. The Fear & Greed chip is its last item (ms-auto); when the last line has no room
               it takes its own line (at most one line, about 20 px). No existing text is truncated or hidden by the chip. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-800/60 py-1 text-[11px] text-zinc-500">
-            <StatChip icon={<Activity className="h-3 w-3 text-zinc-400" />} label={t("stat.assets")} value={totals.total} />
-            <StatChip icon={<TrendingUp className="h-3 w-3 text-emerald-400" />} label={t("stat.bull")} value={totals.bull} sub={`${pct(totals.bull).toFixed(0)}%`} tone="emerald" />
-            <StatChip icon={<TrendingDown className="h-3 w-3 text-rose-400" />} label={t("stat.bear")} value={totals.bear} sub={`${pct(totals.bear).toFixed(0)}%`} tone="rose" />
-            <StatChip icon={<Minus className="h-3 w-3 text-zinc-400" />} label={t("stat.neutral")} value={totals.neutral} sub={`${pct(totals.neutral).toFixed(0)}%`} />
-            <StatChip icon={<RotateCcw className="h-3 w-3 text-amber-400" />} label={t("stat.rev")} value={`${totals.revUp}/${totals.revDown}`} tone="amber" />
-
-            <span className="hidden text-zinc-700 sm:inline">|</span>
-            <FullTitle data-testid="scan-telemetry" className="hidden truncate sm:inline">
-              <bdi className="text-zinc-300">{id.customer.shortName}</bdi>
-              <span className="mx-1.5 text-zinc-700">·</span>
-              <span className="text-zinc-400">{selectedSource.label}</span>
-              <span className="mx-1.5 text-zinc-700">·</span>
-              {t("scan.duration", { s: (scanStats.durationMs / 1000).toFixed(1) })}
-              <span className="mx-1.5 text-zinc-700">·</span>
-              <span className={scanStats.errors ? "text-amber-400" : ""}>{t("scan.errors", { n: scanStats.errors })}</span>
-              {scanStats.stale > 0 && (
-                <>
-                  <span className="mx-1.5 text-zinc-700">·</span>
-                  <span className="font-semibold text-rose-400">{t("scan.stale", { n: scanStats.stale })}</span>
-                </>
-              )}
-              {/* v2.8 (WP19): crypto pairs the liquidity floor left out of the score (Coins.ph shows its own note). */}
-              {liquidityNote && (
-                <>
-                  <span className="mx-1.5 text-zinc-700">·</span>
-                  <span data-testid="liquidity-note" title={scanMeta.thin.join(", ")}>{t("liq.thin", liquidityNote)}</span>
-                </>
-              )}
-              {/* v2.8 (WP26 final wave): pairs left out because their US$ volume is unknown (not "thin"). */}
-              {scanMeta.source === dataSource && (scanMeta.unknownVolume?.length ?? 0) > 0 && (
-                <>
-                  <span className="mx-1.5 text-zinc-700">·</span>
-                  <span data-testid="unknown-volume-note" title={scanMeta.unknownVolume?.join(", ")}>{t("liq.unknown", { n: scanMeta.unknownVolume?.length ?? 0 })}</span>
-                </>
-              )}
-              <span className="mx-1.5 text-zinc-700">·</span>
-              {lastUpdate ? t("scan.updated", { time: rsl.i18n.formatDate(lastUpdate, { timeStyle: "medium", hour12: false }) }) : "—"}
-              {scanStats.newestBarTime > 0 && (
-                <>
-                  <span className="mx-1.5 text-zinc-700">·</span>
-                  <span title={t("scan.barHint")}>
-                    {t("scan.bar", { time: rsl.i18n.formatDate(scanStats.newestBarTime, { timeStyle: "medium", hour12: false }) })}
-                  </span>
-                </>
-              )}
-            </FullTitle>
-            {/* v2.8 (WP26): Upbit BTC market — prices stay in BTC (never converted through fiat FX). */}
-            {pricesInBtc && <span data-testid="prices-in-btc" className="text-amber-300/80">{t("scan.pricesInBtc")}</span>}
-            {monitorAssets.length > 0 && (
-              <span className="text-emerald-400/80">{t("scan.watching", { list: monitorAssets.join(", ") })}</span>
-            )}
-            {/* v2.8 (WP29): collapsed Fear & Greed chip, spec §3 item 8. No request while collapsed. */}
-            <FearGreedToggle open={fngOpen} onToggle={() => setFngOpen(!fngOpen)} />
+            {statsItems}
           </div>
           {/* The header is not sticky (a shrink-0 block above the list), so the open panel pushes the list down and never covers it; it scrolls inside 15 vh on a phone, 55 vh from the sm breakpoint. */}
           {/* v2.11 (WP49): one switch opens the context strip — Fear & Greed at half the row beside Market dominance from 1024 px, a two-card swipe below. Context only. */}
