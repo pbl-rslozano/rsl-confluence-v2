@@ -500,7 +500,7 @@ async function osShowTab(p, id) {
 }
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-9, OS-10, OS-11, OS-12, OS-14, OS-15 */
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-9, OS-10, OS-11, OS-12, OS-14, OS-15 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -936,6 +936,76 @@ async function checkOsApp(browser) {
     record("OS-15", "Shell (flag on): while the File page shows, R, F1 and ? open nothing behind it; Esc closes it and focus returns to the File tab; after a ribbon menu was opened and closed, R toggles the radar panel again",
       !behind.radar && behind.help === 0 && back.hidden && back.focus === "oFileTab" && rOn && rOff, { behind, back, rOn, rOff });
   } catch (e) { fail("OS-10", "Shell File page", e); fail("OS-11", "Shell dialogs from the File page", e); fail("OS-15", "Shell keys with the File page", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-4 (app): phone layout at 390 × 844 and 820 × 1180 with touch (flag on).
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    const mock = {};
+    try {
+      o = await osContext(browser, { viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 640 }, mock);
+      await osFlag(o.c);
+      const p = await osPage(o.c, o.st);
+      await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+      await p.waitForTimeout(400);
+      const layout = await p.evaluate(() => {
+        const vis = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && st.display !== "none"; };
+        const small = [...document.querySelectorAll("#office button, #office input, #office a, #status button, #status a")].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 47.5 || (e.tagName !== "INPUT" && r.width < 47.5); }).map((e) => `${(e.getAttribute("aria-label") || e.textContent || e.tagName).trim().slice(0, 18)}:${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+        const tl = document.querySelector("#office .o-tl").getBoundingClientRect();
+        const tabsIn = [...document.querySelectorAll("#office [role=tab]"), document.getElementById("oFileTab")].every((t) => { const r = t.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= tl.top - 1 && r.bottom <= tl.bottom + 1; });
+        const quick = ["refresh", "auto", "reversal", "ledger", "paper"].map((k) => document.querySelector(`[data-testid="quick-${k}"]`));
+        const stats = document.querySelector("#office .ct-stats").getBoundingClientRect();
+        const quickOk = quick.every((b) => b && vis(b) && b.getBoundingClientRect().top >= tl.bottom - 1) && stats.top >= tl.bottom - 1;
+        const name = document.querySelector("#office .rsl-brand-host .rsl-name");
+        return { small: small.slice(0, 8), tabsIn, quickOk, nameOneLine: name && name.getBoundingClientRect().height < 30, lang: !!document.querySelector('#office .o-title button[aria-haspopup="listbox"]'), sideways: document.documentElement.scrollWidth > innerWidth + 1, officeH: Math.round(document.getElementById("office").getBoundingClientRect().height) };
+      });
+      // Home › Find pop-up: Filter and Watch, Tab between them, Watchlists popover from it (a click inside keeps the pop-up).
+      const findPop = p.locator('#oBody [data-g="2"] [data-pop]');
+      const findIsPop = await findPop.isVisible();
+      if (findIsPop) await findPop.click();
+      const root = findIsPop ? "#oMenu" : "#oBody";
+      await p.locator(`${root} [data-slot="filter"] input`).click();
+      await p.keyboard.press("Tab");
+      const tabToWatch = await p.evaluate(() => !!document.activeElement?.closest('[data-slot="watch"]'));
+      await p.locator(`${root} button[aria-label="Watchlists"]`).click();
+      const sec = p.locator('section[aria-label="Watchlists"]');
+      await sec.waitFor({ timeout: 5000 });
+      const centre = (s) => p.locator(`section[aria-label="${s}"]`).evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); });
+      const wlTop = await centre("Watchlists");
+      await sec.locator("input").first().click();
+      const popKept = !findIsPop || (await p.evaluate(() => !document.getElementById("oMenu").hidden));
+      await p.keyboard.press("Escape");
+      await p.keyboard.press("Escape");
+      // Alerts and Scoring pop-ups (Trade desk).
+      await osShowTab(p, "desk");
+      const opened = {};
+      for (const [g, btn, region] of [[1, "Alert inbox", "Alert inbox"], [2, /^Scoring profile · /, "Scoring profile editor"]]) {
+        const pop = p.locator(`#oBody [data-g="${g}"] [data-pop]`);
+        const isPop = await pop.isVisible();
+        if (isPop) await pop.click();
+        await p.locator(isPop ? "#oMenu" : "#oBody").getByRole("button", { name: btn, exact: typeof btn === "string" }).click();
+        await p.locator(`section[aria-label="${region}"]`).waitFor({ timeout: 5000 });
+        opened[region] = await centre(region);
+        await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
+        await p.waitForTimeout(200);
+      }
+      // A scan ends (one refresh() from loading) while typing in Filter inside the Find pop-up.
+      await osShowTab(p, "home");
+      let release;
+      mock.holdKlines = new Promise((r) => { release = r; });
+      await p.getByTestId("quick-refresh").click();
+      await p.waitForFunction(() => document.querySelector('[data-testid="quick-refresh"]')?.disabled === true, null, { timeout: 10000 });
+      if (findIsPop) await findPop.click();
+      const filter = p.locator(`${root} [data-slot="filter"] input`);
+      await filter.fill("");
+      await filter.click();
+      await p.keyboard.type("bt");
+      delete mock.holdKlines; release();
+      await p.waitForFunction(() => document.querySelector('[data-testid="quick-refresh"]')?.disabled === false, null, { timeout: 20000 });
+      await p.keyboard.type("c");
+      const typed = await p.evaluate(() => { const i = document.querySelector('[data-slot="filter"] input'); return { v: i?.value, focus: document.activeElement === i }; });
+      record("OS-4", `Shell phone layout at ${w} px (flag on, touch): every control in the title bar, tabs, ribbon, pop-ups and status bar ≥ 48 px; the five quick buttons (Refresh, Auto, alerts, Ledger, Paper) on the tab row's second line with the stats; every tab on the first line; Find's pop-up reaches Filter and Watch (Tab moves between them) and Watchlists (a click inside keeps the pop-up); Watchlists, Alert inbox and Scoring profile open fully on top; typing in Filter while a scan ends keeps every key; the brand name on one line, the language menu present; no sideways page scroll`,
+        layout.small.length === 0 && layout.tabsIn && layout.quickOk && layout.nameOneLine && layout.lang && !layout.sideways && tabToWatch && wlTop && popKept && Object.values(opened).every(Boolean) && typed.v === "btc" && typed.focus,
+        { layout, findIsPop, tabToWatch, wlTop, popKept, opened, typed });
+    } catch (e) { fail("OS-4", `Shell phone layout at ${w} px`, e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

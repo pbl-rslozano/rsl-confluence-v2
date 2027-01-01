@@ -43,7 +43,7 @@ and an acceptance suite tied to today's header.
     `--o-file-b:#4338CA` (spec "Look").
 
 ## Acceptance changes
-Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture), OS-2 (app case), OS-5 (title and status bar), OS-6 (Home), OS-7 (Trade desk), OS-8 (Market and stats), OS-9 (display modes), OS-10, OS-11, OS-15 (File page), OS-12 (fonts and requests), OS-14 (Expand list and the ribbon store).
+Every changed assertion is listed here (R14: none removed). New checks: OS-1 … OS-4 (kit fixture), OS-2 (app case), OS-5 (title and status bar), OS-6 (Home), OS-7 (Trade desk), OS-8 (Market and stats), OS-9 (display modes), OS-10, OS-11, OS-15 (File page), OS-4 (app: phone layout), OS-12 (fonts and requests), OS-14 (Expand list and the ribbon store).
 
 | ID | Old assertion | New assertion | Reason |
 |---|---|---|---|

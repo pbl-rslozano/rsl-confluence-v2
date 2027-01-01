@@ -420,6 +420,8 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
   #office .o-tabs { flex-wrap: wrap; height: auto; min-height: 32px; }
   #office .o-tabs .o-tl { min-height: 32px; }
   #office .ct-stats { order: 3; flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 2px; padding-block: 2px; }
+  /* A line break after the tab list: everything ordered after it (stats, phone quick row) starts the second line. */
+  #office .o-tabs::before { content: ""; order: 2; flex-basis: 100%; height: 0; }
 }
 /* File page bodies (Info and About pages, office-ribbon.ts). */
 #oFile .ct-file-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 16px; }
@@ -431,3 +433,25 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 #oFile .ct-file-brand { font: 600 20px/28px var(--o-font-display); margin: 8px 0 0; }
 #oFile .ct-file-build { margin: 0 0 16px; color: var(--o-muted); }
 #oFile .ct-file-credit { margin-top: 24px; color: var(--o-muted); }
+/* Phones (below 861 px, spec call 4): 48 px targets, a compact title bar, the quick row with the stats on the tab row's
+   second line (the whole tab list stays on the first). */
+@media (max-width: 860.98px) {
+  #office .o-c, #office .o-gp, #office .o-tabs button, #office .o-x, #office .o-reveal, #oMenu .o-m, .o-tbtn,
+  #office [data-slot] button, #office [data-slot] input, #oMenu [data-slot] button, #oMenu [data-slot] input, #oMenu .o-c { min-height: 48px; }
+  #office .o-c, #office .o-gp, #office .o-tabs button, #office .o-x, #oMenu .o-m, .o-tbtn, #office [data-slot] button, #oMenu [data-slot] button, #oMenu .o-c { min-width: 48px; }
+  #office .o-reveal { height: 48px; }
+  #office.single .o-rb { height: auto; min-height: 56px; }
+  #office .o-title { height: auto; min-height: 52px; gap: 8px; }
+  #office .o-title .rsl-brand-host .rsl-meta, #office .o-title [data-slot="ws"], #office .o-title .rsl-holo-chip bdi { display: none; }
+  #office .o-title [data-slot="lang"] button[aria-haspopup="listbox"] { width: 48px; height: 48px; justify-content: center; padding: 0; }
+  #office .o-title [data-slot="lang"] button[aria-haspopup="listbox"] svg.lucide-languages { display: none; }
+  #office .o-title .rsl-holo-chip { height: 48px; min-width: 48px; justify-content: center; }
+  #office .o-title .o-doc { flex: 1; }
+  #office .ct-quick { order: 3; display: flex; flex: none; gap: 4px; align-items: center; padding-block: 2px; }
+  #office .ct-quick button { display: inline-grid; place-items: center; position: relative; border: 1px solid var(--o-line); border-radius: var(--o-r); background: var(--o-panel); color: var(--o-text); }
+  #office .ct-quick button[aria-pressed="true"] { background: color-mix(in srgb, var(--o-accent) 20%, transparent); }
+  #office .ct-quick button:disabled { opacity: .5; }
+  #office .ct-quick-count { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 16px; border-radius: 8px; background: #f59e0b; color: #000; font-size: 12px; line-height: 16px; }
+  /* The stats share the second line with the quick row: one line that scrolls sideways when it is longer. */
+  #office .ct-stats { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; }
+}

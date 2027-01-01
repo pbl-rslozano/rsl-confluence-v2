@@ -2120,7 +2120,26 @@ export default function Home() {
           <OfficeSlot id="saved">{savedControl}</OfficeSlot>
           <OfficeSlot id="inbox">{inboxControl}</OfficeSlot>
           <OfficeSlot id="profile">{profileControl}</OfficeSlot>
-          <OfficeSlot id="tabs"><div className="ct-stats">{statsItems}</div></OfficeSlot>
+          <OfficeSlot id="tabs">
+            {/* v2.12 (WP53, spec call 4): on phones the commands today's phone header showed directly stay one tap away. */}
+            {officeNarrow && (
+              <div className="ct-quick" role="group" aria-label={t("shell.tab.home")}>
+                <button type="button" data-testid="quick-refresh" aria-label={t("ctl.refresh")} title={t("ctl.refresh")} disabled={loading}
+                  onClick={() => void load(timeframe, dataSource, monitorAssets, universeLimit, assetClass, quote)}>
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+                </button>
+                <button type="button" data-testid="quick-auto" aria-label={autoRefresh ? t("ctl.auto") : t("ctl.manual")} aria-pressed={autoRefresh} title={autoRefresh ? t("ctl.auto") : t("ctl.manual")}
+                  onClick={() => setAutoRefresh((v) => !v)}><Zap className="h-4 w-4" aria-hidden="true" /></button>
+                <button type="button" data-testid="quick-reversal" aria-label={t("ctl.alerts", { count: reversalAlert.length })} title={t("ctl.alerts", { count: reversalAlert.length })}
+                  onClick={() => setAlertsOpen(true)}><Bell className="h-4 w-4" aria-hidden="true" />{reversalAlert.length > 0 && <span className="ct-quick-count">{reversalAlert.length}</span>}</button>
+                <button type="button" data-testid="quick-ledger" aria-label={`${t("ctl.ledgerShort")} — ${t("ctl.ledger")}`} title={t("ctl.ledger")}
+                  onClick={() => setLedgerOpen(true)}><BarChart3 className="h-4 w-4" aria-hidden="true" /></button>
+                <button type="button" data-testid="quick-paper" aria-label={`${t("paper.toolbar")} — ${t("paper.title")}`} title={t("paper.banner")}
+                  onClick={() => setPaperOpen(true)}><FlaskConical className="h-4 w-4" aria-hidden="true" /></button>
+              </div>
+            )}
+            <div className="ct-stats">{statsItems}</div>
+          </OfficeSlot>
         </OfficeShellContext.Provider>
       )}
       {/* v2.12 (WP53): the scan progress line sits on the ribbon's bottom edge. */}
