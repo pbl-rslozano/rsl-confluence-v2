@@ -26,6 +26,8 @@ export interface RibbonState {
   mode: Mode; line: Line; narrow: boolean;
   /** File page (Info and About pages): workspace name, build stamp ("2.12.0 (build …)") and the contact link. */
   workspace: string; build: string; contactHref: string;
+  /** File › About page logo (inline SVG from app-icon.ts; ids unique on the page). */
+  aboutIconSvg?: string;
 }
 export interface RibbonActions {
   refresh(): void; toggleAuto(): void;
@@ -176,7 +178,7 @@ export function buildRibbon(get: Get): { tabs: OfficeTab[]; filePages: OfficeFil
     page("help", "help", () => A().openHelp()),
     page("settings", "settings", () => A().openAbout("top")),
     page("languages", "globe", () => A().openAbout("languages")),
-    { id: "about", icon: "info", end: 1, get label() { return t("shell.file.about"); }, render: (el) => { el.innerHTML = aboutPageHtml(S(), t, escHtml, ""); act(el); } },
+    { id: "about", icon: "info", end: 1, get label() { return t("shell.file.about"); }, render: (el) => { el.innerHTML = aboutPageHtml(S(), t, escHtml, S().aboutIconSvg ?? ""); act(el); } },
   ];
   return { tabs, filePages };
 }

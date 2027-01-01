@@ -421,3 +421,13 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
   #office .o-tabs .o-tl { min-height: 32px; }
   #office .ct-stats { order: 3; flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 2px; padding-block: 2px; }
 }
+/* File page bodies (Info and About pages, office-ribbon.ts). */
+#oFile .ct-file-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 16px; }
+#oFile .ct-file-facts dt { color: var(--o-muted); }
+#oFile .ct-file-facts dd { margin: 0; }
+#oFile .ct-file-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#oFile .o-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--o-text); }
+#oFile .ct-file-icon svg { display: block; width: 72px; height: 72px; }
+#oFile .ct-file-brand { font: 600 20px/28px var(--o-font-display); margin: 8px 0 0; }
+#oFile .ct-file-build { margin: 0 0 16px; color: var(--o-muted); }
+#oFile .ct-file-credit { margin-top: 24px; color: var(--o-muted); }

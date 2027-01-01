@@ -53,7 +53,9 @@ import { AboutDialog } from "@/rsl/components/AboutDialog";
 import { StatusFooter } from "@/rsl/components/StatusFooter";
 import { UpdateNotice } from "@/rsl/components/UpdateNotice";
 import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeMode, useOfficeShell, useOfficeShellFlag } from "@/components/office-shell";
-import type { RibbonActions, RibbonState } from "@/lib/office-ribbon";
+import { menuAboutSection, type AboutSection, type RibbonActions, type RibbonState } from "@/lib/office-ribbon";
+import { requestTour } from "@/lib/tour-state";
+import { requestHowScoring } from "@/lib/how-scoring-request";
 import type { OfficeShellApi } from "@/lib/office-kit";
 import { expandTarget, readRibbonCfg } from "@/lib/office-ribbon-store";
 import { appIconSvg } from "@/lib/app-icon";
@@ -590,11 +592,15 @@ export default function Home() {
   const rsl = useRsl();
   const { t, id } = rsl;
   const [aboutOpen, setAboutOpen] = useState(false);
+  // v2.12 (WP53): About opens at a section (File page entries, desktop menu, workspace chip); set by openAbout below.
+  const [aboutSection, setAboutSection] = useState<AboutSection | null>(null);
+  const openAboutRef = useRef<(s: AboutSection) => void>((s) => { setAboutSection(s); setAboutOpen(true); });
   const loadRef = useRef<() => void>(() => undefined);
   // v2.7 (review #2): what the header currently asks for; detail-sheet actions compare their row with it.
   const currentScanRef = useRef<{ source: DataSource; tf: string }>({ source: DEFAULT_APP_PREFERENCES.dataSource, tf: DEFAULT_APP_PREFERENCES.timeframe });
   useEffect(() => rsl.onMenuAction((menuId) => {
-    if (menuId === "about" || menuId === "settings" || menuId.startsWith("backup.")) setAboutOpen(true);
+    const aboutAt = menuAboutSection(menuId); // about, settings, backup.* open About (at their section; the File page closes first)
+    if (aboutAt) openAboutRef.current(aboutAt);
     if (menuId === "help") requestHelp({ source: "menu" }); // v2.11 minors (M-7): the Help Centre applies the F1 rule
     else if (menuId === "refresh") loadRef.current();
     else if (menuId === "contact") rsl.openExternal(contactMailto({ name: APP.name }, APP.contactSubject));
@@ -771,6 +777,7 @@ export default function Home() {
   }), [ledgerStore, paperStore, rsl.port, rsl.audit, providerLink, cloudStart]);
   const onAboutOpenChange = useCallback((o: boolean) => {
     setAboutOpen(o);
+    if (!o) setAboutSection(null);
     if (!o) setCloudStart({ open: false, notice: null });
   }, []);
   /** Stored-history length per series, so a scan asks for 1,000 bars only when the engine window is not yet covered. */
@@ -2015,7 +2022,6 @@ export default function Home() {
   const officeIconId = useId();
   // The shell api and the Expand-list toggle, for the ribbon's actions (both are defined below the getter).
   const officeRef = useRef<{ shell: OfficeShellApi | null; toggleExpand: () => void }>({ shell: null, toggleExpand: () => undefined });
-  const officeTodo = () => undefined; // commands wired tab by tab (plan Tasks 5–9)
   const officeGet = (): { s: RibbonState; a: RibbonActions; t: typeof t } => {
     let store: Storage | null = null;
     try { store = window.localStorage; } catch { /* storage blocked */ }
@@ -2032,6 +2038,7 @@ export default function Home() {
       reversalCount: reversalAlert.length,
       mode: officeModeNow(), line: readRibbonCfg(store).line, narrow: officeNarrow,
       workspace: id.customer.shortName, build: `${APP.version} (build ${APP.build})`, contactHref: contactMailto({ name: APP.name }, APP.contactSubject),
+      aboutIconSvg: appIconSvg(`${officeIconId}-about`),
     };
     const a: RibbonActions = {
       // Home (the same calls as the old header's selects, Refresh and Auto buttons)
@@ -2048,7 +2055,11 @@ export default function Home() {
       // View (the old theme radios/cycle button, the language menu, the kit's display options, the list toolbar's Expand list)
       setTheme: (pref) => applyBackground(toStoredBackground(pref)), setLang: (code) => void rsl.setLang(code),
       setMode: (m) => officeRef.current.shell?.setMode(m), toggleExpand: () => officeRef.current.toggleExpand(),
-      openAbout: officeTodo, openPrivateApi: officeTodo, openHelp: officeTodo, openTour: officeTodo, openHowScoring: officeTodo,
+      // File page (each closes the File page first, then calls the handler the old header / About button called)
+      openAbout: (sec) => openAboutRef.current(sec), openPrivateApi: () => { officeRef.current.shell?.openFile(); setPrivateApiOpen(true); },
+      openHelp: () => { officeRef.current.shell?.openFile(); requestHelp({ returnTo: document.getElementById("oFileTab") }); },
+      openTour: () => { officeRef.current.shell?.openFile(); requestTour(document.getElementById("oFileTab")); },
+      openHowScoring: () => { officeRef.current.shell?.openFile(); requestHowScoring(document.getElementById("oFileTab")); },
     };
     return { s, a, t };
   };
@@ -2056,6 +2067,8 @@ export default function Home() {
   const shell = useOfficeShell(officeGet, [loading, profileReady, autoRefresh, themePref, rsl.lang, rsl.showDrafts, reversalAlert.length, timeframe, dataSource, quote, assetClass, universeLimit, displayPref, fngOpen, officeNarrow], officeFlag);
   // v2.12 (WP53, spec call 7): with the shell, Expand list is the kit's full-screen mode ("auto"): the list-toolbar button and
   // View › Expand list switch to it and back to the mode it left (kept in rsl-ct-ribbon); the kit's own menu counts too.
+  const openAbout = (section: AboutSection) => { shell?.openFile(); setAboutSection(section); setAboutOpen(true); };
+  useEffect(() => { openAboutRef.current = openAbout; });
   const officeMode = useOfficeMode(shell);
   const listExpanded = officeFlag ? officeMode === "auto" : listExpandedOld;
   const toggleListExpanded = () => {
@@ -2099,7 +2112,7 @@ export default function Home() {
           <OfficeSlot id="icon"><span className="ct-app-icon" dangerouslySetInnerHTML={{ __html: appIconSvg(officeIconId) }} /></OfficeSlot>
           <OfficeSlot id="brand"><BrandBlock /><h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1></OfficeSlot>
           <OfficeSlot id="ws"><bdi>{id.customer.shortName}</bdi></OfficeSlot>
-          <OfficeSlot id="chip"><CustomerChip onClick={() => setAboutOpen(true)} /></OfficeSlot>
+          <OfficeSlot id="chip"><CustomerChip onClick={() => openAbout("identity")} /></OfficeSlot>
           <OfficeSlot id="lang"><LanguageMenu /></OfficeSlot>
           <OfficeSlot id="filter">{filterControl}</OfficeSlot>
           <OfficeSlot id="watch"><div className="ct-slot-row">{watchControl}</div></OfficeSlot>
@@ -2663,7 +2676,7 @@ export default function Home() {
         <StatusFooter>{statusItems}</StatusFooter>
       </footer>
       )}
-      <AboutDialog open={aboutOpen} onOpenChange={onAboutOpenChange} cloudBackup={cloudBackup} />
+      <AboutDialog open={aboutOpen} onOpenChange={onAboutOpenChange} cloudBackup={cloudBackup} section={aboutSection} />
       {/* v2.10 (WP40): the guided tour — offered once after the first-run wizard, and from About → Take the tour. */}
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}
         venueState={health && health.source === scanSrc ? health.state : null} alertRules={alertRules.rules.length} forwardTests={forward.tests.length} t={t} formatDate={rsl.i18n.formatDate} />

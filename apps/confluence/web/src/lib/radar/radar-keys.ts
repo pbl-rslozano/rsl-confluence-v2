@@ -9,8 +9,9 @@ interface ElementLike {
 }
 
 const EDITABLE_ROLES = '[contenteditable=""],[contenteditable="true"],[role="textbox"],[role="combobox"],[role="listbox"],[role="option"],[role="searchbox"],[role="menu"],[role="menuitem"]';
-/** Any other open overlay: a dialog (not the radar itself), an alert dialog or a menu. */
-export const OTHER_OVERLAY = '[role="dialog"]:not([data-testid="radar-panel"]), [role="alertdialog"], [role="menu"]';
+/** Any other open overlay: a dialog (not the radar itself), an alert dialog, an open menu or the shell's File page.
+ *  v2.12 (WP53): the shell kit leaves role="menu" on its hidden #oMenu after a menu closes, so only a shown menu counts. */
+export const OTHER_OVERLAY = '[role="dialog"]:not([data-testid="radar-panel"]), [role="alertdialog"], [role="menu"]:not([hidden]), #oFile:not([hidden])';
 
 /** An element the user types into (or picks from by letter): the R key must not toggle the panel there. */
 export function isEditableTarget(target: unknown): boolean {

@@ -61,6 +61,11 @@ ok("bars is whole only", sanitizeThresholds({ breakAwayBars: 2.5 }).breakAwayBar
   ok("ignored in an input, or when the focus is in one", !shouldToggleRadar({ key: "r", target: el("INPUT") }, doc()) && !shouldToggleRadar({ key: "r", target: el("BODY") }, doc({ activeElement: el("TEXTAREA") })));
   ok("ignored with a modifier, a repeat or a handled event", ["ctrlKey", "metaKey", "altKey", "repeat", "defaultPrevented"].every((m) => !shouldToggleRadar({ key: "r", [m]: true, target: el("BODY") }, doc())));
   ok("ignored while another dialog, alert dialog or menu is open", !shouldToggleRadar({ key: "r", target: el("BODY") }, doc({ querySelector: () => ({}) })));
+  // v2.12 (WP53): a selector list matcher — the document "has" exactly the nodes matching `present`.
+  const has = (...present) => doc({ querySelector: (sel) => (sel.split(",").map((x) => x.trim()).some((x) => present.includes(x)) ? {} : null) });
+  ok("File page blocks R", shouldToggleRadar({ key: "r", target: el("BODY") }, has("#oFile:not([hidden])")) === false);
+  ok("hidden kit menu does not block R", shouldToggleRadar({ key: "r", target: el("BODY") }, has('[role="menu"]')) === true);
+  ok("an open kit menu still blocks R", shouldToggleRadar({ key: "r", target: el("BODY") }, has('[role="menu"]:not([hidden])')) === false);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

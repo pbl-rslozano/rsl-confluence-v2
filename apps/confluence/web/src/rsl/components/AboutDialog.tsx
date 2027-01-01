@@ -38,7 +38,10 @@ import { requestHowScoring } from "@/lib/how-scoring-request";
 
 const STAMP_APP = { name: APP.name, version: APP.version, year: APP.year, build: APP.build };
 
-export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean; onOpenChange: (o: boolean) => void; cloudBackup?: CloudBackupProps }) {
+/** v2.12 (WP53): the section About opens at (File page entries, desktop menu items, workspace chip); "top" scrolls nowhere. */
+export type AboutSection = "top" | "identity" | "help" | "backup" | "cloud" | "updates" | "languages" | "coffee" | "licences" | "thanks";
+
+export function AboutDialog({ open, onOpenChange, cloudBackup, section = null }: { open: boolean; onOpenChange: (o: boolean) => void; cloudBackup?: CloudBackupProps; section?: AboutSection | null }) {
   // v2.10 (WP40): "Take the tour" opens the tour once About has closed; the tour's Esc / Close then returns focus to
   // the control that opened About.
   const tourNext = useRef<{ opener: HTMLElement | null; page?: "tour" | "scoring" | "help" } | null>(null);
@@ -53,13 +56,13 @@ export function AboutDialog({ open, onOpenChange, cloudBackup }: { open: boolean
           window.setTimeout(() => (next.page === "scoring" ? requestHowScoring(next.opener) : next.page === "help" ? requestHelp({ returnTo: next.opener }) : requestTour(next.opener)), 0);
         }}>
         {/* Mounted only while open, so every opening starts from fresh state. */}
-        {open && <AboutBody cloudBackup={cloudBackup} onTour={(opener, page) => { tourNext.current = { opener, page }; onOpenChange(false); }} />}
+        {open && <AboutBody cloudBackup={cloudBackup} section={section} onTour={(opener, page) => { tourNext.current = { opener, page }; onOpenChange(false); }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; onTour: (opener: HTMLElement | null, page?: "tour" | "scoring" | "help") => void }) {
+function AboutBody({ cloudBackup, section, onTour }: { cloudBackup?: CloudBackupProps; section: AboutSection | null; onTour: (opener: HTMLElement | null, page?: "tour" | "scoring" | "help") => void }) {
   const rsl = useRsl();
   // The control that opened About (focused before the dialog moves focus inside).
   const [opener] = useState<HTMLElement | null>(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
@@ -71,6 +74,19 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
   const [draft, setDraft] = useState<Identity>(id);
   const [pendingRestore, setPendingRestore] = useState<unknown>(null);
   const [errors, setErrors] = useState<string[]>([]);
+
+  // v2.12 (WP53): open at the asked section — scrolled to its top, a collapsed one expanded.
+  useEffect(() => {
+    if (!section || section === "top") return;
+    const el = document.querySelector<HTMLElement>(`[data-about-section="${section}"]`);
+    if (!el) return;
+    const d = el.matches("details") ? (el as HTMLDetailsElement) : el.querySelector("details");
+    if (d && !d.open) d.open = true;
+    el.scrollIntoView({ block: "start" });
+  }, [section]);
+  // The restore confirmation takes the focus when it appears (it is an alert dialog inside About).
+  const confirmBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (pendingRestoreShown(confirmBox.current)) confirmBox.current!.focus(); });
 
   useEffect(() => {
     void audit.verify().then(setVerify);
@@ -160,7 +176,7 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
           <div className={row}><span className="text-zinc-400">{t("about.commit")}</span><span data-testid="about-commit" className="select-all font-mono text-xs" dir="ltr">{BUILD_COMMIT}</span></div>
         </div>
 
-        <section className="pt-2">
+        <section className="pt-2" data-about-section="identity">
           <h3 className="mb-2 text-sm font-semibold">{t("about.identity")}</h3>
           {editing ? (
             <div className="space-y-3">
@@ -176,7 +192,7 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
           )}
         </section>
 
-        <section className="pt-3" data-testid="about-help">
+        <section className="pt-3" data-testid="about-help" data-about-section="help">
           <h3 className="mb-2 text-sm font-semibold">{t("about.help")}</h3>
           <div className="flex flex-wrap gap-2">
             <button type="button" data-testid="help-about-open" className={btn} onClick={() => onTour(opener, "help")}>{t("help.open")}</button>
@@ -185,10 +201,10 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
           </div>
         </section>
 
-        <section className="pt-3">
+        <section className="pt-3" data-about-section="backup">
           <h3 className="mb-2 text-sm font-semibold">{t("about.backup")}</h3>
           {pendingRestore ? (
-            <div role="alertdialog" aria-label={t("about.restore")} className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+            <div ref={confirmBox} tabIndex={-1} data-pending="1" role="alertdialog" aria-label={t("about.restore")} className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
               <p>{t("about.restoreConfirm")}</p>
               <div className="flex gap-2"><button type="button" className={btn} onClick={() => void confirmRestore()}>{t("about.restore")}</button><button type="button" className={btn} onClick={() => setPendingRestore(null)}>{t("wiz.back")}</button></div>
             </div>
@@ -202,11 +218,11 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
         </section>
 
         {/* v2.8 (WP28): collapsed; its body mounts only while open, so at rest nothing is computed or requested. */}
-        {cloudBackup && <CloudBackupSection {...cloudBackup} />}
+        {cloudBackup && <div data-about-section="cloud"><CloudBackupSection {...cloudBackup} startOpen={cloudBackup.startOpen || section === "cloud"} /></div>}
 
-        <UpdatesSection btn={btn} />
+        <div data-about-section="updates"><UpdatesSection btn={btn} /></div>
 
-        <section className="pt-3">
+        <section className="pt-3" data-about-section="languages">
           <h3 className="mb-2 text-sm font-semibold">{t("about.languages")}</h3>
           {/* v2.9 (owner, 5 Dec 2026): uncertified languages are hidden unless this per-device switch is on. */}
           <label className="mb-1 flex items-center gap-2 text-xs">
@@ -236,10 +252,10 @@ function AboutBody({ cloudBackup, onTour }: { cloudBackup?: CloudBackupProps; on
           </ul>
         </section>
 
-        <CoffeeSection />
+        <div data-about-section="coffee"><CoffeeSection /></div>
 
-        <LicencesSection />
-        <ThanksSection />
+        <div data-about-section="licences"><LicencesSection /></div>
+        <div data-about-section="thanks"><ThanksSection /></div>
 
         <footer className="mt-4 space-y-1 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
           <p>
@@ -351,4 +367,11 @@ function UpdatesSection({ btn }: { btn: string }) {
       <p className="mt-1 text-xs text-zinc-400">{t("about.updatesNote")}</p>
     </section>
   );
+}
+
+/** The restore confirmation is shown and does not hold the focus yet (focus it once, when it appears). */
+function pendingRestoreShown(el: HTMLDivElement | null): boolean {
+  if (!el || el.dataset.focused) return false;
+  el.dataset.focused = "1";
+  return true;
 }

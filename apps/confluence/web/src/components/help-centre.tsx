@@ -35,7 +35,8 @@ export function HelpCentre() {
   const isOpen = useRef(false);
   useEffect(() => { isOpen.current = !!req; }, [req]);
   const focused = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
-  const dialogOpen = () => !!document.querySelector('[role="dialog"],[role="alertdialog"]');
+  // v2.12 (WP53): the shell's File page (z-70, over the page) counts as an open dialog, so F1 / ? open nothing behind it.
+  const dialogOpen = () => !!document.querySelector('[role="dialog"],[role="alertdialog"],#oFile:not([hidden])');
   // v2.11 minors (M-7): the desktop menu's "User manual" follows the same rule as F1 (helpKeyAction).
   useEffect(() => onHelpRequest((r) => {
     if (r.source === "menu" && helpKeyAction({ key: "F1", editable: typing(document.activeElement), dialogOpen: dialogOpen(), helpOpen: isOpen.current, source: "menu" }) !== "open") return;

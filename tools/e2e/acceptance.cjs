@@ -500,7 +500,7 @@ async function osShowTab(p, id) {
 }
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-9, OS-12, OS-14 */
+/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-9, OS-10, OS-11, OS-12, OS-14, OS-15 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -855,6 +855,87 @@ async function checkOsApp(browser) {
       legacy.cls.split(" ").includes("auto") && legacy.legacy === null && legacy.listRefresh && garbage.split(" ").includes("full") && garbage.split(" ").includes("single") && langs.length === 1 && langs[0] === "English",
       { legacy, garbage, langs });
   } catch (e) { fail("OS-14", "Shell ribbon store", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-10: File page entries; OS-11: dialogs from the File page are visible and focused, Esc closes only the dialog; OS-15: keys while the File page shows (flag on).
+  try {
+    o = await osContext(browser);
+    await osFlag(o.c);
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    const fileShown = () => p.evaluate(() => !document.getElementById("oFile").hidden);
+    const entry = async (id, check) => {
+      await p.locator("#oFileTab").click();
+      await p.locator("#oFile:not([hidden])").waitFor({ timeout: 5000 });
+      await p.locator(`#oFile [data-file="${id}"]`).click();
+      const d = p.getByRole("dialog").first();
+      await d.waitFor({ timeout: 10000 });
+      await p.waitForTimeout(400);
+      const r = { closed: !(await fileShown()), ok: await check(d) };
+      await p.keyboard.press("Escape");
+      await d.waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+      await p.waitForTimeout(200);
+      return r;
+    };
+    const inView = (sel) => async () => p.evaluate((s) => { const el = document.querySelector(s); const dlg = el?.closest('[role="dialog"]'); if (!el || !dlg) return false; const a = el.getBoundingClientRect(), b = dlg.getBoundingClientRect(); return a.top >= b.top - 2 && a.top < b.bottom; }, sel);
+    const got = {
+      identity: await entry("identity", inView('[data-about-section="identity"]')),
+      backup: await entry("backup", inView('[data-about-section="backup"]')),
+      cloud: await entry("cloud", async () => (await inView('[data-about-section="cloud"]')()) && p.evaluate(() => !!document.querySelector('[data-testid="about-cloud-backup"]')?.open)),
+      help: await entry("help", async () => (await p.getByTestId("help-centre").count()) === 1),
+      settings: await entry("settings", async () => (await p.getByRole("dialog", { name: "About" }).count()) === 1),
+      languages: await entry("languages", async () => p.getByTestId("draft-langs").isVisible()),
+      api: await entry("api", async (d) => /Private API/i.test((await d.textContent()) || "")),
+    };
+    record("OS-10", "Shell File page (flag on): every entry opens its target with the File page closed first — Workspace identity, Backup and Cloud backup (expanded) open About at their section, Help the Help Centre, Settings About, Languages the draft-languages switch, Private API its dialog",
+      Object.values(got).every((x) => x.closed && x.ok), got);
+    // OS-11
+    await p.locator("#oFileTab").click();
+    await p.locator('#oFile [data-file="backup"]').click();
+    await p.getByRole("dialog", { name: "About" }).waitFor({ timeout: 10000 });
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Export backup" }).click()]);
+    const bakPath = path.join(OUT, "os11-" + dl.suggestedFilename());
+    await dl.saveAs(bakPath);
+    const fc = p.waitForEvent("filechooser");
+    await p.getByRole("button", { name: "Restore backup" }).click();
+    await (await fc).setFiles(bakPath);
+    const alert = p.getByRole("alertdialog");
+    await alert.waitFor({ timeout: 5000 });
+    await p.waitForTimeout(300);
+    const seen = (sel) => p.evaluate((s) => { const el = document.querySelector(s); if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { inView: b.top >= 0 && b.bottom <= innerHeight, onTop: el.contains(hit), focus: el.contains(document.activeElement) }; }, sel);
+    const restore = await seen('[role="alertdialog"]');
+    const mode0 = await p.evaluate(() => document.getElementById("office").className);
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog", { name: "About" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    const afterRestore = { aboutClosed: (await p.getByRole("dialog", { name: "About" }).count()) === 0, fileHidden: !(await fileShown()), mode: (await p.evaluate(() => document.getElementById("office").className)) === mode0 };
+    await p.locator("#oFileTab").click();
+    await p.locator('#oFile [data-file="api"]').click();
+    await p.getByRole("dialog").first().waitFor({ timeout: 10000 });
+    await p.waitForTimeout(300);
+    const api = await seen('[role="dialog"]');
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").first().waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    const afterApi = { closed: (await p.getByRole("dialog").count()) === 0, fileHidden: !(await fileShown()) };
+    record("OS-11", "Shell (flag on): the restore confirmation and Private API, opened from the File page, are in view, on top and focused; Esc closes only the dialog (the File page stays closed, the ribbon mode unchanged)",
+      restore && restore.inView && restore.onTop && restore.focus && afterRestore.aboutClosed && afterRestore.fileHidden && afterRestore.mode && api && api.inView && api.onTop && api.focus && afterApi.closed && afterApi.fileHidden,
+      { restore, afterRestore, api, afterApi });
+    // OS-15
+    await p.locator("#oFileTab").click();
+    await p.locator("#oFile:not([hidden])").waitFor({ timeout: 5000 });
+    for (const k of ["r", "F1", "?"]) { await p.keyboard.press(k); await p.waitForTimeout(250); }
+    const behind = { radar: await p.getByTestId("radar-panel").isVisible().catch(() => false), help: await p.getByTestId("help-centre").count() };
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    const back = await p.evaluate(() => ({ hidden: document.getElementById("oFile").hidden, focus: document.activeElement?.id }));
+    await osShowTab(p, "home");
+    await p.getByTestId("rb-timeframe").click();
+    await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("r");
+    const rOn = await p.getByTestId("radar-panel").waitFor({ timeout: 5000 }).then(() => true, () => false);
+    await p.keyboard.press("r");
+    const rOff = await p.getByTestId("radar-panel").waitFor({ state: "hidden", timeout: 5000 }).then(() => true, () => false);
+    record("OS-15", "Shell (flag on): while the File page shows, R, F1 and ? open nothing behind it; Esc closes it and focus returns to the File tab; after a ribbon menu was opened and closed, R toggles the radar panel again",
+      !behind.radar && behind.help === 0 && back.hidden && back.focus === "oFileTab" && rOn && rOff, { behind, back, rOn, rOff });
+  } catch (e) { fail("OS-10", "Shell File page", e); fail("OS-11", "Shell dialogs from the File page", e); fail("OS-15", "Shell keys with the File page", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {
