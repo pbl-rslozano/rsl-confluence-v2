@@ -52,9 +52,10 @@ import { LanguageMenu } from "@/rsl/components/LanguageMenu";
 import { AboutDialog } from "@/rsl/components/AboutDialog";
 import { StatusFooter } from "@/rsl/components/StatusFooter";
 import { UpdateNotice } from "@/rsl/components/UpdateNotice";
-import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeShell, useOfficeShellFlag } from "@/components/office-shell";
+import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeMode, useOfficeShell, useOfficeShellFlag } from "@/components/office-shell";
 import type { RibbonActions, RibbonState } from "@/lib/office-ribbon";
-import { readRibbonCfg } from "@/lib/office-ribbon-store";
+import type { OfficeShellApi } from "@/lib/office-kit";
+import { expandTarget, readRibbonCfg } from "@/lib/office-ribbon-store";
 import { appIconSvg } from "@/lib/app-icon";
 import { LANGUAGES } from "@rsl/core-kit/core/rsl-i18n.js";
 import { languageShown } from "@/lib/language-gate";
@@ -691,10 +692,10 @@ export default function Home() {
   // v2.5 (restores build 20261101): "Expand list" hides the control header and informational
   // notes so the asset table gets the screen (mainly for phones). Alerts and the footer stay.
   // Home renders only on the client after boot, so reading storage here is safe; it can throw.
-  const [listExpanded, setListExpanded] = useState(() => {
+  const [listExpandedOld, setListExpanded] = useState(() => {
     try { return typeof window !== "undefined" && localStorage.getItem("ct-list-expanded") === "1"; } catch { return false; }
   });
-  const toggleListExpanded = () => setListExpanded((v) => {
+  const toggleListExpandedOld = () => setListExpanded((v) => {
     const next = !v;
     try { localStorage.setItem("ct-list-expanded", next ? "1" : "0"); } catch { /* session-only */ }
     return next;
@@ -2012,6 +2013,8 @@ export default function Home() {
   const officeFlag = useOfficeShellFlag();
   const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
   const officeIconId = useId();
+  // The shell api and the Expand-list toggle, for the ribbon's actions (both are defined below the getter).
+  const officeRef = useRef<{ shell: OfficeShellApi | null; toggleExpand: () => void }>({ shell: null, toggleExpand: () => undefined });
   const officeTodo = () => undefined; // commands wired tab by tab (plan Tasks 5–9)
   const officeGet = (): { s: RibbonState; a: RibbonActions; t: typeof t } => {
     let store: Storage | null = null;
@@ -2042,13 +2045,26 @@ export default function Home() {
       openRadar: () => document.querySelector<HTMLElement>('[data-testid="radar-tab"]')?.click(),
       // Trade desk (the old header's Ledger, Paper and reversal-alert buttons)
       openLedger: () => setLedgerOpen(true), openPaper: () => setPaperOpen(true), openReversal: () => setAlertsOpen(true),
-      setTheme: officeTodo, setLang: officeTodo, setMode: officeTodo, toggleExpand: officeTodo,
+      // View (the old theme radios/cycle button, the language menu, the kit's display options, the list toolbar's Expand list)
+      setTheme: (pref) => applyBackground(toStoredBackground(pref)), setLang: (code) => void rsl.setLang(code),
+      setMode: (m) => officeRef.current.shell?.setMode(m), toggleExpand: () => officeRef.current.toggleExpand(),
       openAbout: officeTodo, openPrivateApi: officeTodo, openHelp: officeTodo, openTour: officeTodo, openHowScoring: officeTodo,
     };
     return { s, a, t };
   };
   // The only triggers of refresh(): the state its labels, enabled() and active() read — never scan progress or rows.
   const shell = useOfficeShell(officeGet, [loading, profileReady, autoRefresh, themePref, rsl.lang, rsl.showDrafts, reversalAlert.length, timeframe, dataSource, quote, assetClass, universeLimit, displayPref, fngOpen, officeNarrow], officeFlag);
+  // v2.12 (WP53, spec call 7): with the shell, Expand list is the kit's full-screen mode ("auto"): the list-toolbar button and
+  // View › Expand list switch to it and back to the mode it left (kept in rsl-ct-ribbon); the kit's own menu counts too.
+  const officeMode = useOfficeMode(shell);
+  const listExpanded = officeFlag ? officeMode === "auto" : listExpandedOld;
+  const toggleListExpanded = () => {
+    if (!officeFlag) return toggleListExpandedOld();
+    let store: Storage | null = null;
+    try { store = window.localStorage; } catch { /* storage blocked: defaults */ }
+    shell?.setMode(expandTarget(readRibbonCfg(store)));
+  };
+  useEffect(() => { officeRef.current = { shell, toggleExpand: toggleListExpanded }; });
   const statusItems = (
     <>
       {health && health.source === dataSource && (

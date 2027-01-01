@@ -500,7 +500,7 @@ async function osShowTab(p, id) {
 }
 /** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
 const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-12 */
+/* acceptance-ids: OS-2, OS-5, OS-6, OS-7, OS-8, OS-9, OS-12, OS-14 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -762,6 +762,99 @@ async function checkOsApp(browser) {
         && underRibbon && Math.abs((top1 - top0) - stripH) <= 2 && radar && rates && price1 !== price0 && /\$|USD/.test(price1 || "") && watching === 1 && at1000.below && !at1000.sideways,
       { atRest, one, chipInTabs, rowAt1366, both1, both0, underRibbon, push: [top0, top1, stripH], radar, rates, price: [price0, price1], watching, at1000 });
   } catch (e) { fail("OS-8", "Shell Market tab and stats", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-9: display modes survive a reload; OS-14: Expand list is the kit's full-screen mode (flag on).
+  try {
+    o = await osContext(browser, { colorScheme: "light" });
+    await osFlag(o.c);
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    const cls = () => p.evaluate(() => document.getElementById("office").className);
+    // Opens View › Ribbon options from any mode (a tab click within 450 ms of the last one would collapse the ribbon: wait first).
+    const pickOpt = async (label) => {
+      await p.waitForTimeout(500);
+      const c = (await cls()).split(" ");
+      if (c.includes("auto")) { await p.locator("#office [data-reveal]").click(); await osShowTab(p, "view"); if (!(await p.getByTestId("rb-ribbon-options").isVisible())) { await p.waitForTimeout(500); await p.locator("#oTab-view").click(); } }
+      else if (c.includes("tabs")) await p.locator("#oTab-view").click();
+      else await osShowTab(p, "view");
+      await p.getByTestId("rb-ribbon-options").click();
+      await p.locator("#oMenu [role=menuitemradio]", { hasText: label }).click();
+      await p.waitForTimeout(150);
+    };
+    const combos = [];
+    for (const [ml, mode] of [["Always show ribbon", "full"], ["Show tabs only", "tabs"], ["Full-screen mode", "auto"]]) {
+      for (const [ll, line] of [["Classic ribbon", "classic"], ["Single line ribbon", "single"]]) {
+        await pickOpt(ml); await pickOpt(ll);
+        await p.reload({ waitUntil: "domcontentloaded" });
+        await p.locator("#office header.o-title").waitFor({ state: "attached", timeout: 15000 });
+        await p.waitForFunction(() => /\b(full|tabs|auto)\b/.test(document.getElementById("office")?.className || ""));
+        const c = await cls();
+        combos.push(`${mode}/${line}:${c.split(" ").includes(mode) && c.split(" ").includes(line)}`);
+      }
+    }
+    // tabs mode: clicking a tab drops the ribbon over the page; auto: the reveal strip shows it.
+    await pickOpt("Show tabs only");
+    const mainTop0 = await p.evaluate(() => document.querySelector("main").getBoundingClientRect().top);
+    await p.waitForTimeout(500);
+    await p.locator("#oTab-home").click();
+    const dropped = await p.evaluate(() => { const rb = document.getElementById("oBody"); const st = getComputedStyle(rb); return document.getElementById("office").classList.contains("fly") && !rb.hidden && st.position === "absolute"; });
+    const mainTop1 = await p.evaluate(() => document.querySelector("main").getBoundingClientRect().top);
+    await p.keyboard.press("Escape");
+    await pickOpt("Full-screen mode");
+    const hiddenIn = await p.evaluate(() => getComputedStyle(document.querySelector("#office .o-in")).display === "none");
+    await p.locator("#office [data-reveal]").click();
+    const revealed = await p.evaluate(() => getComputedStyle(document.querySelector("#office .o-in")).display !== "none");
+    await p.keyboard.press("Escape");
+    await pickOpt("Always show ribbon"); await pickOpt("Single line ribbon");
+    // Theme and language menus.
+    await osShowTab(p, "view");
+    await p.getByTestId("rb-theme").click();
+    await p.locator("#oMenu [role=menuitemradio]", { hasText: "Dark" }).click();
+    const dark = await p.evaluate(() => document.documentElement.dataset.theme);
+    await p.getByTestId("rb-theme").click();
+    await p.locator("#oMenu [role=menuitemradio]", { hasText: "Light" }).click();
+    const light = await p.evaluate(() => document.documentElement.dataset.theme);
+    record("OS-9", "Shell display modes (flag on): each of the 3 modes × 2 ribbon lines chosen in View › Ribbon options survives a reload; tabs only drops the ribbon over the page on a tab click (the list does not move); full-screen hides it behind the reveal strip, which shows it; the theme menu reaches Dark and Light",
+      combos.every((x) => x.endsWith(":true")) && dropped && Math.abs(mainTop1 - mainTop0) <= 1 && hiddenIn && revealed && dark === "dark" && light === "light",
+      { combos, dropped, mainTop: [mainTop0, mainTop1], hiddenIn, revealed, dark, light });
+    // OS-14: Expand list.
+    await pickOpt("Show tabs only");
+    await p.getByTestId("list-expand").click();
+    await p.waitForTimeout(200);
+    const on = await p.evaluate(() => ({ cls: document.getElementById("office").className, inHidden: getComputedStyle(document.querySelector("#office .o-in")).display === "none", listRefresh: !!document.querySelector('main button[aria-label="Refresh"]'), banners: document.querySelectorAll('[data-testid="fx-info"], [role="status"].text-amber-200').length }));
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await waitRows(p);
+    const kept = await cls();
+    await p.getByTestId("list-expand").click();
+    await p.waitForTimeout(200);
+    const off = await cls();
+    const store = await p.evaluate(() => localStorage.getItem("rsl-ct-ribbon"));
+    // The kit's own Full-screen mode item also shows the list-toolbar Refresh (mode observer).
+    await pickOpt("Full-screen mode");
+    const kitAuto = await p.evaluate(() => !!document.querySelector('main button[aria-label="Refresh"]'));
+    record("OS-14", "Shell Expand list (flag on): from tabs only, Expand list switches to full-screen mode (ribbon hidden, list-toolbar Refresh shown), survives a reload, and turns back to tabs only; the kit's own Full-screen mode shows the list-toolbar Refresh too",
+      on.cls.split(" ").includes("auto") && on.inHidden && on.listRefresh && kept.split(" ").includes("auto") && off.split(" ").includes("tabs") && kitAuto,
+      { on, kept, off, store, kitAuto });
+  } catch (e) { fail("OS-9", "Shell display modes", e); fail("OS-14", "Shell Expand list", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-14 (store): a profile with ct-list-expanded=1 and no rsl-ct-ribbon opens in full-screen mode, the legacy key gone; "{" opens full, single line; English only with drafts off.
+  try {
+    o = await osContext(browser, { drafts: false });
+    await osFlag(o.c);
+    const p = await osPage(o.c, o.st);
+    await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
+    await p.evaluate(() => { localStorage.removeItem("rsl-ct-ribbon"); localStorage.setItem("ct-list-expanded", "1"); });
+    await p.reload({ waitUntil: "domcontentloaded" }); await waitRows(p);
+    const legacy = await p.evaluate(() => ({ cls: document.getElementById("office").className, legacy: localStorage.getItem("ct-list-expanded"), listRefresh: !!document.querySelector('main button[aria-label="Refresh"]') }));
+    await p.evaluate(() => localStorage.setItem("rsl-ct-ribbon", "{"));
+    await p.reload({ waitUntil: "domcontentloaded" }); await waitRows(p);
+    const garbage = await p.evaluate(() => document.getElementById("office").className);
+    await osShowTab(p, "view");
+    await p.getByTestId("rb-language").click();
+    const langs = (await p.locator("#oMenu [role=menuitemradio] b").allTextContents()).map((x) => x.trim());
+    await p.keyboard.press("Escape");
+    record("OS-14", "Shell ribbon store (flag on): a device with the old Expand list on (ct-list-expanded=1) opens in full-screen mode with the list-toolbar Refresh and the old key removed; a broken stored value opens the full single-line ribbon; the language menu lists English only with draft languages off",
+      legacy.cls.split(" ").includes("auto") && legacy.legacy === null && legacy.listRefresh && garbage.split(" ").includes("full") && garbage.split(" ").includes("single") && langs.length === 1 && langs[0] === "English",
+      { legacy, garbage, langs });
+  } catch (e) { fail("OS-14", "Shell ribbon store", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {
