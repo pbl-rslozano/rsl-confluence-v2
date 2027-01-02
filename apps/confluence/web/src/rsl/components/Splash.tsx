@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { drawSignature } from "@rsl/core-kit/core/rsl-signature-art.js";
 import { greetingKey } from "@rsl/core-kit/core/rsl-identity.js";
 import { APP } from "../app-info";
+import { AppLogo } from "@/components/app-logo";
 import { BrandBlock } from "./BrandBlock";
 
 const GLYPHS = "▖▗▘▙▚▛▜▝▞▟░▒▓01ABCDEF#%&";
@@ -75,6 +76,7 @@ export function Splash({ ready, value, onDone }: { ready: boolean; value: Splash
     <div className="rsl-splash fixed inset-0 z-[100] flex items-center justify-center bg-[#090F1A] text-white" role="status" aria-busy={!isFinished}>
       <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full opacity-60" />
       <div className="relative flex flex-col items-center gap-4 rounded-2xl bg-[#090F1A]/80 px-8 py-6 text-center shadow-2xl backdrop-blur">
+        <AppLogo size={56} />
         <BrandBlock large />
         <p className="text-sm text-[#C9D5E4]">{greeting || " "}</p>
         <p className="min-h-6 font-mono text-base tracking-wide text-white" dir="ltr">

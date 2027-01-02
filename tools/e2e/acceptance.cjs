@@ -513,7 +513,7 @@ async function osShowTab(p, id) {
   if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true" || folded) await p.locator(`#oTab-${id}`).click();
 }
 const OS6_OLD_OPTIONS = {"timeframe": ["Monthly", "Weekly", "Daily", "4 days", "2 days", "12 hours", "8 hours", "6 hours", "4 hours", "1 hour", "15 minutes (intraday)", "5 minutes", "1 minute"], "source": ["Binance Spot", "Bybit Spot", "Bybit Perpetual", "Bitget Spot", "Bitget Perpetual", "Coins.ph (PH)", "OKX Spot", "OKX Perpetual", "Coinbase (US)", "Upbit (KR)", "Gate.io Spot"], "assetClass": ["Crypto", "RWA", "Stocks (tokenised)", "Currencies (FX)", "Commodities", "All classes"], "universe": ["Top 25", "Top 50", "Top 100", "Top 200"]};
-/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1 */
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1, IC-2 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -1097,6 +1097,34 @@ async function checkOsApp(browser) {
     record("IC-1", "Web icons (v2.12 WP54): manifest theme_color #0B1B33 and background_color #0B111C; every manifest icon loads at its declared size; the SVG favicon is the new icon",
       r.theme === "#0B1B33" && r.bg === "#0B111C" && r.icons.length > 0 && r.icons.every((x) => x.ok) && r.svgNew, r);
   } catch (e) { fail("IC-1", "Web icons", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // IC-2 (WP54): the new logo in the title bar, About and the Help Centre header; in full-screen mode About's icon paints.
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    const arc = (sel) => p.evaluate((s) => { const svg = document.querySelector(s + " svg"); return { svg: !!svg, arcOuter: !!svg && [...svg.querySelectorAll("[id]")].some((n) => /-arc-outer$/.test(n.id)) }; }, sel);
+    const title = await arc('#office [data-slot="icon"]');
+    await p.getByTestId("list-expand").click();
+    await p.waitForFunction(() => document.getElementById("office").className.split(" ").includes("auto"), null, { timeout: 5000 });
+    if (!(await p.locator("#oFileTab").isVisible())) await p.locator("#office [data-reveal]").click();
+    await openAboutDialog(p);
+    const logo = p.getByTestId("about-logo");
+    await logo.scrollIntoViewIfNeeded();
+    await p.waitForTimeout(300);
+    const about = await arc('[data-testid="about-logo"]');
+    const b = await logo.boundingBox();
+    const centre = await pixelAt(p, b.x + b.width / 2, b.y + b.height / 2);
+    const beside = await pixelAt(p, b.x - 8, b.y + b.height / 2);
+    const paints = Math.abs(centre[0] - beside[0]) + Math.abs(centre[1] - beside[1]) + Math.abs(centre[2] - beside[2]) > 12;
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").first().waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    await p.getByTestId("list-expand").click();
+    await openFileInfo(p);
+    await p.getByTestId("help-open").click();
+    await p.getByTestId("help-logo").waitFor({ timeout: 10000 });
+    const help = await arc('[data-testid="help-logo"]');
+    record("IC-2", "Logo shown (v2.12 WP54): the title bar icon, About and the Help Centre header show the new icon (an svg whose arc id ends -arc-outer, prefixed per copy); in full-screen mode the pixel at About's icon tile centre is not the dialog background",
+      title.svg && about.arcOuter && help.arcOuter && paints, { title, about, help, centre, beside });
+  } catch (e) { fail("IC-2", "Logo shown", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {
@@ -1311,6 +1339,15 @@ async function ribbonPick(p, id, name) {
   await (await ribbonCmd(p, id)).click();
   await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 5000 });
   await p.getByRole(/^(timeframe|source|quote|assetClass|universe|currency|theme|language|ribbonOptions)$/.test(id) ? "menuitemradio" : "menuitem", { name, exact: true }).click();
+}
+/** The screen pixel [r, g, b] at (x, y): a 1x1 screenshot, decoded (one pixel, so every PNG row filter leaves it as stored). */
+async function pixelAt(p, x, y) {
+  const png = await p.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 }, scale: "css" });
+  let i = 8, type = 0; const idat = [];
+  while (i < png.length) { const n = png.readUInt32BE(i), k = png.toString("ascii", i + 4, i + 8); if (k === "IHDR") type = png[i + 8 + 9]; if (k === "IDAT") idat.push(png.subarray(i + 8, i + 8 + n)); i += 12 + n; }
+  const raw = require("zlib").inflateSync(Buffer.concat(idat));
+  if (type !== 2 && type !== 6) throw new Error("pixelAt: colour type " + type);
+  return [raw[1], raw[2], raw[3]];
 }
 /** File › <entry> (default Settings → About at its top); waits for the dialog the entry opens. */
 async function openAboutDialog(p, entry = "settings") {

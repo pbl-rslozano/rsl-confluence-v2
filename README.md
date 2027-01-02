@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/logo-2026-12/logo.svg" alt="rsL Confluence Terminal" width="420"></p>
+
 # rsL Confluence Terminal · 2.10.0 (build 20261214)
 
 A multi-indicator market scanner for crypto, with tokenised stocks, FX and commodities where exchanges list them.

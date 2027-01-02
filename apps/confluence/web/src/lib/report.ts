@@ -20,6 +20,7 @@ import { EXIT_REASON_KEYS, journalStats, TOO_FEW_TRADES, type JournalEntry } fro
 import type { RiskSettings } from "./risk-engine";
 import type { Condition, Group } from "./conditions";
 import { withChecksum } from "./report-hash";
+import { APP_ICON_SMALL_SVG } from "./app-icon";
 import { cleanStrategy } from "./strategy-import";
 
 export const REPORT_SCHEMA = "rsl-report";
@@ -218,6 +219,7 @@ thead { display: table-header-group; }
 tr { break-inside: avoid; }
 .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; word-break: break-all; }
 footer { margin-top: 8mm; padding-top: 2mm; border-top: 1px solid #d4d4d8; color: #52525b; font-size: 8.5pt; text-align: center; }
+footer svg { width: 12pt; height: 12pt; vertical-align: -3pt; margin-inline-end: 4pt; }
 `;
 
 function plainCondition(c: Condition, tfs: readonly string[]): string {
@@ -254,7 +256,7 @@ function page(o: HtmlOptions, title: string, meta: string, body: string, app: { 
 <h1>${esc(title)}</h1>
 <p class="meta">${esc(meta)}</p>
 ${body}
-<footer>${esc(`${BRAND} ${app.version} · build ${app.build} · ${CREDIT}`)}</footer>
+<footer>${APP_ICON_SMALL_SVG}${esc(`${BRAND} ${app.version} · build ${app.build} · ${CREDIT}`)}</footer>
 </main>
 </body>
 </html>

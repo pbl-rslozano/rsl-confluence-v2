@@ -59,6 +59,7 @@ import { requestHowScoring } from "@/lib/how-scoring-request";
 import type { OfficeShellApi } from "@/lib/office-kit";
 import { expandTarget, readRibbonCfg } from "@/lib/office-ribbon-store";
 import { appIconSvg } from "@/lib/app-icon";
+import { AppLogo } from "@/components/app-logo";
 import { LANGUAGES } from "@rsl/core-kit/core/rsl-i18n.js";
 import { languageShown } from "@/lib/language-gate";
 import { CATALOG_META } from "@/rsl/i18n/catalogs";
@@ -2249,6 +2250,7 @@ export default function Home() {
                         t("empty.filtered")
                       ) : (
                         <span className="inline-flex flex-col items-center gap-1">
+                          <AppLogo size={40} className="mb-1 opacity-90" testId="empty-logo" />
                           <span className="text-sm text-zinc-300">{t("empty.title", { customer: id.customer.shortName })}</span>
                           {!error && <span className="text-xs">{t("empty.body")}</span>}
                         </span>

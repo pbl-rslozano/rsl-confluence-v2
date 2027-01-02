@@ -2,6 +2,7 @@
 // printable HTML, anonymised by default; strategy import from a forward-test report.
 // Run: node scripts/run-engine-tests.mjs report.test.mjs
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { defaultStrategy, strategyId } from "./strategy.ts";
 import { startForwardTest } from "./forward-test.ts";
@@ -14,6 +15,7 @@ import { parseStrategyImport, cleanStrategy, STRATEGY_IMPORT_MAX_BYTES } from ".
 
 let passed = 0, failed = 0;
 const ok = (n, c, info = "") => { if (c) { passed++; console.log("  ok  - " + n); } else { failed++; console.log("  FAIL- " + n + (info !== "" ? "  [" + info + "]" : "")); } };
+const FAIL_REP_JSON_LENGTH = 4003, FAIL_REP_SHA256 = "b9ab45e4826ad742a4621006a40995454510356733ecda8ab5badd2611291021";
 const H = 3_600_000, DAY = 86_400_000, T0 = Date.UTC(2026, 8, 1);
 
 // The UI catalog (English) through a tiny {var} formatter, as the HTML report gets it from the app.
@@ -144,7 +146,14 @@ console.log("\n# HTML: self-contained, A4, disclaimer, FAIL as prominent as PASS
   ok("the verdict is the first section (same place for both)", fail.indexOf("<section") === fail.indexOf('<section class="verdict') && pass.indexOf("<section") === pass.indexOf('<section class="verdict'));
   ok("the failed checks are spelled out", fail.includes(t("rp.why.trades", { closed: 12, n: 30 })), "");
   ok("the checksum is shown with what it does and does not prove", fail.includes(failRep.sha256) && fail.includes(escHtml(t("rp.checksumNote"))));
-  ok("brand and build stamp at the page end only", /<footer[^>]*>rsL Confluence Terminal [\d.]+ · build \d{8} · Created by rsLozano<\/footer>\s*<\/main>\s*<\/body>/.test(fail) && fail.indexOf("rsLozano") === fail.lastIndexOf("rsLozano"));
+  // v2.12 (WP54, spec call 10): the small app icon (inline SVG, no id, no URL) sits beside the page-end brand line.
+  ok("brand and build stamp at the page end only", /<footer[^>]*><svg [^>]*>[\s\S]*?<\/svg>rsL Confluence Terminal [\d.]+ · build \d{8} · Created by rsLozano<\/footer>\s*<\/main>\s*<\/body>/.test(fail) && fail.indexOf("rsLozano") === fail.lastIndexOf("rsLozano"));
+  // v2.12 (WP54): the report's data is unchanged by the logo — same JSON and checksum as before the icon (captured at Task 15's base).
+  // Literals captured at Task 15's base (build 20261214). `app` (version and build) and the checksum that covers it are
+  // left out so a release bump does not break this; the checksum still verifies ("checksum verifies" above).
+  const frozen = JSON.stringify({ ...failRep, app: null, sha256: null });
+  const frozenSha = createHash("sha256").update(frozen).digest("hex");
+  ok("JSON report unchanged", frozen.length === FAIL_REP_JSON_LENGTH && frozenSha === FAIL_REP_SHA256, `${frozen.length} ${frozenSha}`);
   const words = /proof that|tamper-proof|tamper proof|signed by|signature/i;
   ok("never claims tamper-proof, signed or proof", !words.test(fail.replace(escHtml(t("rp.checksumNote")), "")) && !/tamper|signed/i.test(t("rp.checksumNote")));
   const ar = reportHtml(failRep, { t, lang: "ar", dir: "rtl" });

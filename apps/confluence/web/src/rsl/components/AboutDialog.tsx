@@ -28,6 +28,7 @@ import { CoffeeSection } from "./CoffeeSection";
 import { Flag } from "./Flags";
 import { IdentityForm } from "./IdentityForm";
 import { Monogram3D } from "./Monogram3D";
+import { AppLogo } from "@/components/app-logo";
 
 import { BUILD_COMMIT } from "@/lib/build-info";
 import { PROVIDERS } from "@/lib/providers";
@@ -155,6 +156,8 @@ function AboutBody({ cloudBackup, section, onTour }: { cloudBackup?: CloudBackup
 
         <div className="flex flex-col items-center gap-2 pb-2">
           <Monogram3D size={168} fallbackLabel={t("about.webglOff")} />
+          {/* v2.12 (WP54): the app icon, 72 px, above the brand. */}
+          <AppLogo size={72} testId="about-logo" />
           <BrandBlock large />
           <p className="text-xs text-zinc-400">{t("app.subtitle")}</p>
           <p className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-300">{t("about.edition")}</p>

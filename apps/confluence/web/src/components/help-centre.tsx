@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { HelpBlocks } from "@/components/help-blocks";
+import { AppLogo } from "@/components/app-logo";
 import { buildIndex, markParts, search, sections, type HelpContent } from "@/lib/help-search";
 import { helpKeyAction, onHelpRequest } from "@/lib/help-request";
 import { BUILD_INFO } from "@/lib/build-info";
@@ -147,7 +148,7 @@ function HelpDialog({ initialTab, anchor, returnTo, onClose }: { initialTab: "ma
         className="flex h-[92dvh] w-[min(100vw-1rem,64rem)] max-w-[min(100vw-1rem,64rem)] flex-col gap-3 overflow-hidden border-zinc-800 bg-zinc-900 p-4 text-zinc-100">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <DialogTitle className="text-base font-semibold">rsL Confluence Terminal · {BUILD_INFO.version} (build {BUILD_INFO.build})</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold"><AppLogo size={24} testId="help-logo" />rsL Confluence Terminal · {BUILD_INFO.version} (build {BUILD_INFO.build})</DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">{t("help.subtitle")}</DialogDescription>
           </div>
           <button type="button" data-testid="help-close" onClick={onClose} aria-label={t("help.close")} title={t("help.close")}
