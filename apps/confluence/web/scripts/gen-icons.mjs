@@ -1,94 +1,45 @@
 /**
- * gen-icons.mjs — regenerate the full adaptive app-icon set from the brand mark.
+ * gen-icons.mjs — regenerate the web app-icon set from the logo masters (v2.12 WP54, spec call 8).
  *
- * The brand mark (public/brand-mark.svg) is cyan/green on transparency with a
- * white center node — great on dark surfaces, but it washes out on a light one.
- * So every launcher/tab/home-screen icon is composited onto the brand's native
- * dark chip (#090d14), which blends into dark UIs and reads as a badge on light
- * UIs. The maskable icon is full-bleed dark with the mark inside the safe zone.
+ * Sources: docs/brand/logo-2026-12/icon.svg (rounded tile), icon-small.svg (16/32 px), icon-foreground.svg (maskable
+ * foreground inside the safe zone). Writes public/: favicon-16/32 (small master), icon-48 … icon-512 (tile as drawn),
+ * apple-touch-icon.png (180, full-bleed and opaque: Apple app icons have no transparency), icon-maskable-512.png
+ * (foreground over full-bleed #EEF3FF), icon.svg (= the master) and logo.svg (= the outlined combination mark).
  *
- * Run:  node scripts/gen-icons.mjs
+ * Run:  node scripts/gen-icons.mjs   (from apps/confluence/web)
  * Requires: sharp (already a dependency).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
 
-const root = process.cwd();
-const pub = path.join(root, "public");
-const markPath = path.join(pub, "brand-mark.svg");
-if (!fs.existsSync(markPath)) {
-  console.error("Missing public/brand-mark.svg");
-  process.exit(1);
-}
-const markSvg = fs.readFileSync(markPath);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pub = path.join(here, "..", "public");
+const brand = path.join(here, "..", "..", "..", "..", "docs", "brand", "logo-2026-12");
+export const MASK_TILE = "#EEF3FF";
 
-const BG = "#090d14"; // matches manifest background_color
+/** The tile without its corner radius (full-bleed square: iOS, apple-touch). */
+export const fullBleed = (svg) => svg.replace(/(<rect id="background"[^>]*?)\s+rx="[\d.]+"/, "$1");
 
-const roundedChip = (size, radiusFrac = 0.22) => {
-  const r = Math.round(size * radiusFrac);
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">` +
-      `<rect x="0" y="0" width="${size}" height="${size}" rx="${r}" ry="${r}" fill="${BG}"/></svg>`,
-  );
-};
-const solidSquare = (size) =>
-  Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">` +
-      `<rect width="${size}" height="${size}" fill="${BG}"/></svg>`,
-  );
+const render = (svg, px) => sharp(Buffer.from(svg), { density: Math.max(72, Math.ceil((72 * px) / 512) * 2) }).resize(px, px).png();
 
-async function renderMark(px) {
-  return sharp(markSvg, { density: 384 }).resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+async function run() {
+  const icon = fs.readFileSync(path.join(brand, "icon.svg"), "utf8");
+  const small = fs.readFileSync(path.join(brand, "icon-small.svg"), "utf8");
+  const fg = fs.readFileSync(path.join(brand, "icon-foreground.svg"), "utf8");
+  for (const [file, px] of [["favicon-16.png", 16], ["favicon-32.png", 32]]) { await render(small, px).toFile(path.join(pub, file)); console.log("wrote", file); }
+  for (const px of [48, 72, 96, 144, 192, 512]) { await render(icon, px).toFile(path.join(pub, `icon-${px}.png`)); console.log("wrote", `icon-${px}.png`); }
+  await render(fullBleed(icon), 180).flatten({ background: MASK_TILE }).toFile(path.join(pub, "apple-touch-icon.png"));
+  console.log("wrote apple-touch-icon.png (full-bleed, opaque)");
+  const fgPng = await render(fg, 512).toBuffer();
+  await sharp({ create: { width: 512, height: 512, channels: 4, background: MASK_TILE } }).composite([{ input: fgPng }]).png().toFile(path.join(pub, "icon-maskable-512.png"));
+  console.log("wrote icon-maskable-512.png (maskable)");
+  fs.copyFileSync(path.join(brand, "icon.svg"), path.join(pub, "icon.svg"));
+  fs.copyFileSync(path.join(brand, "logo.svg"), path.join(pub, "logo.svg"));
+  console.log("wrote icon.svg, logo.svg");
 }
 
-// chip icon: rounded dark tile + mark at `inner` scale
-async function chipIcon(size, file, { radiusFrac = 0.22, innerFrac = 0.72 } = {}) {
-  const inner = Math.round(size * innerFrac);
-  const mark = await renderMark(inner);
-  const off = Math.round((size - inner) / 2);
-  await sharp(roundedChip(size, radiusFrac))
-    .composite([{ input: mark, top: off, left: off }])
-    .png()
-    .toFile(path.join(pub, file));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  run().catch((e) => { console.error(e); process.exit(1); });
 }
-
-// maskable: full-bleed dark, mark within the ~80% safe zone
-async function maskableIcon(size, file) {
-  const inner = Math.round(size * 0.62);
-  const mark = await renderMark(inner);
-  const off = Math.round((size - inner) / 2);
-  await sharp(solidSquare(size))
-    .composite([{ input: mark, top: off, left: off }])
-    .png()
-    .toFile(path.join(pub, file));
-}
-
-const CHIP = [
-  ["favicon-16.png", 16],
-  ["favicon-32.png", 32],
-  ["icon-48.png", 48],
-  ["icon-72.png", 72],
-  ["icon-96.png", 96],
-  ["icon-144.png", 144],
-  ["icon-192.png", 192],
-  ["icon-512.png", 512],
-  ["apple-touch-icon.png", 180],
-];
-
-const run = async () => {
-  for (const [file, size] of CHIP) {
-    // smaller favicons look better with tighter corners
-    const radiusFrac = size <= 48 ? 0.16 : 0.22;
-    await chipIcon(size, file, { radiusFrac });
-    console.log("wrote", file, `${size}x${size}`);
-  }
-  await maskableIcon(512, "icon-maskable-512.png");
-  console.log("wrote icon-maskable-512.png 512x512 (maskable, full-bleed)");
-  console.log("Done. Icons regenerated in public/. Re-run your build to propagate to out/, android, ios.");
-};
-
-run().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});

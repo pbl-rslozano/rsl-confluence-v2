@@ -499,6 +499,18 @@
    "cwd": "apps/confluence/web",
    "cmd": "node --test scripts/brand-masters.test.mjs",
    "wp": "WP54"
+  },
+  {
+   "id": "apps/confluence/web#test:gen-icons",
+   "cwd": "apps/confluence/web",
+   "cmd": "node --test scripts/gen-icons.test.mjs",
+   "wp": "WP54"
+  },
+  {
+   "id": ".$ node --test tools/ico.test.mjs",
+   "cwd": ".",
+   "cmd": "node --test tools/ico.test.mjs",
+   "wp": "WP54"
   }
  ],
  "removals": [

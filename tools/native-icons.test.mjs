@@ -29,7 +29,7 @@ test("android launcher icons and background colour are replaced by the rsL set",
   assert.equal(readFileSync(join(f.res, "mipmap-xxxhdpi", "ic_launcher.png"), "utf8"), "rsl-mipmap-xxxhdpi-ic_launcher.png");
   assert.equal(readFileSync(join(f.res, "mipmap-mdpi", "ic_launcher_round.png"), "utf8"), "rsl-mipmap-mdpi-ic_launcher_round.png");
   // Adaptive-icon background = the rsL tile colour, so square/squircle masks show no white corners.
-  assert.match(readFileSync(join(f.res, "values", "ic_launcher_background.xml"), "utf8"), /<color name="ic_launcher_background">#090D14<\/color>/);
+  assert.match(readFileSync(join(f.res, "values", "ic_launcher_background.xml"), "utf8"), /<color name="ic_launcher_background">#EEF3FF<\/color>/);
   assert.equal(r.android, 7);
 });
 

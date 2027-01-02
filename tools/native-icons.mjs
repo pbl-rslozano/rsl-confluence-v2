@@ -5,8 +5,8 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** Colour of the rsL icon tile (sampled from ic_launcher_foreground.png): the adaptive-icon background. */
-export const ICON_TILE = "#090D14";
+/** Colour of the rsL icon tile: the adaptive-icon background behind ic_launcher_foreground.png. */
+export const ICON_TILE = "#EEF3FF"; // v2.12 (WP54): the light tile of the new icon (spec call 8)
 
 /**
  * @param {{ mobileDir: string, iconsDir: string, iosIcon: string, which?: "android"|"ios"|"all" }} o

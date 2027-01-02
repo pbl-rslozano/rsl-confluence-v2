@@ -513,7 +513,7 @@ async function osShowTab(p, id) {
   if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true" || folded) await p.locator(`#oTab-${id}`).click();
 }
 const OS6_OLD_OPTIONS = {"timeframe": ["Monthly", "Weekly", "Daily", "4 days", "2 days", "12 hours", "8 hours", "6 hours", "4 hours", "1 hour", "15 minutes (intraday)", "5 minutes", "1 minute"], "source": ["Binance Spot", "Bybit Spot", "Bybit Perpetual", "Bitget Spot", "Bitget Perpetual", "Coins.ph (PH)", "OKX Spot", "OKX Perpetual", "Coinbase (US)", "Upbit (KR)", "Gate.io Spot"], "assetClass": ["Crypto", "RWA", "Stocks (tokenised)", "Currencies (FX)", "Commodities", "All classes"], "universe": ["Top 25", "Top 50", "Top 100", "Top 200"]};
-/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15 */
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -1076,6 +1076,27 @@ async function checkOsApp(browser) {
       JSON.stringify(r.tabs) === JSON.stringify(wantTabs) && r.homeRight && !r.raw && r.filter === "eth" && /Confluence Terminal/.test(r.brand) && arrow === "oTab-desk" && menu.right && menu.items.includes(ar["tf.1h"]) && back === -1,
       { ...r, arrow, menu: { right: menu.right, n: menu.items.length }, back });
   } catch (e) { fail("OS-13", "Shell in Arabic", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // IC-1 (WP54): web icons — manifest colours, every manifest icon loads at its declared size, the SVG favicon is the new icon.
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    const r = await p.evaluate(async () => {
+      const href = document.querySelector('link[rel="manifest"]')?.href;
+      const m = await (await fetch(href)).json();
+      const icons = [];
+      for (const ic of m.icons || []) {
+        const img = new Image(); img.src = new URL(ic.src, href).href;
+        await img.decode().catch(() => null);
+        const [w, h] = String(ic.sizes).split("x").map(Number);
+        icons.push({ src: ic.src, ok: img.naturalWidth === w && img.naturalHeight === h });
+      }
+      const svgHref = document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.href;
+      const svg = svgHref ? await (await fetch(svgHref)).text() : "";
+      return { theme: m.theme_color, bg: m.background_color, icons, svgNew: /id="arc-outer"/.test(svg) };
+    });
+    record("IC-1", "Web icons (v2.12 WP54): manifest theme_color #0B1B33 and background_color #0B111C; every manifest icon loads at its declared size; the SVG favicon is the new icon",
+      r.theme === "#0B1B33" && r.bg === "#0B111C" && r.icons.length > 0 && r.icons.every((x) => x.ok) && r.svgNew, r);
+  } catch (e) { fail("IC-1", "Web icons", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {

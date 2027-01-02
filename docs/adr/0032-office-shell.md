@@ -91,3 +91,9 @@ Every changed assertion is listed here (R14: none removed). New checks: OS-1 …
 | OS-4 (app) | (new in Task 10) every phone control ≥ 48 px | Also: the ribbon rests folded (tabs only) and a tab tap drops it; the Fear & Greed chip is excepted from 48 px (FG-2 owns its size) | Kit change (f) |
 | HD-1 (re-capture) | 1024 px chip box 962 (ar 1); 390 px `#office` 209 px | 953 (ar 12) after the 1024–1279 px compact stats; 152 px with the phone ribbon folded (kit change (f)) | FG-1 and FG-2 fixes |
 New checks (Task 12): OS-3 (app), OS-6b (≥ 10 full rows at 1366 × 768), OS-6c (test ids unique with pop-ups open), OS-13 (Arabic).
+
+New icons (Task 14, WP54): the app icon comes from `docs/brand/logo-2026-12/` (owner-approved masters). Web, desktop,
+Android and iOS icons are regenerated from them (`gen-icons.mjs`, `tools/gen-native-icons.mjs`; native tile `#EEF3FF`);
+`public/brand-mark.svg` is removed (no other user). Release check R13 is unchanged: `tools/check-icons.py` measures a
+margin of 0.194 on the new launcher fixture against its limit of more than 0.157, so no threshold moved. New check IC-1
+(manifest colours, every manifest icon at its declared size, SVG favicon = the new icon).
