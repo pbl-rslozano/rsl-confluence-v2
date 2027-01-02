@@ -40,6 +40,16 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
   search first, tabs per WAI-ARIA, FAQ questions open in place; Help button "Help — user manual & FAQ"; logo tones from
   the icon actually drawn; LOGO-1 covers the reversal alert; manual pictures re-captured (26). New `test:help-request`;
   acceptance HELP-1/2/4 extended, new HELP-3b.
+- **WP53 — Office-style shell (v2.12 work, plan `2026-12-30-v2.12-architecture-design.md`):** a title bar with the app
+  icon, brand, workspace and language; ribbon tabs **Home**, **Trade desk**, **Market** and **View** with named groups; a
+  **File** page (Info, workspace identity, backup, cloud backup, Private API, help, settings, languages, About); a 24 px
+  status bar with the build stamp and the credit. Single-line ribbon by default; ribbon options (always, tabs only, full
+  screen; classic or single line) remembered; **Expand list** = full screen; Ctrl+F1. Phones: 48 px targets, a quick
+  row (Refresh, Auto, alerts, Ledger, Paper) and a ribbon that rests folded until a tab is tapped. Every command, guard and stored value unchanged (ADR-0032). Acceptance
+  OS-1 … OS-15, OS-6b, OS-6c; header-coupled checks rewritten (none removed); DS-1 and HD-1 baselines re-captured.
+- **WP54 — new app logo:** three blue arcs on a navy node with three rising bars, on every platform (favicon, PWA,
+  Windows, macOS, Linux, Android, iPhone) and in the title bar, About, Help Centre, splash, empty list, printable reports
+  (report data unchanged), README and social image. New `test:brand-masters`; acceptance IC-1, IC-2.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 

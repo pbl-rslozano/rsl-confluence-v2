@@ -75,13 +75,57 @@ async function firstRun(p, stopAt) {
   await p.waitForFunction(() => document.querySelectorAll("tbody tr").length >= 4, null, { timeout: 30000 });
   await p.waitForTimeout(1500);
 }
+/* v2.12 (WP53, ADR-0032): the controls sit on ribbon tabs and the File page; the helpers below are the acceptance suite's. */
+const SHELL_TAB = { timeframe: "home", source: "home", quote: "home", assetClass: "home", universe: "home", refresh: "home", auto: "home", filter: "home", watch: "home", watchlists: "home", saved: "home",
+  ledger: "desk", paper: "desk", inbox: "desk", reversal: "desk", profile: "desk", fng: "market", radar: "market", currency: "market", rates: "market", theme: "view", language: "view", ribbonOptions: "view", expand: "view" };
+const SHELL_SLOTS = new Set(["filter", "watch", "watchlists", "saved", "inbox", "profile"]);
+/** Shows the ribbon tab that holds `key` (revealing a hidden ribbon) and opens its group's pop-up when the command is folded into one. */
+async function shellShow(p, key) {
+  const tab = SHELL_TAB[key];
+  if (!tab) throw new Error(`shellShow: no ribbon place for ${key}`);
+  await p.locator("#office .o-tabs").waitFor({ timeout: 30000 });
+  const sel = SHELL_SLOTS.has(key) ? `[data-slot="${key}"]` : `[data-cmd="${key}"]`;
+  if (await p.locator(`#oMenu:not([hidden]) ${sel}`).first().isVisible().catch(() => false)) return p.locator(`#oMenu ${sel}`).first();
+  const cls = ((await p.locator("#office").getAttribute("class")) || "").split(" ");
+  if (cls.includes("auto") && !cls.includes("fly")) await p.locator("#office [data-reveal]").click();
+  const cur = (await p.locator(`#oTab-${tab}`).getAttribute("tabindex")) === "0";
+  const shown = (await p.locator(`#oTab-${tab}`).getAttribute("aria-selected")) === "true";
+  const folded = cls.includes("tabs") && !cls.includes("fly"); // "Show tabs only" (a phone's first mode): a tab click drops the ribbon
+  if (!cur || !shown || folded) { if (cur) await p.waitForTimeout(460); await p.locator(`#oTab-${tab}`).click(); }
+  const inBody = p.locator(`#oBody ${sel}`).first();
+  if (await inBody.isVisible().catch(() => false)) return inBody;
+  const g = await p.evaluate((s2) => document.querySelector(`#oBody ${s2}`)?.closest("[data-g]")?.dataset.g ?? null, sel);
+  if (g === null) throw new Error(`shellShow: ${key} is not in the ribbon`);
+  await p.locator(`#oBody [data-g="${g}"] [data-pop]`).click();
+  const inPop = p.locator(`#oMenu ${sel}`).first();
+  await inPop.waitFor({ timeout: 5000 });
+  return inPop;
+}
+/** The ribbon command `id` (a kit button), shown; throws when it does not exist. */
+async function ribbonCmd(p, id) {
+  const loc = await shellShow(p, id);
+  if ((await loc.count()) !== 1) throw new Error(`ribbonCmd: ${id} missing`);
+  return loc;
+}
+/** Opens the ribbon menu `id` and picks the item named `name` (the old header select's option). */
+async function ribbonPick(p, id, name) {
+  await (await ribbonCmd(p, id)).click();
+  await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 5000 });
+  await p.getByRole(/^(timeframe|source|quote|assetClass|universe|currency|theme|language|ribbonOptions)$/.test(id) ? "menuitemradio" : "menuitem", { name, exact: true }).click();
+}
 async function theme(p, name) {
   await p.evaluate((n) => { try { localStorage.setItem("rsl-theme", n.toLowerCase()); } catch {} }, name);
-  const btn = p.getByRole("button", { name: /^Theme/i }).first();
-  for (let k = 0; k < 3 && (await p.evaluate(() => document.documentElement.dataset.theme)) !== name.toLowerCase(); k++) {
-    if (await btn.count()) await btn.click(); else break;
-    await p.waitForTimeout(250);
-  }
+  if ((await p.evaluate(() => document.documentElement.dataset.theme)) === name.toLowerCase()) return;
+  await ribbonPick(p, "theme", name);
+  await p.waitForTimeout(250);
+  await p.keyboard.press("Escape").catch(() => {});
+}
+/** File › <entry>: opens the dialog the entry opens. */
+async function fileEntry(p, entry) {
+  await p.locator("#oFileTab").click();
+  await p.locator("#oFile:not([hidden])").waitFor({ timeout: 10000 });
+  await p.locator(`#oFile [data-file="${entry}"]`).click();
+  await p.getByRole("dialog").first().waitFor({ timeout: 10000 });
 }
 async function shot(p, name) {
   await p.mouse.move(1, 1);
@@ -107,7 +151,8 @@ async function shot(p, name) {
   fs.writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(webp, "base64"));
   console.log(`  ok   ${name}.webp ${Math.round(Buffer.from(webp, "base64").length / 1024)} KB`);
 }
-const openHeader = (p, re) => p.getByRole("button", { name: re }).first().click();
+/** A command by its old header name, after showing its ribbon place. */
+const openHeader = async (p, key, re) => { const place = await shellShow(p, key); await (SHELL_SLOTS.has(key) ? place.getByRole("button", { name: re }).first() : place).click(); };
 const sheetTo = async (p, re) => {
   const el = p.getByRole("dialog").getByText(re).filter({ visible: true }).first();
   await el.waitFor({ timeout: 15000 });
@@ -127,22 +172,22 @@ const SHOTS = [
   ["detail-levels", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await sheetTo(p, /Fair[- ]value gaps|Key levels/i); }],
   ["detail-indicators", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await sheetTo(p, /^Indicator panel/); }],
   ["chart-replay", {}, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await p.getByRole("button", { name: /Replay/i }).first().click(); await p.waitForTimeout(800); }],
-  ["source-menu", {}, async (p) => { await p.locator('header [role="combobox"]').nth(1).click(); await p.waitForTimeout(300); }],
+  ["source-menu", {}, async (p) => { await (await ribbonCmd(p, "source")).click(); await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 5000 }); await p.waitForTimeout(300); }],
   ["coinsph-scan", { coins: true }, async () => {}],
   ["coinsph-detail", { coins: true }, async (p) => { await p.getByRole("button", { name: /^BTC/ }).first().click(); await p.getByTestId("price-chart").waitFor({ timeout: 15000 }); await p.waitForTimeout(1500); }],
-  ["watchlists", {}, async (p) => openHeader(p, /Watchlists/i)],
-  ["saved-scans", {}, async (p) => openHeader(p, /Saved scans/i)],
-  ["scoring-profile", {}, async (p) => openHeader(p, /Scoring profile/i)],
-  ["alert-inbox", {}, async (p) => openHeader(p, /Alert inbox/i)],
-  ["ledger", {}, async (p) => openHeader(p, /^Ledger/i)],
-  ["ledger-gate", {}, async (p) => { await openHeader(p, /^Ledger/i); await sheetTo(p, /^Not proven yet|^Proven/); }],
-  ["paper", {}, async (p) => openHeader(p, /^Paper/i)],
-  ["paper-settings", {}, async (p) => { await openHeader(p, /^Paper/i); await sheetTo(p, /Risk settings/i); }],
-  ["private-api", {}, async (p) => openHeader(p, /^API|Private API/i)],
-  ["language-menu", {}, async (p) => openHeader(p, /^Language/i)],
-  ["about", {}, async (p) => openHeader(p, /^About/i)],
+  ["watchlists", {}, async (p) => openHeader(p, "watchlists", /Watchlists/i)],
+  ["saved-scans", {}, async (p) => openHeader(p, "saved", /Saved scans/i)],
+  ["scoring-profile", {}, async (p) => openHeader(p, "profile", /Scoring profile/i)],
+  ["alert-inbox", {}, async (p) => openHeader(p, "inbox", /Alert inbox/i)],
+  ["ledger", {}, async (p) => openHeader(p, "ledger")],
+  ["ledger-gate", {}, async (p) => { await openHeader(p, "ledger"); await sheetTo(p, /^Not proven yet|^Proven/); }],
+  ["paper", {}, async (p) => openHeader(p, "paper")],
+  ["paper-settings", {}, async (p) => { await openHeader(p, "paper"); await sheetTo(p, /Risk settings/i); }],
+  ["private-api", {}, async (p) => fileEntry(p, "api")],
+  ["language-menu", {}, async (p) => p.getByRole("button", { name: /^Language/i }).first().click()],
+  ["about", {}, async (p) => fileEntry(p, "settings")],
   ["phone", { phone: true }, async () => {}],
-  ["phone-more-controls", { phone: true }, async (p) => p.getByTestId("more-controls").first().click()],
+  ["phone-more-controls", { phone: true }, async (p) => { await shellShow(p, "filter"); await p.waitForTimeout(300); }], // v2.12: the Find pop-up (file name kept for the manual's link)
 ];
 
 (async () => {
@@ -154,8 +199,7 @@ const SHOTS = [
     try {
       await firstRun(p, o.fresh);
       if (o.coins) {
-        await p.locator('header [role="combobox"]').nth(1).click();
-        await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+        await ribbonPick(p, "source", "Coins.ph (PH)");
         await p.waitForFunction(() => /PHP/.test(document.querySelector("tbody tr")?.textContent ?? ""), null, { timeout: 30000 });
         await p.waitForTimeout(1000);
       }

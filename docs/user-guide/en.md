@@ -147,61 +147,68 @@ The tour saves, paper-trades and alerts nothing (closing it also stops any calcu
 ## 4. The main screen
 ![The main screen (light theme). Illustrative market data.](images/terminal-light.webp)
 
-### Header controls
-| Control | What it does |
-|---|---|
-| **Timeframe** | The bar length to score: 1 minute up to monthly (13 choices). Default **4 hours**. |
-| **Data source** | Where prices come from: Binance Spot, Bybit Spot or Perpetual, Bitget Spot or Perpetual, or Coins.ph (PH). |
-| **Quote** | v2.7. Which stablecoin the pairs are quoted in: **USDT** (default), USDC, FDUSD, USD1 and the others the exchange lists, or **Best USD stablecoin**. Coins.ph is always PHP. See section 7. |
-| **Asset class** | Crypto, RWA, Stocks (tokenised), Currencies (FX), Commodities, or All classes. |
-| **Top N** | How many of the most-traded assets to scan: 25, 50, 100 or 200 (Coins.ph: at most 40). |
-| **Display currency** | v2.7. The currency prices and volumes are **shown** in: **Auto** (your device's region), USD, or any of about 160 currencies. Display only — scores never change. See section 7. |
-| **⇄ Rate sources** | v2.7. Where the exchange rates come from (five tested sources or your own), **Update now**, automatic updates, and links to check each source. See section 7. |
-| **Watchlists** | Save a list of assets and scan only that list. See section 9. |
-| **Alert inbox** | Rules for score and rank alerts, used with the external recorder. See section 10. |
-| **Scoring profile** | Turn individual indicator votes on or off. See section 9. |
-| **Saved scans** | Save and reapply a full scan setup. See section 9. |
-| **Filter…** | Shows only rows whose symbol contains the text you type. |
-| **Watch BTC, ETH…** | Scan only the assets you list (separate them with spaces or commas), then press **Apply** or Enter. `BTC`, `BTC/USDC` and `BTCFDUSD` all mean BTC. |
-| **Workspace chip** | Your workspace short name. |
-| **Auto / Manual** | Turns automatic refresh on or off. |
-| 🔔 | Reversal alerts from the latest scans (the badge shows how many). |
-| **Ledger** | The signal ledger (forward test). See section 11. |
-| **Paper** | Paper trading. See section 12. |
-| **API** | Connect a read-only exchange account through the local gateway. See section 13. |
-| **Language** | Switch language at any time. |
-| ✉ | Write to the developer. |
-| ⓘ | About: version, storage, backup, updates, languages. |
-| Theme | System, Light or Dark. From 1280 px wide it is one button (see below). |
-| **Refresh** | Scan now. |
+<!-- wp:WP53 -->
+### The title bar, ribbon and File page
+v2.12 arranges the controls like an Office program. At the top is a dark **title bar** with the app icon, the brand,
+your workspace, the customer chip and the **Language** menu. Under it is a row of **tabs** — **File**, **Home**,
+**Trade desk**, **Market** and **View** — and under the tabs the **ribbon** shows the selected tab's commands in named
+groups. The summary counts sit on the right of the tab row. At the bottom, a **status bar** shows source health, the
+colour legend, the build stamp and the credit.
 
-**Two-line header from 1280 px (v2.8).** On screens 1280 px wide or wider (laptops and desktops on Windows, macOS and
-Linux, and the web app) all the controls above fit on **two lines**, and every one is still one click away. To make room,
-these buttons show only an icon; **point at one, or move to it with Tab, to see its name**:
+| Tab | Group | Commands |
+|---|---|---|
+| **Home** | Scan | **Timeframe** (1 minute up to monthly, 13 choices, default **4 hours**), **Data source**, **Quote** (v2.7: USDT by default, USDC, FDUSD, USD1 and the others the exchange lists, or **Best USD stablecoin**; Coins.ph is always PHP; section 7), **Asset class**, **Universe size** (Top 25, 50, 100 or 200; Coins.ph at most 40) |
+| | Run | **Refresh** (scan now; greyed with "Wait for the scan to finish" while a scan runs), **Auto / Manual** (automatic refresh on or off) |
+| | Find | **Filter table** (rows whose symbol contains the text), **Monitor specific assets** (list them, then **Apply** or Enter; `BTC`, `BTC/USDC` and `BTCFDUSD` all mean BTC), **Watchlists** and **Saved scans** (section 9) |
+| **Trade desk** | Journal | **Ledger** (section 11), **Paper** (section 12) |
+| | Alerts | **Alert inbox** (section 10), the 🔔 reversal alerts (the badge shows how many) |
+| | Scoring | **Scoring profile** (section 9) |
+| **Market** | Context | **Fear & Greed** (the market context strip), **Radar** (section 10) |
+| | Money | **Display currency** (v2.7; display only, scores never change; section 7), **Rate sources** (section 7) |
+| **View** | Appearance | **Theme** (System, Light or Dark), **Language**, **Ribbon options** |
+| | Layout | **Expand list** (the list fills the screen; see below) |
 
-| Icon | Button |
-|---|---|
-| ⇄ | **Rate sources** |
-| Star | **Watchlists** |
-| Inbox tray | **Alert inbox** |
-| Folder | **Saved scans** |
-| Key | **API** (private API) |
-| Flag of your language | **Language** |
-| ✉ | **Contact developer** |
-| ⓘ | **About** |
-| Screen, sun or moon | **Theme** — one button: each click goes **System → Light → Dark** and back to System; its name says the current theme and the next one |
+A list command (Timeframe, Data source, Theme…) opens a menu with the current choice ticked. When a window is too
+narrow for a whole group, the group becomes one button that opens its commands in a small pop-up.
 
-The selects are narrower and a long workspace name in the chip is shortened with "…"; every other button keeps its text.
-Screen readers announce the same names as before. Below 1280 px (tablets, small laptops, phones) the header is unchanged.
+**File** opens a full page with a rail on the left: **Info** (workspace, version, **User manual & FAQ**, the guided tour
+and **How scoring works**), **Workspace identity**, **Backup**, **Cloud backup**, **Private API**, **Help**,
+**Settings**, **Languages** and, at the end, **About** (the icon, brand, build, the About sections and **Contact
+developer**). **Back** (or Esc) returns to the list.
+
+**Ribbon options** (View tab, or the small arrow at the right end of the ribbon) chooses how the ribbon is shown:
+**Always show ribbon**, **Show tabs only** (a tab click drops the ribbon over the page; the list does not move) or
+**Full-screen mode** (only a thin strip shows; click it to bring the ribbon back). From 861 px wide you can also choose a
+**Classic ribbon** (big buttons with their names) or a **Single line ribbon**. The choice is remembered on this device.
+
+**Keyboard.** Ctrl+F1 shows or hides the ribbon. Tab reaches the title bar, the **File** tab, the selected tab and the
+list; ← → move between tabs, ↓ moves into the ribbon, Enter opens a command's menu and Esc closes it with the focus
+back on its button. Point at a command, or move to it with Tab, to see its name.
+
+**Phones (up to 860 px).** The title bar is compact (icon, brand, language and chip). The tab list stays on the first
+line; the second line holds the quick row — **Refresh**, **Auto**, 🔔, **Ledger**, **Paper** — with the summary counts
+beside it, scrolling sideways when they do not fit. The ribbon rests folded so the list keeps its room: tap a tab to drop
+its commands over the page (Ribbon options there offer **Show tabs only** and **Full-screen mode**). Every button is at
+least 48 px tall.
+
+<!-- wp:WP54 -->
+### The app icon
+v2.12 has a new app icon: three blue arcs closing on a dark node with three rising bars, on a light rounded tile. It is
+the same on Windows, macOS, Linux, Android, iPhone and the web app (favicon and home-screen icon), and it appears in the
+title bar, **About**, the Help Centre's header, the start screen, the empty list and at the end of every printable
+report, beside the build stamp. Its 16 and 32 px versions are drawn thicker so they stay readable. The rsL monogram in
+the brand block is unchanged. Reports' data (JSON) and backups are unchanged by the icon.
 
 ### The summary strip
-Under the header: number of assets scanned, the share that are **Bull**, **Bear** and **Neutral**, reversal counts (**Rev ↑/↓**), your workspace, the source, how long the scan took, errors, when it was updated, and **bar** — the time of the closed bar the signals were computed on. Signals never use the candle that is still forming.
+On the right of the tab row (v2.12; below the tabs on narrower screens): number of assets scanned, the share that are **Bull**, **Bear** and **Neutral**, reversal counts (**Rev ↑/↓**), your workspace, the source, how long the scan took, errors, when it was updated, and **bar** — the time of the closed bar the signals were computed on. Signals never use the candle that is still forming.
 When the liquidity floor left crypto pairs out (section 9), the strip also says *n thin pairs under $1M/day are not
 scored*; point at it to see which pairs.
+From 1024 to 1279 px wide the Bull, Bear and Neutral percentages are left out so the counts and the Fear & Greed chip
+fit the tab row; the scan details after the counts are cut with "…" when there is no room — point at them to read them all.
 
 <!-- wp:WP29 -->
 ### Fear & Greed (v2.8)
-The **Fear & Greed** chip at the end of the counts line (the line under the header with **Assets**, **Bull**, **Bear**, **Neutral** and **Rev**) opens a small panel with the **Crypto Fear & Greed Index**: a gauge from 0 (extreme fear) to 100 (extreme greed) and the index of the last 31 days. It is **context only**: it never changes a score, a signal, an alert or a paper-trading rule, and it never blocks a trade. The engine code stays `5c30b5c39f5ba3f2`.
+The **Fear & Greed** chip at the end of the counts line (the summary counts on the right of the tab row with **Assets**, **Bull**, **Bear**, **Neutral** and **Rev**; v2.12) — or **Market → Fear & Greed** — opens a small panel with the **Crypto Fear & Greed Index**: a gauge from 0 (extreme fear) to 100 (extreme greed) and the index of the last 31 days. It is **context only**: it never changes a score, a signal, an alert or a paper-trading rule, and it never blocks a trade. The engine code stays `5c30b5c39f5ba3f2`.
 
 - **What it is.** An index of crypto market mood published **once a day** by Alternative.me. The gauge shows today's value, its band (**Extreme Fear** 0–24, **Fear** 25–44, **Neutral** 45–55, **Greed** 56–75, **Extreme Greed** 76–100) and the day it was published (**Updated** and the date, as a UTC calendar day). The bars show the last 31 days, oldest to newest (in Arabic and Urdu, which run right to left, the oldest day is on the right). The gauge itself always has 0 on the left, as on the source's own page.
 - **Open and close.** Click the chip to open the panel and click it again to close it. It opens directly below the counts line and moves the list down; closing it puts the list back. It is **closed by default**, and whether it is open is remembered **on this device** (browser storage, not in a backup): leave it open and the next start fetches it again, which is your choice.
@@ -271,7 +278,7 @@ Fear & Greed and dominance**.
 
 Click **#, Asset, Price, 24h %, Volume** or **Score** to sort; click again to reverse. The default sort is by volume, highest first.
 
-**Expand list** (above the table) hides the header controls and notes so the asset list fills the screen. **Show controls** brings them back; the choice is remembered on that device.
+**Expand list** (above the table, or **View → Expand list**) switches the ribbon to full-screen mode and hides the notes so the asset list fills the screen; only a thin strip stays at the top (click it to see the ribbon). **Show controls** brings them back; the choice is remembered on that device (v2.12).
 
 <!-- wp:WP27 -->
 ### Smooth loading (v2.8)
@@ -686,7 +693,7 @@ The same coin often trades against several stablecoins — BTCUSDT, BTCUSDC, BTC
 - A peso volume shown in PHP is the dollar volume converted back at the reference rate, so it can differ slightly from the figure Coins.ph shows.
 
 ### Rate sources (choose, update, verify)
-Open **⇄ Rate sources** in the header (or **Rate sources** at the end of the grey rate line). It shows every source with who publishes it, how the rate is made, how many currencies it covers, how often it changes and its terms, plus two links: the source's **Website** and **Open the data** — the exact address the app reads, so you can compare the numbers yourself. For Frankfurter, **Verify this rate** opens the list of central banks behind your currency's rate.
+Open **Market → Rate sources** (or **Rate sources** at the end of the grey rate line). It shows every source with who publishes it, how the rate is made, how many currencies it covers, how often it changes and its terms, plus two links: the source's **Website** and **Open the data** — the exact address the app reads, so you can compare the numbers yourself. For Frankfurter, **Verify this rate** opens the list of central banks behind your currency's rate.
 
 | Source | What it is | Currencies | Notes |
 |---|---|---|---|
@@ -893,7 +900,7 @@ The third workspace in the list toolbar gathers what runs on its own: **alert ru
 An alert fires once, on a **closed** candle, when the rule has **just become true** (it did not hold on the candle before); a regime alert fires when the regime tag changes. Higher timeframes are built from the scan's own candles or taken from candles already loaded.
 
 **Channels.** Each rule has **On** and a **Channel**:
-- **In-app inbox:** the app checks the rules on every scan of their exchange and timeframe and writes new alerts to **Recent alerts** and the header's **Alert inbox**. This works only while the terminal is open.
+- **In-app inbox:** the app checks the rules on every scan of their exchange and timeframe and writes new alerts to **Recent alerts** and **Alert inbox** (Trade desk tab). This works only while the terminal is open.
 - **Telegram** and **Webhook (signed):** sent only by the **recorder** (section 13), which runs while the terminal is closed. **Export for the recorder** saves the switched-on rules as `workspace-rules.json` (version 2); place it in the recorder's output folder. Telegram and webhook settings (bot token, chat id, webhook address and its signing secret) are set only in the recorder's environment — never in the app, never in the file. Every webhook carries `"execution": "none"`. Every alert, whatever its channel, is also written to the recorder's inbox file (import it with **Alert inbox**).
 
 A live-trading bot is **not** part of this version: the option is reserved for a later build and would need its own owner decision (ADR-0025).
@@ -964,7 +971,7 @@ The alert inbox works with the optional external recorder, which watches the mar
 ### Market radar (v2.8)
 The **Radar** answers one question: *is a move building across the world market, and who is pushing it?* It is **context, never a vote**. No radar value changes a score, a signal or a paper-trading rule; no radar alert blocks or places a trade (the paper depeg gate of section 12 is a separate rule and is unchanged); the engine code stays `5c30b5c39f5ba3f2`. The radar is an analysis aid, not financial advice. Everything on it describes the market through **Bitcoin** (the market's reference asset); positioning and the CFTC positions also cover Ether.
 
-**Where it is.** A small **Radar** tab sits on the right edge of the screen (on the left in Arabic and Urdu, where the page runs right to left). Click it, or press **R**, to open the panel; **Esc**, the close button in the panel or **R** again closes it. The panel opens below the header, so the header controls stay reachable: on a screen **1,024 px wide or more** it is a side panel beside the list, and below that it is a sheet from the bottom edge (a tap outside closes it). The panel is **collapsed by default**. Whether it is open, which sections you collapsed and your alert thresholds are remembered **on this device** (browser storage; they are not in a backup). **R** does nothing while you type in a field or menu or while another dialog is open. With *reduce motion* set on your device the panel appears without sliding.
+**Where it is.** A small **Radar** tab sits on the right edge of the screen (on the left in Arabic and Urdu, where the page runs right to left). Click it, or press **R**, to open the panel; **Esc**, the close button in the panel or **R** again closes it. The panel opens below the title bar and ribbon, so the ribbon stays reachable: on a screen **1,024 px wide or more** it is a side panel beside the list, and below that it is a sheet from the bottom edge (a tap outside closes it). The panel is **collapsed by default**. Whether it is open, which sections you collapsed and your alert thresholds are remembered **on this device** (browser storage; they are not in a backup). **R** does nothing while you type in a field or menu or while another dialog is open. With *reduce motion* set on your device the panel appears without sliding.
 
 **When the radar contacts the internet.** Only while the panel is **open**, or while **Record radar context** is on (**Scoring profile**, section 9; default **off**). Otherwise no radar request is made, no live connection is open, the timers are stopped and the ledger's radar field stays empty. So the default install contacts no radar host. The same rule covers the two liquidation connections and the gateway's provider data. While it runs, the radar refreshes **every 5 minutes**; the inputs that change once a day (the 30-day premium baselines, the daily volumes, stablecoin supply) are read **once per UTC day**; the CFTC report **at most every 12 hours**. Each venue is paced below its documented limit (**Binance futures** at 80 % of the strictest one, the free **CFTC** and **DefiLlama** hosts at a conservative 2 requests per 10 seconds) and a venue that answers *429* or *418* is left alone until it allows requests again, while the other sections keep refreshing. The panel remembers that it was open, so after a reload it starts contacting the hosts again. A section whose source cannot be reached shows **Unavailable — last value 14:35** (the time that value was good), or just **Unavailable** if it never had one; the other sections are not affected.
 
@@ -997,7 +1004,7 @@ The **Radar** answers one question: *is a move building across the world market,
 - **Liquidation cascade.** An alert per venue when the last hour of liquidations is at least **3 ×** the median hour (see **Liquidations and the cascade check** above).
 - **Large transfer.** With a Whale Alert key connected, the **largest transfer of the last hour at or above the Large transfer threshold** (starting value **US$10 million**, whole dollars from 1 million to 10 billion) raises one alert, code `WHALE_TRANSFER`, naming the amount, the coin, where it moved from and to, and the chain (see **Large transfers and live ETF flows** below).
 
-**Paid data keys (optional).** Two extra radar rows need a paid key from a data provider, added in **Private API → Data providers (optional, paid)** (the **API** button in the header; check the local gateway first, section 13):
+**Paid data keys (optional).** Two extra radar rows need a paid key from a data provider, added in **Private API → Data providers (optional, paid)** (**File → Private API**; check the local gateway first, section 13):
 - **CoinGlass** unlocks **Live ETF flows**: the daily net flow of the US spot Bitcoin and Ether ETFs, per fund ticker.
 - **Whale Alert** unlocks **Large transfers**: big on-chain transfers as they happen, and the **Large transfer** alert.
 - Both are **paid plans for personal use**; the radar adds no key of its own and works without them. A key is typed into the dialog once and the field is cleared at once. It is kept **only in the memory of the gateway on this PC**: never in the web app's storage, a backup, a log or an error message, and it is **forgotten when the gateway stops** (after a restart the dialog shows nothing for that key: add it again). The web app only ever holds the gateway's own session token, in page memory. The gateway contacts a provider only for a key you added: it checks the key once when you add it, then reads CoinGlass when the Radar asks for ETF flows and keeps the Whale Alert stream open while the Radar polls it (the stream lingers for up to 15 minutes after the last poll, then closes). A provider key is a separate kind from an exchange key: exchange keys with trading or withdrawal permission are still refused. If the gateway no longer accepts the token (it was restarted), each row that has a matching key profile says **The gateway did not accept the token. Reconnect with the API button in the header.** and the rest of the radar keeps updating. If Whale Alert itself refuses the key, the row says **Whale Alert refused this key. Check the subscription, then add the key again.**; the gateway then stops asking for 15 minutes (or until you add the key again).
@@ -1012,7 +1019,7 @@ The **Radar** answers one question: *is a move building across the world market,
 **In the ledger (section 11).** With **Record radar context** on, each new ledger row also keeps the radar's **Bitcoin** values as of its bar close (**rad**): funding percentile, 24-hour open-interest change, long/short ratio, taker-buy share of the newest closed hour, the US, Korea and Philippines premiums and the codes of the active alerts. It takes the **newest radar reading at or before the bar's close and no more than 2 hours old**, never a later one, so it cannot look ahead; a field the radar had no current value for stays empty, and with the setting off (or no reading that recent) the whole field is empty. Radar readings are logged every 5 minutes while the setting is on, even with the panel closed. The CSV export has eight columns after **fund_trend**: `radar_funding_pctl`, `radar_oi_chg_24h`, `radar_long_short`, `radar_taker_share`, `radar_us_premium`, `radar_kr_premium`, `radar_ph_premium` and `radar_alerts` (codes joined by `|`). It is measurement only and never enters the score. The optional recorder does the same with `--radar on` (default off); see `docs/recorder.md`. In continuous mode the recorder also listens to the two liquidation streams and builds the cascade baseline in `radar/liq.json`; `--once` does not.
 
 ## 11. Signal ledger: measure before you trust
-Every scored closed bar is recorded with the engine version. The ledger shows how those signals actually played out, after costs, for the current source and timeframe. Open it with **Ledger** in the header. Each pair is its own series, so BTCUSDT and BTCUSDC are measured separately; the BTC benchmark is the scan's own BTC pair.
+Every scored closed bar is recorded with the engine version. The ledger shows how those signals actually played out, after costs, for the current source and timeframe. Open it with **Trade desk → Ledger** (on a phone, **Ledger** in the quick row). Each pair is its own series, so BTCUSDT and BTCUSDC are measured separately; the BTC benchmark is the scan's own BTC pair.
 
 ![The signal ledger.](images/ledger.webp)
 
@@ -1245,9 +1252,9 @@ A failed source never borrows another source's candles. Missing rows are listed,
 
 ![The dark theme.](images/terminal-dark.webp)
 
-- **Phone layout**: the header becomes compact. **More controls** (the sliders button) holds quote, display currency, rate sources, asset class, Top N, watchlists, alert inbox, scoring profile, saved scans, filter, the Watch field with **Apply**, API, contact, About and theme. On Android the Back button closes the open dialog (or leaves chart full screen first).
+- **Phone layout** (up to 860 px, v2.12): the title bar is compact and the quick row under the tabs keeps **Refresh**, **Auto**, 🔔, **Ledger** and **Paper** one tap away; every other command is on its ribbon tab — tap the tab to drop the ribbon, then a group opens its commands in a pop-up (section 4). On Android the Back button closes the open dialog (or leaves chart full screen first).
 
-![Phone layout.](images/phone.webp) ![The More controls panel on a phone.](images/phone-more-controls.webp)
+![Phone layout.](images/phone.webp) ![The Find pop-up on a phone.](images/phone-more-controls.webp)
 
 ## 16. Your data, backups and privacy
 ![About: workspace, storage, audit trail, backup, updates and languages.](images/about.webp)
@@ -1277,8 +1284,8 @@ A failed source never borrows another source's candles. Missing rows are listed,
 | Google Drive | Desktop app only | Yes | Desktop app only |
 | Microsoft OneDrive | Yes | Yes | Only when the build has the phone app link; otherwise "Web and desktop only" |
 | pCloud | Yes | Yes | Only when the build has the phone app link; otherwise "Web and desktop only" |
-| Backblaze B2 | Add a bucket key with Private API (the key button in the header) while the local gateway runs on this computer | Same | Desktop app only |
-| Cloudflare R2 | Add a bucket key with Private API (the key button in the header) while the local gateway runs on this computer | Same | Desktop app only |
+| Backblaze B2 | Add a bucket key with Private API (**File → Private API**) while the local gateway runs on this computer | Same | Desktop app only |
+| Cloudflare R2 | Add a bucket key with Private API (**File → Private API**) while the local gateway runs on this computer | Same | Desktop app only |
 
   A provider whose developer registration has not been done in this build shows **Not set up yet** and is never contacted. A web address other than the official one shows **Not set up for this web address**. Google Drive, OneDrive and pCloud store the file in a private area of your account (Google's hidden app data, OneDrive's app folder, and the folder `/rsL Confluence Backup` in pCloud). The app asks each provider for the narrowest access it offers; no sign-in script from any provider is loaded into the app.
 - **The passphrase.** Choose one of **at least 12 characters** and type it twice. It is **never stored, logged or uploaded**, and it is not in the audit trail. **If you forget it, the backup cannot be opened**, by you or by anyone else. The app cannot reset it.
@@ -1293,7 +1300,7 @@ A failed source never borrows another source's candles. Missing rows are listed,
   - **Also restore settings and the scoring profile** replaces your preferences and scoring profile with the backup's. The box starts ticked; if your settings were changed after the backup, or differ from it, the plan says so and the box starts **unticked**: tick it only if you want the backup's settings.
   - **Restore** applies the plan; **Cancel** changes nothing. A wrong passphrase, a changed file, a file from a newer version, a file over 20 MB or one that fails the checks changes nothing at all. A restore reads plain data only and never runs anything from the file.
   - If a restore stops part-way (*Restore stopped part-way: … items were written. Running the same restore again is safe.*) the audit trail records what was written. Running it again is safe. The ledger is written in batches of at most 1,000 rows (or one day), each recorded in the ledger's index before it is written, so if this device's storage is full the restore stops at a clean point: everything written is counted, indexed and removed by age or the row cap as usual. Running it again stops at the same point until there is room (free space or **Clear ledger**), then it finishes.
-- **Backblaze B2 and Cloudflare R2.** These work through the local gateway, a separate program you start by hand on this computer (`pnpm gateway` from the project folder, see section 13; the apps do not start it), with a key you create for **one bucket only** (Read and Write). With the gateway running, open **Private API** (the key button in the header), paste the gateway token and enter the key and the bucket. The key stays in the gateway's memory until the gateway stops: closing the app does not remove it, stopping the gateway does. The app refuses a key that can list other buckets. A "cannot list buckets" answer from the provider is normal for a limited key; it does not mean the key is wrong. Still create the key for one bucket.
+- **Backblaze B2 and Cloudflare R2.** These work through the local gateway, a separate program you start by hand on this computer (`pnpm gateway` from the project folder, see section 13; the apps do not start it), with a key you create for **one bucket only** (Read and Write). With the gateway running, open **Private API** (**File → Private API**), paste the gateway token and enter the key and the bucket. The key stays in the gateway's memory until the gateway stops: closing the app does not remove it, stopping the gateway does. The app refuses a key that can list other buckets. A "cannot list buckets" answer from the provider is normal for a limited key; it does not mean the key is wrong. Still create the key for one bucket.
 - **OneDrive restore.** Backing up and listing work. Restoring a file may need OneDrive's download server, which this build does not allow yet: you will see *Restoring from OneDrive needs its download server (…), which this build does not allow yet.* Use another provider, or restore from a file you saved yourself, until a later version allows it.
 - **Signing in on the desktop.** The sign-in opens your browser and returns to the app on this computer only (address `127.0.0.1`, port 48787). If another program uses that port you will see *Sign-in needs port 48787 on this computer, which another program is using.* For pCloud the token passes through your browser, which may keep that visit in its history; if that worries you, revoke the app's access in your pCloud account settings.
 - **On the web, pCloud** sends you back to the app with its token in the page address. The app removes it from the address bar at once, but your browser history keeps that visit, token included, and a pCloud token does not expire. If that worries you, delete that entry from your browser history and revoke the app's access in your pCloud account settings (the list of apps with access); signing in again creates a new token.
@@ -1346,6 +1353,11 @@ Without a connection the last scan stays on screen and the footer shows **Offlin
 | R | Anywhere except in fields, menus and dialogs | Open or close the Radar panel (section 10) |
 | Esc | Radar panel | Close it |
 | Esc | Any dialog | Close it |
+| Ctrl + F1 | Anywhere | Show or hide the ribbon (v2.12) |
+| ← → | Ribbon tabs | Move between tabs (v2.12) |
+| ↓ | Ribbon tab | Move into the ribbon's commands (v2.12) |
+| Enter, Esc | Ribbon command with a menu | Open its menu; Esc closes it with the focus back on the command (v2.12) |
+| Esc | File page | Back to the list (v2.12) |
 | Ctrl/⌘ + R | Desktop app | Refresh |
 | Ctrl/⌘ + , | Desktop app | Open About (settings) |
 | Ctrl/⌘ + E | Desktop app | Open About to export a backup |
@@ -1422,14 +1434,14 @@ The desktop app also has menus: **File** (Export backup…, Restore backup…), 
 <!-- wp:WP48 -->
 <a id="wp48"></a>
 **Help Centre (v2.11).** This user manual and a list of frequently asked questions are built into the app and work
-offline. Open them with the **?** button in the header (after About), **About → User manual & FAQ**, the desktop menu
+offline. Open them from **File → Info → User manual & FAQ** (or **File → Help**), **About → User manual & FAQ**, the desktop menu
 **Help → User manual**, or the **F1** or **?** key (not while you are typing in a field). The Help Centre has two tabs,
 **User manual** and **FAQ**, a contents list, and a search box that finds words in both. Links inside it jump to the
 section they name; it never opens a web page. In the FAQ each question opens in place: click it to show its answer, click
 it again to hide it (all are closed when you open the tab); a search result or a link to a question opens it for you, and
 search finds words in closed answers too.
 
-✉ in the header writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
+**Contact developer** (File → About, or About) writes to rslozano@gmail.com with the app name as the subject. Include the version, build and source commit from **About** with any question.
 
 ---
 Powered by rsL Confluence Terminal · 2.10.0 · build 20261214 — Created by rsLozano

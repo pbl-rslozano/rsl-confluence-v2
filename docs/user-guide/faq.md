@@ -39,7 +39,7 @@ A three-step setup asks for the language, your workspace and your name; **Skip**
 Yes: **About → Help → Take the tour**. It runs on the data loaded at that moment, saves and alerts nothing, and does not count as a Strategy Lab trial. See [Guided tour](#guided-tour-v210).
 
 ### Where is this help when I am offline?
-The user manual and this FAQ are built into the app. Open them with the **?** button in the header, **About → User manual & FAQ**, the **F1** key, or **?** on the keyboard; they work without a connection. See [Help](#22-help).
+The user manual and this FAQ are built into the app. Open them from **File → Info → User manual & FAQ** (or **File → Help**), **About → User manual & FAQ**, the **F1** key, or **?** on the keyboard; they work without a connection. See [Help](#22-help).
 
 ## Signals and scores
 
@@ -120,6 +120,12 @@ A language is offered only once a named native-speaking reviewer certifies it. U
 
 ### Why do coin logos sit on round plates?
 So black and white logos stay visible in both themes. Each logo keeps the same plate in light and dark. See [Languages, themes and phone layout](#15-languages-themes-and-phone-layout).
+
+### Where did the header buttons go?
+Since v2.12 they are on ribbon tabs, as in an Office program: **Home** (timeframe, source, quote, asset class, universe, Refresh, Auto, filter, watch, watchlists, saved scans), **Trade desk** (Ledger, Paper, alerts, scoring profile), **Market** (Fear & Greed, Radar, display currency, rate sources) and **View** (theme, language, ribbon options, Expand list). **File** holds Info, backup, Private API, help, settings and About. Point at a command to see its name. See [The title bar, ribbon and File page](#the-title-bar-ribbon-and-file-page).
+
+### How do I get more rows on screen?
+Choose **View → Expand list** (or **Expand list** above the table): the ribbon switches to full-screen mode and only a thin strip stays at the top; click it to see the ribbon. **View → Ribbon options → Show tabs only** also keeps the ribbon folded until you click a tab. Ctrl+F1 shows or hides the ribbon. See [The title bar, ribbon and File page](#the-title-bar-ribbon-and-file-page).
 
 ## Your data
 
