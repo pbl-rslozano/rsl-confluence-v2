@@ -90,6 +90,12 @@ Every changed assertion is listed here (R14: none removed). New checks: OS-1 …
 | FG-2 | Panel below the counts row (`div.border-t`); phone hit test where the chip sits | Panel below `#office`; on a phone the chip is scrolled into view in its sideways line before the hit test; the chip still looks ≤ 17 px with a ≥ 24 px hit box and the list keeps ≥ 3 rows or 40 % (unchanged) | The chip sits in the shell's tab row / quick-row line |
 | OS-4 (app) | (new in Task 10) every phone control ≥ 48 px | Also: the ribbon rests folded (tabs only) and a tab tap drops it; the Fear & Greed chip is excepted from 48 px (FG-2 owns its size) | Kit change (f) |
 | HD-1 (re-capture) | 1024 px chip box 962 (ar 1); 390 px `#office` 209 px | 953 (ar 12) after the 1024–1279 px compact stats; 152 px with the phone ribbon folded (kit change (f)) | FG-1 and FG-2 fixes |
+| ID-8.1a, ID-8.1b | Brand order monogram → rsL → App → by rsLozano → build inside `.rsl-brand` | Title bar order logo (icon slot) → rsL → App → by rsLozano → build, the logo left of "rsL" in LTR; same DOM order in RTL | Amendment A1: the new logo replaces the monogram |
+| ID-8.8a | 3D monogram renders (WebGL canvas) or static fallback in About | About's animated logo SVG is present, its intro animation runs (or reduced motion), and no monogram is left | Amendment A1 |
+| ID-8.8d | WebGL off: About shows the static monogram, no canvas | Reduced motion (WebGL off): About's and the title bar's logos show finished, `getAnimations()` empty, no canvas | Amendment A1 |
+| ID-8.9 | 20 About cycles: no WebGL context exhaustion or leftover canvases | Same cycles: no WebGL warnings or canvases, logo node count unchanged, no animation left on a detached node | Amendment A1 |
+| `completeFirstRun` | Waits for `header .rsl-brand-host .rsl-brand` | Waits for the title bar's logo `header.o-title [data-slot="icon"] .ct-app-logo svg` | Amendment A1 |
+| OS-4 (app) | (as above) | Also: every title-bar control lies fully inside the viewport (owner report, 2 Jan 2027: the language button was cut at 390 px; fixed by the title bar's brand block no longer carrying the monogram) | Owner report |
 New checks (Task 12): OS-3 (app), OS-6b (≥ 10 full rows at 1366 × 768), OS-6c (test ids unique with pop-ups open), OS-13 (Arabic).
 
 New icons (Task 14, WP54): the app icon comes from `docs/brand/logo-2026-12/` (owner-approved masters). Web, desktop,
@@ -102,3 +108,11 @@ Flat icon (Task 14b, owner Amendment A1, 2 Jan 2027): the masters lose the tile 
 generated icon is re-rendered from them; the inline icon (`app-icon.ts`) is flat too. New check ICON-FLAT (no gradient in
 the shipped icon SVGs; each PWA/home-screen PNG shows one solid `#EEF3FF` tile at its inner corner samples). R13 unchanged
 (same artwork, same margin).
+
+Amendment A1 (Task 15b, owner, 2 Jan 2027): the rsL monogram graphic is no longer rendered — the brand block keeps the kit's
+words and shows the new logo in the monogram's place (`BrandBlock`; `logo={false}` in the title bar, whose icon slot holds
+the logo); About's 3D monogram (`Monogram3D.tsx`, the app's only three.js user) is removed, so three.js is no longer in the
+bundle. The logo animates with CSS only (`AppLogo`, `.ct-app-logo`): intro on mount (title bar once per load, About,
+splash), bars pulse while a scan runs, hover or click replays in the title bar; reduced motion shows the finished logo.
+`packages/core` is untouched. New checks LOGO-2 (bars pulse only while a scan runs) and LOGO-3 (reduced motion: no
+animation at load, while scanning or on hover).

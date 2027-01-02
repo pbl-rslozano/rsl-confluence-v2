@@ -170,9 +170,8 @@
 :lang(ja) body, [lang="ja"] { font-family: "Yu Gothic UI", "Noto Sans CJK JP", "Hiragino Sans", var(--font-ui); }
 :lang(ko) body, [lang="ko"] { font-family: "Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", var(--font-ui); }
 
-/* Brand block host — monogram → rsL App → by rsLozano → build (order fixed, dir=ltr). */
+/* Brand block host — logo → rsL App → by rsLozano → build (order fixed, dir=ltr; the logo replaced the monogram, Amendment A1). */
 .rsl-brand-host .rsl-brand { display: inline-flex; align-items: center; gap: .55rem; max-width: 260px; min-width: 0; }
-.rsl-brand-host .rsl-mono { width: 40px; height: 32px; flex: none; }
 .rsl-brand-host .rsl-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
 .rsl-brand-host .rsl-name { font-family: var(--font-brand); font-weight: 700; font-size: 19px; white-space: nowrap; letter-spacing: -.01em; color: #fff; }
 .rsl-brand-host .rsl-r { background: linear-gradient(90deg, #0755F5, #7524F4); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -478,3 +477,28 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
   /* The stats share the second line with the quick row: one line that scrolls sideways when it is longer. */
   #office .ct-stats { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; }
 }
+
+/* v2.12 (owner Amendment A1): the animated app logo (app-logo.tsx). CSS only; the parts are addressed by class because
+   every copy's ids are prefixed. Intro: arcs draw outer → inner (0.7 s each, 0.12 s apart), the node pops at 0.62 s, the
+   bars rise at 0.8 / 0.9 / 1.0 s. Scanning: the bars pulse in sequence (1.2 s loop, 0.15 s apart). No layout shift
+   (transforms and dash offsets only); reduced motion: no animation, the finished logo. */
+.ct-app-logo .cti-arc { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.ct-app-logo .cti-node { transform-box: fill-box; transform-origin: center; }
+.ct-app-logo .cti-bars rect { transform-box: fill-box; transform-origin: 50% 100%; }
+.ct-app-logo.intro .cti-arc-1 { animation: ct-logo-draw .7s cubic-bezier(.3, .7, .2, 1) both; }
+.ct-app-logo.intro .cti-arc-2 { animation: ct-logo-draw .7s .12s cubic-bezier(.3, .7, .2, 1) both; }
+.ct-app-logo.intro .cti-arc-3 { animation: ct-logo-draw .7s .24s cubic-bezier(.3, .7, .2, 1) both; }
+.ct-app-logo.intro .cti-node { animation: ct-logo-pop .35s .62s cubic-bezier(.3, 1.6, .5, 1) both; }
+.ct-app-logo.intro .cti-bars rect:nth-child(1) { animation: ct-logo-rise .3s .8s ease-out both; }
+.ct-app-logo.intro .cti-bars rect:nth-child(2) { animation: ct-logo-rise .3s .9s ease-out both; }
+.ct-app-logo.intro .cti-bars rect:nth-child(3) { animation: ct-logo-rise .3s 1s ease-out both; }
+.ct-app-logo.scanning .cti-bars rect:nth-child(1) { animation: ct-logo-pulse 1.2s ease-in-out infinite; }
+.ct-app-logo.scanning .cti-bars rect:nth-child(2) { animation: ct-logo-pulse 1.2s .15s ease-in-out infinite; }
+.ct-app-logo.scanning .cti-bars rect:nth-child(3) { animation: ct-logo-pulse 1.2s .3s ease-in-out infinite; }
+@keyframes ct-logo-draw { from { stroke-dashoffset: 1; } }
+@keyframes ct-logo-pop { from { transform: scale(0); } }
+@keyframes ct-logo-rise { from { transform: scaleY(0); } }
+@keyframes ct-logo-pulse { 0%, 100% { transform: scaleY(1); opacity: 1; } 50% { transform: scaleY(.35); opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .ct-app-logo * { animation: none !important; } }
+/* The logo in a brand block (About, splash, first-run wizard) takes the monogram's place (Amendment A1). */
+.rsl-brand-host .rsl-logo { flex: none; }

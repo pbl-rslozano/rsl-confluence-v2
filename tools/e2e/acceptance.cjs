@@ -513,7 +513,7 @@ async function osShowTab(p, id) {
   if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true" || folded) await p.locator(`#oTab-${id}`).click();
 }
 const OS6_OLD_OPTIONS = {"timeframe": ["Monthly", "Weekly", "Daily", "4 days", "2 days", "12 hours", "8 hours", "6 hours", "4 hours", "1 hour", "15 minutes (intraday)", "5 minutes", "1 minute"], "source": ["Binance Spot", "Bybit Spot", "Bybit Perpetual", "Bitget Spot", "Bitget Perpetual", "Coins.ph (PH)", "OKX Spot", "OKX Perpetual", "Coinbase (US)", "Upbit (KR)", "Gate.io Spot"], "assetClass": ["Crypto", "RWA", "Stocks (tokenised)", "Currencies (FX)", "Commodities", "All classes"], "universe": ["Top 25", "Top 50", "Top 100", "Top 200"]};
-/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1, IC-2, ICON-FLAT */
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1, IC-2, ICON-FLAT, LOGO-2, LOGO-3 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -955,7 +955,9 @@ async function checkOsApp(browser) {
         const stats = document.querySelector("#office .ct-stats").getBoundingClientRect();
         const quickOk = quick.every((b) => b && vis(b) && b.getBoundingClientRect().top >= tl.bottom - 1) && stats.top >= tl.bottom - 1;
         const name = document.querySelector("#office .rsl-brand-host .rsl-name");
-        return { small: small.slice(0, 8), tabsIn, quickOk, nameOneLine: name && name.getBoundingClientRect().height < 30, lang: !!document.querySelector('#office .o-title button[aria-haspopup="listbox"]'), sideways: document.documentElement.scrollWidth > innerWidth + 1, officeH: Math.round(document.getElementById("office").getBoundingClientRect().height) };
+        // v2.12 (owner report, 2 Jan 2027): every title-bar control sits fully inside the viewport (the language button was cut at the right edge).
+        const titleOut = [...document.querySelectorAll("#office .o-title button, #office .o-title a, #office .o-title [data-slot] > *")].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5; }).map((e) => `${(e.getAttribute("aria-label") || e.textContent || e.tagName).trim().slice(0, 18)}:${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)}`);
+        return { small: small.slice(0, 8), titleOut, tabsIn, quickOk, nameOneLine: name && name.getBoundingClientRect().height < 30, lang: !!document.querySelector('#office .o-title button[aria-haspopup="listbox"]'), sideways: document.documentElement.scrollWidth > innerWidth + 1, officeH: Math.round(document.getElementById("office").getBoundingClientRect().height) };
       });
       // Home › Find pop-up: Filter and Watch, Tab between them, Watchlists popover from it (a click inside keeps the pop-up).
       const findPop = p.locator('#oBody [data-g="2"] [data-pop]');
@@ -1004,8 +1006,8 @@ async function checkOsApp(browser) {
       await p.waitForFunction(() => document.querySelector('[data-testid="quick-refresh"]')?.disabled === false, null, { timeout: 20000 });
       await p.keyboard.type("c");
       const typed = await p.evaluate(() => { const i = document.querySelector('[data-slot="filter"] input'); return { v: i?.value, focus: document.activeElement === i }; });
-      record("OS-4", `Shell phone layout at ${w} px (flag on, touch): the ribbon rests folded (tabs only) and a tab tap drops it over the page; every control (the Fear & Greed chip excepted, FG-2) in the title bar, tabs, ribbon, pop-ups and status bar ≥ 48 px; the five quick buttons (Refresh, Auto, alerts, Ledger, Paper) on the tab row's second line with the stats; every tab on the first line; Find's pop-up reaches Filter and Watch (Tab moves between them) and Watchlists (a click inside keeps the pop-up); Watchlists, Alert inbox and Scoring profile open fully on top; typing in Filter while a scan ends keeps every key; the brand name on one line, the language menu present; no sideways page scroll`,
-        foldedAtRest && droppedOnTap && layout.small.length === 0 && layout.tabsIn && layout.quickOk && layout.nameOneLine && layout.lang && !layout.sideways && tabToWatch && wlTop && popKept && Object.values(opened).every(Boolean) && typed.v === "btc" && typed.focus,
+      record("OS-4", `Shell phone layout at ${w} px (flag on, touch): the ribbon rests folded (tabs only) and a tab tap drops it over the page; every title-bar control fully inside the viewport; every control (the Fear & Greed chip excepted, FG-2) in the title bar, tabs, ribbon, pop-ups and status bar ≥ 48 px; the five quick buttons (Refresh, Auto, alerts, Ledger, Paper) on the tab row's second line with the stats; every tab on the first line; Find's pop-up reaches Filter and Watch (Tab moves between them) and Watchlists (a click inside keeps the pop-up); Watchlists, Alert inbox and Scoring profile open fully on top; typing in Filter while a scan ends keeps every key; the brand name on one line, the language menu present; no sideways page scroll`,
+        foldedAtRest && droppedOnTap && layout.small.length === 0 && layout.titleOut.length === 0 && layout.tabsIn && layout.quickOk && layout.nameOneLine && layout.lang && !layout.sideways && tabToWatch && wlTop && popKept && Object.values(opened).every(Boolean) && typed.v === "btc" && typed.focus,
         { foldedAtRest, droppedOnTap, rest, layout, findIsPop, tabToWatch, wlTop, popKept, opened, typed });
     } catch (e) { fail("OS-4", `Shell phone layout at ${w} px`, e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
   }
@@ -1122,6 +1124,48 @@ async function checkOsApp(browser) {
     record("ICON-FLAT", "Flat app icon (v2.12 Amendment A1): no linear or radial gradient in the shipped icon.svg and logo.svg; every manifest PNG icon and the apple-touch icon show one solid #EEF3FF tile at their four inner corner samples",
       Object.values(r.svgs).every(Boolean) && r.tiles.length > 0 && r.tiles.every((x) => x.solid), r);
   } catch (e) { fail("ICON-FLAT", "Flat app icon", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // LOGO-2 / LOGO-3 (Amendment A1): the title-bar logo's bars pulse only while a scan runs; reduced motion shows no animation at all.
+  const barPulses = (p) => p.evaluate(() => { const s = document.querySelector('#office [data-slot="icon"] .ct-app-logo svg'); return s ? s.getAnimations({ subtree: true }).filter((a) => a.effect.getTiming().iterations === Infinity && a.playState === "running").length : -1; });
+  const heldScan = async (p, mock, during) => {
+    let release; mock.holdKlines = new Promise((r) => { release = r; });
+    await (await ribbonCmd(p, "refresh")).click();
+    await p.waitForFunction(() => !!document.querySelector(".ct-app-shell[data-scanning]"), null, { timeout: 10000 });
+    await p.waitForTimeout(300);
+    const v = await during();
+    delete mock.holdKlines; release();
+    await shellIdle(p);
+    return v;
+  };
+  {
+    const mock = {};
+    try {
+      o = await osContext(browser, {}, mock);
+      const p = await osPage(o.c, o.st);
+      await shellIdle(p);
+      await p.waitForTimeout(1600); // the intro (≤ 1.3 s) has ended
+      const rest = await barPulses(p);
+      const during = await heldScan(p, mock, () => barPulses(p));
+      await p.waitForTimeout(300);
+      const after = await barPulses(p);
+      record("LOGO-2", "Animated logo (v2.12 Amendment A1): at rest the title-bar logo's bars are still; while a scan runs (Refresh disabled) the three bars pulse in a loop; they stop when it ends",
+        rest === 0 && during === 3 && after === 0, { rest, during, after });
+    } catch (e) { fail("LOGO-2", "Logo bars pulse while scanning", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  }
+  {
+    const mock = {};
+    try {
+      o = await osContext(browser, { reducedMotion: "reduce" }, mock);
+      const p = await osPage(o.c, o.st);
+      await shellIdle(p);
+      const anims = () => p.evaluate(() => { const s = document.querySelector('#office [data-slot="icon"] .ct-app-logo svg'); return s ? s.getAnimations({ subtree: true }).length : -1; });
+      const load = await anims();
+      const scanning = await heldScan(p, mock, anims);
+      await p.locator('#office [data-slot="icon"] .ct-app-logo').hover();
+      const hover = await anims();
+      record("LOGO-3", "Reduced motion (v2.12 Amendment A1): the title-bar logo has no animation at load, while a scan runs or on hover (getAnimations() empty); the finished logo shows",
+        load === 0 && scanning === 0 && hover === 0, { load, scanning, hover });
+    } catch (e) { fail("LOGO-3", "Logo under reduced motion", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  }
   // IC-2 (WP54): the new logo in the title bar, About and the Help Centre header; in full-screen mode About's icon paints.
   try {
     o = await osContext(browser);
@@ -1297,7 +1341,7 @@ async function completeFirstRun(page, { name = "rsLozano — Personal trading de
   // The wizard shows a brand block of its own, so ".rsl-brand-host .rsl-brand" alone matched before the first run had
   // ended (CI run 49146928619). Wait for the wizard to go and the terminal's header brand to show.
   await page.waitForSelector("#wiz-title", { state: "detached", timeout: 60000 });
-  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60000 }); // v2.12: the shell's title bar is a <header>
+  await page.waitForSelector('header.o-title [data-slot="icon"] .ct-app-logo svg', { timeout: 60000 }); // v2.12 Amendment A1: the title bar's new logo (was the monogram brand block)
   await page.locator("#office .o-tabs").waitFor({ timeout: 60000 }); // v2.12 (ADR-0032): and the ribbon has mounted
   // v2.10 (WP40): the wizard is now followed by the guided-tour offer (TOUR-1). The checks written before the tour
   // answer it "Not now" so they start from the same screen as before; TOUR-* pass { tour: "keep" } to test it.
@@ -1860,8 +1904,11 @@ async function hdPinnedBoxes(w, h, lang) {
   await page.screenshot({ path: path.join(OUT, "03-terminal-1366-dark-en.png") });
 
   // Brand order (identity §8.1)
-  const order = await page.$eval(".rsl-brand-host .rsl-brand", (el) => [...el.querySelectorAll("svg.rsl-mono, .rsl-r, .rsl-app, .rsl-by, .rsl-build")].map((n) => n.classList[0]));
-  record("ID-8.1a", "Brand order monogram → rsL → App → by rsLozano → build (LTR)", JSON.stringify(order) === JSON.stringify(["rsl-mono", "rsl-r", "rsl-app", "rsl-by", "rsl-build"]), order.join(" → "));
+  // v2.12 Amendment A1 (ADR-0032): the new logo (title bar icon slot) replaces the monogram before the brand words.
+  const brandOrder = (pg) => pg.$eval("#office header.o-title", (h) => [...h.querySelectorAll('[data-slot="icon"] .ct-app-logo svg, .rsl-r, .rsl-app, .rsl-by, .rsl-build')].map((n) => (n.matches("svg") ? "logo" : n.classList[0])));
+  const order = await brandOrder(page);
+  const logoFirst = await page.$eval("#office header.o-title", (h) => { const l = h.querySelector('[data-slot="icon"] .ct-app-logo svg').getBoundingClientRect(), r = h.querySelector(".rsl-r").getBoundingClientRect(); return l.right <= r.left + 0.5; });
+  record("ID-8.1a", "Brand order logo → rsL → App → by rsLozano → build (LTR; v2.12 Amendment A1: the new logo replaces the monogram)", JSON.stringify(order) === JSON.stringify(["logo", "rsl-r", "rsl-app", "rsl-by", "rsl-build"]) && logoFirst, order.join(" → "));
   const stamp = await page.$eval(".rsl-brand-host .rsl-build", (e) => e.textContent);
   const footerStamp = await page.$eval("footer", (e) => e.textContent);
   // KIT-003 (owner, 16 Nov 2026): the bar shows "2.10.0 (build 20261214)", the footer "Powered by rsL … · 2.10.0 · build 20261214" —
@@ -1894,9 +1941,9 @@ async function hdPinnedBoxes(w, h, lang) {
   // WP44 (ADR-0030): Arabic is withdrawn, so About says so instead of "approved"; English is the only approved catalog.
   record("ID-8.7a", "About shows 18 catalogs; 16 machine-checked (awaiting review), en approved, ar withdrawn until reviewed", (about.match(/machine-checked — awaiting native-speaker review/g) || []).length === 16 && (about.match(/approved/g) || []).length === 1 && (about.match(/withdrawn until reviewed/g) || []).length === 1);
   record("BLD-9.4-2", "PWA shows best-effort storage (IndexedDB) — not SQLite in a browser", /browser IndexedDB/.test(about), (about.match(/Storage:[^A-Z]*/) || [""])[0]);
-  const has3d = await page.locator('[data-testid="rsl-monogram-3d"] canvas').count();
-  const hasFallback = await page.locator('[role="dialog"] svg.rsl-mono').count();
-  record("ID-8.8a", "3D monogram renders (WebGL) or static fallback", has3d > 0 || hasFallback > 0, has3d ? "WebGL canvas" : "static SVG fallback");
+  // v2.12 Amendment A1 (ADR-0032): the animated new logo replaces the 3D monogram.
+  const logoAnim = await page.evaluate(() => { const l = document.querySelector('[role="dialog"] [data-testid="about-logo"] svg'); if (!l) return { svg: false }; return { svg: true, anims: l.getAnimations({ subtree: true }).length, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, mono: document.querySelectorAll('[role="dialog"] svg.rsl-mono, [data-testid="rsl-monogram-3d"]').length }; });
+  record("ID-8.8a", "Animated logo renders in About (v2.12 Amendment A1; was the 3D monogram): the new logo's SVG is present and its intro animation runs (static under reduced motion); no monogram", logoAnim.svg && (logoAnim.anims > 0 || logoAnim.reduce) && logoAnim.mono === 0, logoAnim);
   await page.screenshot({ path: path.join(OUT, "04-about-1366.png") });
   const { findGuarded } = await import(path.join(__dirname, "..", "checks", "no-org-ids.mjs"));
   record("ID-2.4", "About ends with personal credit, no organisation details (R22 word list)", /Created by rsLozano/.test(about) && findGuarded(about).length === 0 && !/Confidential|Department Head/i.test(about));
@@ -2020,19 +2067,21 @@ async function hdPinnedBoxes(w, h, lang) {
   await page.waitForSelector(".rsl-holo-chip", { timeout: 15000 });
   const restoredTitle = await page.locator(".rsl-holo-chip").getAttribute("title");
   record("BLD-9.4-5a", "Valid backup restores (identity returns to the backed-up workspace)", restoredTitle.includes("rsLozano — Personal trading desk"), restoredTitle);
-  // 3D: 20 About open/close cycles must not exhaust WebGL contexts (identity §8.9)
+  // 20 About open/close cycles leave no logo nodes, animations or WebGL contexts behind (identity §8.9; v2.12 Amendment A1: the animated logo replaces the 3D monogram)
+  const logosBefore = await page.evaluate(() => document.querySelectorAll(".ct-app-logo").length);
   const glWarnings = [];
   page.on("console", (m) => { if (/Too many active WebGL contexts|CONTEXT_LOST/i.test(m.text())) glWarnings.push(m.text()); });
   let fps = null;
   for (let i = 0; i < 20; i++) {
     await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
-    await page.waitForSelector('[data-testid="rsl-monogram-3d"] canvas', { timeout: 5000 }).catch(() => null);
+    await page.locator('[role="dialog"] [data-testid="about-logo"] svg').waitFor({ timeout: 5000 });
     if (i === 0) fps = await page.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else res(n); }; requestAnimationFrame(f); }));
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   const canvasesLeft = await page.locator('[data-testid="rsl-monogram-3d"] canvas').count();
-  record("ID-8.9", "3D monogram: no context exhaustion or leftover canvases after 20 open/close cycles", glWarnings.length === 0 && canvasesLeft === 0, `rAF ${fps}/s headless (SwiftShader); warnings ${glWarnings.length}${glWarnings.length ? " (" + glWarnings[0].slice(0, 80) + ")" : ""}; canvases left ${canvasesLeft}`);
+  const left9 = await page.evaluate(() => ({ logos: document.querySelectorAll(".ct-app-logo").length, detached: document.getAnimations().filter((a) => a.effect && a.effect.target && !a.effect.target.isConnected).length }));
+  record("ID-8.9", "20 About open/close cycles: no leftover logo nodes or animations, no WebGL warnings or canvases (v2.12 Amendment A1; was the 3D monogram)", glWarnings.length === 0 && canvasesLeft === 0 && left9.logos === logosBefore && left9.detached === 0, `logos ${logosBefore}→${left9.logos}; rAF ${fps}/s headless (SwiftShader); warnings ${glWarnings.length}${glWarnings.length ? " (" + glWarnings[0].slice(0, 80) + ")" : ""}; canvases left ${canvasesLeft}`);
   // Keyboard walkthrough (identity §8.11)
   await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); });
   const reached = [];
@@ -2076,8 +2125,8 @@ async function hdPinnedBoxes(w, h, lang) {
   await page.locator("#rsl-lang-list [role=option]", { hasText: "العربية" }).click();
   await page.waitForFunction(() => document.documentElement.dir === "rtl" && document.documentElement.lang === "ar");
   const arHeader = await page.locator("thead").textContent();
-  const order2 = await page.$eval(".rsl-brand-host .rsl-brand", (el) => [...el.querySelectorAll("svg.rsl-mono, .rsl-r, .rsl-app, .rsl-by, .rsl-build")].map((n) => n.classList[0]));
-  record("ID-8.1b", "Brand order unchanged in RTL (Arabic)", JSON.stringify(order2) === JSON.stringify(["rsl-mono", "rsl-r", "rsl-app", "rsl-by", "rsl-build"]));
+  const order2 = await brandOrder(page); // v2.12 Amendment A1: logo, then the brand words
+  record("ID-8.1b", "Brand order unchanged in RTL (Arabic)", JSON.stringify(order2) === JSON.stringify(["logo", "rsl-r", "rsl-app", "rsl-by", "rsl-build"]));
   record("ID-6.3a", "Arabic UI: dir=rtl, translated headers", /الأصل/.test(arHeader) && /السعر/.test(arHeader), arHeader.slice(0, 60));
   const statDigits = await page.locator('#office [data-slot="tabs"]').textContent(); // v2.12: the stats in the tab row (ADR-0032)
   record("ID-6.3b", "Latin digits in Arabic UI", !/[٠-٩]/.test(statDigits));
@@ -2887,9 +2936,10 @@ async function hdPinnedBoxes(w, h, lang) {
     await completeFirstRun(p, { operator: "R" });
     await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     await p.waitForSelector("text=Audit trail");
-    const hasCanvas = await p.locator('[data-testid="rsl-monogram-3d"] canvas').count();
-    const fallback = await p.locator('[role="dialog"] svg.rsl-mono').count();
-    record("ID-8.8d", "WebGL disabled: About shows the static monogram, no 3D canvas", hasCanvas === 0 && fallback > 0, `canvas ${hasCanvas}, static ${fallback}`);
+    // v2.12 Amendment A1 (ADR-0032): reduced motion shows the finished new logo with no running animation (was the WebGL-off static monogram).
+    await p.locator('[role="dialog"] [data-testid="about-logo"] svg').waitFor({ timeout: 5000 });
+    const rm = await p.evaluate(() => { const a = document.querySelector('[role="dialog"] [data-testid="about-logo"] svg'), t = document.querySelector('#office [data-slot="icon"] svg'); return { about: !!a, title: !!t, anims: (a ? a.getAnimations({ subtree: true }).length : 0) + (t ? t.getAnimations({ subtree: true }).length : 0), canvas: document.querySelectorAll('[data-testid="rsl-monogram-3d"] canvas').length }; });
+    record("ID-8.8d", "Reduced motion (WebGL off): About and the title bar show the finished logo with no running animation (v2.12 Amendment A1; was the static monogram)", rm.about && rm.title && rm.anims === 0 && rm.canvas === 0, rm);
     await p.screenshot({ path: path.join(OUT, "10-about-webgl-off.png") });
     await b2.close();
   }

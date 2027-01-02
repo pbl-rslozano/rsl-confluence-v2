@@ -4,14 +4,15 @@
  * icon-small.svg for 16/32 px). No XML prolog, no xmlns, no URL other than a page-local gradient reference.
  */
 // docs/brand/logo-2026-12/icon.svg, without the <svg> wrapper (app-icon.test.mjs compares the shapes with the master).
-// Amendment A1 (owner, 2 Jan 2027): flat — a solid #EEF3FF tile, no gradient.
+// Amendment A1 (owner, 2 Jan 2027): flat — a solid #EEF3FF tile, no gradient; classes and pathLength="1" for the CSS animation
+// (app-logo.tsx, globals.css). The shapes are the master's (app-icon.test.mjs).
 const ICON_BODY = `<g id="icon"><rect id="background" width="512" height="512" rx="112" fill="#EEF3FF"/>`
   + `<g id="arcs" fill="none" stroke-width="38" stroke-linecap="round">`
-  + `<path id="arc-outer" d="M348 107A184 184 0 1 0 348 405" stroke="#1466DF"/>`
-  + `<path id="arc-middle" d="M320 161A124 124 0 1 0 320 351" stroke="#4F46E5"/>`
-  + `<path id="arc-inner" d="M284 210A64 64 0 1 0 284 302" stroke="#60A5FA"/></g>`
-  + `<circle id="node" cx="350" cy="256" r="40" fill="#0B1B33"/>`
-  + `<g id="bars" fill="#1466DF"><rect x="404" y="236" width="22" height="40" rx="8"/><rect x="434" y="210" width="22" height="66" rx="8"/><rect x="464" y="182" width="22" height="94" rx="8"/></g></g>`;
+  + `<path id="arc-outer" class="cti-arc cti-arc-1" pathLength="1" d="M348 107A184 184 0 1 0 348 405" stroke="#1466DF"/>`
+  + `<path id="arc-middle" class="cti-arc cti-arc-2" pathLength="1" d="M320 161A124 124 0 1 0 320 351" stroke="#4F46E5"/>`
+  + `<path id="arc-inner" class="cti-arc cti-arc-3" pathLength="1" d="M284 210A64 64 0 1 0 284 302" stroke="#60A5FA"/></g>`
+  + `<circle id="node" class="cti-node" cx="350" cy="256" r="40" fill="#0B1B33"/>`
+  + `<g id="bars" class="cti-bars" fill="#1466DF"><rect x="404" y="236" width="22" height="40" rx="8"/><rect x="434" y="210" width="22" height="66" rx="8"/><rect x="464" y="182" width="22" height="94" rx="8"/></g></g>`;
 
 /** The icon with every id (and its url(#…) reference) prefixed `cti-<prefix>-`. Pass a prefix unique on the page
  *  (React useId()): a first copy inside display:none stops a later copy's gradient from painting. */

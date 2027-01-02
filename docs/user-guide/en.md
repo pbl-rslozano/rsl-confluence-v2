@@ -193,11 +193,16 @@ least 48 px tall.
 
 <!-- wp:WP54 -->
 ### The app icon
-v2.12 has a new app icon: three blue arcs closing on a dark node with three rising bars, on a light rounded tile. It is
-the same on Windows, macOS, Linux, Android, iPhone and the web app (favicon and home-screen icon), and it appears in the
-title bar, **About**, the Help Centre's header, the start screen, the empty list and at the end of every printable
-report, beside the build stamp. Its 16 and 32 px versions are drawn thicker so they stay readable. The rsL monogram in
-the brand block is unchanged. Reports' data (JSON) and backups are unchanged by the icon.
+v2.12 has a new app icon: three blue arcs closing on a dark node with three rising bars, on a flat light rounded tile.
+It is the same on Windows, macOS, Linux, Android, iPhone and the web app (favicon and home-screen icon), and it appears
+in the title bar, **About**, the Help Centre's header, the start screen, the first-run wizard, the empty list and at the
+end of every printable report, beside the build stamp. It replaces the former rsL monogram beside the brand name; the
+brand words themselves are unchanged. Its 16 and 32 px versions are drawn thicker so they stay readable.
+
+In the app the logo moves a little: when the app starts (and when About or the start screen opens) the arcs draw in,
+the node appears and the bars rise; while a scan runs the three bars pulse; point at the title-bar logo, or click it, to
+replay the start. With **reduce motion** set on your device the logo stays still. Reports' data (JSON) and backups are
+unchanged by the icon.
 
 ### The summary strip
 On the right of the tab row (v2.12; below the tabs on narrower screens): number of assets scanned, the share that are **Bull**, **Bear** and **Neutral**, reversal counts (**Rev ↑/↓**), your workspace, the source, how long the scan took, errors, when it was updated, and **bar** — the time of the closed bar the signals were computed on. Signals never use the candle that is still forming.

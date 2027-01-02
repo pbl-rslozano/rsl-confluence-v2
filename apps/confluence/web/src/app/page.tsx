@@ -1967,8 +1967,9 @@ export default function Home() {
       <div id="office" />
       {(
         <OfficeShellContext.Provider value={shell}>
-          <OfficeSlot id="icon"><span className="ct-app-icon" dangerouslySetInnerHTML={{ __html: appIconSvg(officeIconId) }} /></OfficeSlot>
-          <OfficeSlot id="brand"><BrandBlock /><h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1></OfficeSlot>
+          {/* v2.12 (owner Amendment A1): the animated logo — intro once per load, bars pulse while a scan runs, hover or click replays. */}
+          <OfficeSlot id="icon"><AppLogo size={24} className="ct-app-icon" intro scanning={loading} replay /></OfficeSlot>
+          <OfficeSlot id="brand"><BrandBlock logo={false} /><h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1></OfficeSlot>
           <OfficeSlot id="ws"><bdi>{id.customer.shortName}</bdi></OfficeSlot>
           <OfficeSlot id="chip"><CustomerChip onClick={() => openAbout("identity")} /></OfficeSlot>
           <OfficeSlot id="lang"><LanguageMenu /></OfficeSlot>

@@ -10,7 +10,7 @@ const master = readFileSync(join(process.cwd(), "..", "..", "..", "docs", "brand
 const shapes = (svg) => ({
   d: [...svg.matchAll(/<path\b[^>]*\bd="([^"]+)"[^>]*>/g)].map((m) => m[1]),
   rects: [...svg.matchAll(/<rect\b([^>]*)\/?>/g)].map((m) => m[1].replace(/\s*id="[^"]*"/, "").replace(/\s*fill="url\([^)]*\)"/, "").replace(/\/$/, "").trim()),
-  circles: [...svg.matchAll(/<circle\b([^>]*)\/?>/g)].map((m) => m[1].replace(/\s*id="[^"]*"/, "").replace(/\/$/, "").trim()),
+  circles: [...svg.matchAll(/<circle\b([^>]*)\/?>/g)].map((m) => m[1].replace(/\s*id="[^"]*"/, "").replace(/\s*class="[^"]*"/, "").replace(/\/$/, "").trim()), // classes are animation hooks (Amendment A1)
   strokes: [...svg.matchAll(/stroke="(#[0-9A-Fa-f]+)"/g)].map((m) => m[1]),
   stops: [...svg.matchAll(/stop-color="(#[0-9A-Fa-f]+)"/g)].map((m) => m[1]),
 });
@@ -47,4 +47,12 @@ test("inline icon is flat", () => {
   const svg = appIconSvg("f");
   assert.ok(!/Gradient\b/.test(svg) && !/url\(/.test(svg), "gradient in the inline icon");
   assert.match(svg, /<rect id="cti-f-background"[^>]*fill="#EEF3FF"/);
+});
+
+// Amendment A1: the in-app logo animates with CSS only — arcs drawn on pathLength 1, parts addressed by class (ids are per copy).
+test("inline icon carries the animation hooks", () => {
+  const svg = appIconSvg("h");
+  for (const n of [1, 2, 3]) assert.match(svg, new RegExp(`<path [^>]*class="cti-arc cti-arc-${n}"[^>]*pathLength="1"`));
+  assert.match(svg, /<circle [^>]*class="cti-node"/);
+  assert.match(svg, /<g id="cti-h-bars" class="cti-bars"/);
 });
