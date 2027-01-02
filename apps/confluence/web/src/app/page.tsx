@@ -52,7 +52,7 @@ import { LanguageMenu } from "@/rsl/components/LanguageMenu";
 import { AboutDialog } from "@/rsl/components/AboutDialog";
 import { StatusFooter } from "@/rsl/components/StatusFooter";
 import { UpdateNotice } from "@/rsl/components/UpdateNotice";
-import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeMode, useOfficeShell, useOfficeShellFlag } from "@/components/office-shell";
+import { OfficeShellContext, OfficeSlot, OFFICE_NARROW_QUERY, officeModeNow, useOfficeMode, useOfficeShell } from "@/components/office-shell";
 import { menuAboutSection, type AboutSection, type RibbonActions, type RibbonState } from "@/lib/office-ribbon";
 import { requestTour } from "@/lib/tour-state";
 import { requestHowScoring } from "@/lib/how-scoring-request";
@@ -695,19 +695,6 @@ export default function Home() {
   const scHide = useCallback(() => scDispatch({ type: "hide" }), []);
   const scHorizon = useCallback((h: 6 | 24) => scDispatch({ type: "horizon", h }), []);
   const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(null);
-  // v2.5 (restores build 20261101): "Expand list" hides the control header and informational
-  // notes so the asset table gets the screen (mainly for phones). Alerts and the footer stay.
-  // Home renders only on the client after boot, so reading storage here is safe; it can throw.
-  const [listExpandedOld, setListExpanded] = useState(() => {
-    try { return typeof window !== "undefined" && localStorage.getItem("ct-list-expanded") === "1"; } catch { return false; }
-  });
-  const toggleListExpandedOld = () => setListExpanded((v) => {
-    const next = !v;
-    try { localStorage.setItem("ct-list-expanded", next ? "1" : "0"); } catch { /* session-only */ }
-    return next;
-  });
-  /** Phones (< 640 px): secondary header controls live behind "More controls". */
-  const [moreControlsOpen, setMoreControlsOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   // The screener is a fixed full-viewport shell; lock document scrolling while it is mounted so
   // nothing (a blank strip, an offset left by an input zoom) can show below the footer.
@@ -1766,138 +1753,9 @@ export default function Home() {
   })();
   const applyMonitorAssets = () => setMonitorAssets(parseAssetInput(monitorDraft));
 
-  /* v2.5: each control is rendered once — inline on ≥ 640 px, inside "More controls" on phones. */
-  const renderAssetClassSelect = (cls = "") => (
-      <Select value={assetClass} onValueChange={(v) => setAssetClass(v as AssetClassFilter)}>
-        <SelectTrigger aria-label={t("ctl.assetClass")} className={`h-8 w-auto min-w-[128px] gap-2 border-zinc-800 bg-zinc-900 text-xs xl:min-w-[96px] ${cls}`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="border-zinc-800 bg-zinc-900">
-          {ASSET_CLASS_FILTERS.map((c) => <SelectItem key={c} value={c}>{t(`ac.${c}`)}</SelectItem>)}
-        </SelectContent>
-      </Select>
-  );
-  const renderQuoteSelect = (cls = "") => (
-      <Select value={quote} onValueChange={setQuote} disabled={quoteModes.length < 2}>
-        <SelectTrigger aria-label={t("ctl.quote")} data-testid="quote-select" className={`h-8 w-auto min-w-[92px] gap-2 border-zinc-800 bg-zinc-900 text-xs xl:min-w-[76px] ${cls}`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="border-zinc-800 bg-zinc-900">
-          {quoteModes.map((m) => (
-            <SelectItem key={m} value={m}>{m === BEST ? t("quote.best") : m}{m !== BEST && stableQuote(m)?.peg === "EUR" ? " (EUR)" : ""}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-  );
-  const renderCurrencySelect = (cls = "") => (
-      <Select value={displayPref} onValueChange={setDisplayPref}>
-        <SelectTrigger aria-label={t("ctl.currency")} data-testid="currency-select" className={`h-8 w-auto min-w-[96px] gap-2 border-zinc-800 bg-zinc-900 text-xs xl:min-w-[84px] ${cls}`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="max-h-80 border-zinc-800 bg-zinc-900">
-          <SelectItem value="AUTO">{t("fx.auto", { code: autoCurrency() })}</SelectItem>
-          {fiatCodes.map((code) => (
-            <SelectItem key={code} value={code}>{code}{fiatName.get(code) ? ` · ${fiatName.get(code)}` : ""}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-  );
-  const renderRatesButton = (cls = "") => (
-      <HeaderTip label={t("fx.sources")}>
-      <button type="button" data-testid="fx-sources-open" onClick={() => setFxDialog(true)} title={t("fx.sources")}
-        className={`rsl-touch inline-flex h-8 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-300 hover:bg-zinc-800 xl:w-8 xl:justify-center xl:px-0 ${cls}`}>
-        {/* Below 1280 px one text run "⇄ Rate sources", exactly as before (review M1); ≥ 1280 px only the ⇄ shows. */}
-        <span className="xl:sr-only">⇄ {t("fx.sources")}</span><span aria-hidden="true" className="hidden xl:inline">⇄</span>
-      </button>
-      </HeaderTip>
-  );
-  const renderUniverseSelect = (cls = "") => (
-      <Select value={String(universeLimit)} onValueChange={(value) => setUniverseLimit(Number(value))}>
-        <SelectTrigger aria-label={t("ctl.universe")} className={`h-8 w-auto min-w-[92px] gap-2 border-zinc-800 bg-zinc-900 text-xs xl:min-w-[80px] ${cls}`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="border-zinc-800 bg-zinc-900">
-          {[25, 50, 100, 200].map((size) => <SelectItem key={size} value={String(size)}>{t("ctl.top", { n: size })}</SelectItem>)}
-        </SelectContent>
-      </Select>
-  );
-  const renderApiButton = (cls = "") => (
-      <HeaderTip label={`${privateApiProfile ? privateApiProfile.provider : "API"} — ${t("ctl.api")}`}>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setPrivateApiOpen(true)}
-        aria-label={`${privateApiProfile ? privateApiProfile.provider : "API"} — ${t("ctl.api")}`}
-        className={`h-8 border-zinc-800 px-2 text-xs xl:w-8 xl:px-0! ${privateApiProfile ? "text-emerald-400" : "text-zinc-300"} ${cls}`}
-      >
-        <KeyRound className="h-3.5 w-3.5" />
-      </Button>
-      </HeaderTip>
-  );
-  const renderContactButton = (cls = "") => (
-      <HeaderTip label={t("ctl.contact")}>
-      <Button variant="outline" size="sm" asChild className={`h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0! ${cls}`}>
-        <a href={contactMailto({ name: APP.name }, APP.contactSubject)} aria-label={t("ctl.contact")} title={t("ctl.contact")}>
-          <Mail className="h-3.5 w-3.5" />
-        </a>
-      </Button>
-      </HeaderTip>
-  );
-  // v2.11 (WP48): the Help Centre (user manual and FAQ), after About. To keep the header on two rows at 1280 px with the
-  // longest language and workspace name (HD-1: Russian, 24-character name), the right-hand group's gap is 2 px from 1280 px.
-  const renderHelpButton = (cls = "") => (
-      <HeaderTip label={t("help.button")}>
-      <Button variant="outline" size="sm" data-testid="help-open" onClick={(e) => requestHelp({ returnTo: e.currentTarget })} aria-label={t("help.button")} title={t("help.button")} className={`h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0! ${cls}`}>
-        <CircleHelp className="h-3.5 w-3.5" />
-      </Button>
-      </HeaderTip>
-  );
-  const renderAboutButton = (cls = "") => (
-      <HeaderTip label={t("ctl.about")}>
-      <Button variant="outline" size="sm" onClick={() => setAboutOpen(true)} aria-label={t("ctl.about")} title={t("ctl.about")} className={`h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0! ${cls}`}>
-        <Info className="h-3.5 w-3.5" />
-      </Button>
-      </HeaderTip>
-  );
-  /* v2.8 header (owner decision 16 Nov 2026): below 1280 px the System / Light / Dark radios are unchanged; at ≥ 1280 px
-     they become one button that cycles System → Light → Dark. Its name and tooltip give the current and the next theme. */
-  const THEME_CYCLE: ThemePref[] = ["system", "light", "dark"];
-  const nextThemePref = THEME_CYCLE[(THEME_CYCLE.indexOf(themePref) + 1) % THEME_CYCLE.length];
-  const themeCycleLabel = t("theme.cycle", { current: t(`theme.${themePref}`), next: t(`theme.${nextThemePref}`) });
-  const renderThemeButton = (cls = "") => (
-      <>
-      <div role="radiogroup" aria-label={t("theme.label")} className={`inline-flex h-8 shrink-0 items-center rounded-md border border-zinc-800 bg-zinc-900 p-0.5 xl:hidden ${cls}`}
-        onKeyDown={(e) => {
-          const order: ThemePref[] = ["system", "light", "dark"];
-          const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-          if (!step) return;
-          e.preventDefault();
-          const next = order[(order.indexOf(themePref) + (document.dir === "rtl" && e.key.startsWith("Arrow") && (e.key === "ArrowRight" || e.key === "ArrowLeft") ? -step : step) + order.length) % order.length];
-          applyBackground(toStoredBackground(next));
-          (e.currentTarget.querySelector(`[data-theme-option="${next}"]`) as HTMLElement | null)?.focus();
-        }}>
-        {(["system", "light", "dark"] as const).map((opt) => (
-          <button key={opt} type="button" role="radio" aria-checked={themePref === opt} tabIndex={themePref === opt ? 0 : -1}
-            data-theme-option={opt} title={t(`theme.${opt}`)} aria-label={t(`theme.${opt}`)}
-            onClick={() => applyBackground(toStoredBackground(opt))}
-            className={`rsl-touch inline-flex h-full items-center justify-center rounded px-1.5 text-zinc-400 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${themePref === opt ? "bg-zinc-800 text-zinc-100" : ""}`}>
-            {opt === "system" ? <Monitor className="h-3.5 w-3.5" aria-hidden="true" /> : opt === "light" ? <Sun className="h-3.5 w-3.5" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5" aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
-      <HeaderTip label={themeCycleLabel}>
-        <button type="button" data-testid="theme-cycle" data-theme-current={themePref} aria-label={themeCycleLabel} title={themeCycleLabel}
-          onClick={() => applyBackground(toStoredBackground(nextThemePref))}
-          className={`rsl-touch hidden h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 xl:inline-flex ${cls}`}>
-          {themePref === "system" ? <Monitor className="h-3.5 w-3.5" aria-hidden="true" /> : themePref === "light" ? <Sun className="h-3.5 w-3.5" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5" aria-hidden="true" />}
-        </button>
-      </HeaderTip>
-      </>
-  );
 
-  /* v2.12 (WP53): the Office-style shell (ADR-0032). Until the cut-over (plan Task 11) it renders only with the device
-     flag localStorage["ct-office-shell"] = "1"; without it the page is unchanged. The model reads the live state through
-     this getter when the kit refreshes; each command calls the handler the old header control called. */
+  /* v2.12 (WP53): the Office-style shell (ADR-0032). The model reads the live state through this getter when the kit
+     refreshes; each command calls the handler the old header control called. */
   // The header controls that move into ribbon slots — one element each, rendered in the old header or in the shell.
   const watchlistsControl = (
     <ScannerWatchlists port={rsl.port} source={dataSource}
@@ -2017,7 +1875,6 @@ export default function Home() {
       <FearGreedToggle open={fngOpen} onToggle={() => setFngOpen(!fngOpen)} />
     </>
   );
-  const officeFlag = useOfficeShellFlag();
   const officeNarrow = useMediaQuery(OFFICE_NARROW_QUERY);
   const officeIconId = useId();
   // The shell api and the Expand-list toggle, for the ribbon's actions (both are defined below the getter).
@@ -2064,15 +1921,14 @@ export default function Home() {
     return { s, a, t };
   };
   // The only triggers of refresh(): the state its labels, enabled() and active() read — never scan progress or rows.
-  const shell = useOfficeShell(officeGet, [loading, profileReady, autoRefresh, themePref, rsl.lang, rsl.showDrafts, reversalAlert.length, timeframe, dataSource, quote, assetClass, universeLimit, displayPref, fngOpen, officeNarrow], officeFlag);
+  const shell = useOfficeShell(officeGet, [loading, profileReady, autoRefresh, themePref, rsl.lang, rsl.showDrafts, reversalAlert.length, timeframe, dataSource, quote, assetClass, universeLimit, displayPref, fngOpen, officeNarrow]);
   // v2.12 (WP53, spec call 7): with the shell, Expand list is the kit's full-screen mode ("auto"): the list-toolbar button and
   // View › Expand list switch to it and back to the mode it left (kept in rsl-ct-ribbon); the kit's own menu counts too.
   const openAbout = (section: AboutSection) => { shell?.openFile(); setAboutSection(section); setAboutOpen(true); };
   useEffect(() => { openAboutRef.current = openAbout; });
   const officeMode = useOfficeMode(shell);
-  const listExpanded = officeFlag ? officeMode === "auto" : listExpandedOld;
+  const listExpanded = officeMode === "auto";
   const toggleListExpanded = () => {
-    if (!officeFlag) return toggleListExpandedOld();
     let store: Storage | null = null;
     try { store = window.localStorage; } catch { /* storage blocked: defaults */ }
     shell?.setMode(expandTarget(readRibbonCfg(store)));
@@ -2104,10 +1960,11 @@ export default function Home() {
       className="ct-app-shell flex flex-col overflow-hidden bg-zinc-950 text-zinc-100"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
       data-list-expanded={listExpanded ? "true" : undefined}
+      data-scanning={loading ? "true" : undefined}
     >
       {/* v2.12 (WP53): the kit mounts on this empty node; React never renders into it (ADR-0032). */}
-      {officeFlag && <div id="office" />}
-      {officeFlag && (
+      <div id="office" />
+      {(
         <OfficeShellContext.Provider value={shell}>
           <OfficeSlot id="icon"><span className="ct-app-icon" dangerouslySetInnerHTML={{ __html: appIconSvg(officeIconId) }} /></OfficeSlot>
           <OfficeSlot id="brand"><BrandBlock /><h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1></OfficeSlot>
@@ -2143,7 +2000,7 @@ export default function Home() {
         </OfficeShellContext.Provider>
       )}
       {/* v2.12 (WP53): the scan progress line sits on the ribbon's bottom edge. */}
-      {officeFlag && (
+      {(
         <div className="ct-scan-edge">
           {loading && progress.total > 0 && (
             <div data-testid="scan-progress" data-done={progress.done} data-total={progress.total} className="ct-scan-bar bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
@@ -2151,192 +2008,7 @@ export default function Home() {
         </div>
       )}
       {/* v2.12 (WP53): the context strip opens under the ribbon and pushes the list down, as under the old header. */}
-      {officeFlag && fngOpen && <div className="ct-context mx-auto w-full max-w-[1600px] shrink-0 px-3"><ContextStrip port={rsl.port} /></div>}
-      {/* ----------------------------------------------------------------- *
-       *  Header — deliberately dense.
-       *
-       *  Chrome is overhead: every pixel spent on it is a row of the asset
-       *  panel the operator cannot see. The prior layout spent roughly 240px
-       *  on a tall header, four large stat cards, and an info bar before the
-       *  first row of data. This collapses the same information into two thin
-       *  rows (~76px) and gives the reclaimed height to the table.
-       * ----------------------------------------------------------------- */}
-      {!officeFlag && <header hidden={listExpanded} className="brand-surface relative z-30 shrink-0 border-b border-cyan-400/15 backdrop-blur">
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
-        <div className="mx-auto w-full max-w-[1600px] px-3">
-          {/* Row 1 — brand + controls. v2.8 (owner decision 16 Nov 2026, spec §3 item 9): at ≥ 1280 px exactly two lines —
-              brand … alert inbox, then scoring profile … Refresh — with icon buttons (tooltips on hover and focus), narrower
-              selects and a 4 px gap; the 6 px line gap comes from the line break after the alert inbox. Below 1280 px unchanged. */}
-          <div data-testid="header-controls" className="flex flex-wrap items-center gap-1.5 py-1.5 xl:gap-x-1 xl:gap-y-0">
-            {/* rsL brand block: monogram → rsL Confluence Terminal → by rsLozano → build (fixed order). */}
-            <div className="me-2 flex min-w-0 items-center">
-              <BrandBlock />
-              <h1 className="sr-only">{t("ctx.page")} — {id.customer.legalName}</h1>
-            </div>
-            {isPhone && <span className="ms-auto"><CustomerChip onClick={() => setAboutOpen(true)} /></span>}
-
-            <Select value={timeframe} onValueChange={(v) => { setDetailAsset(null); setTimeframe(v as TF); }}>
-              <SelectTrigger aria-label={t("ctl.timeframe")} className="h-8 min-w-0 flex-1 border-zinc-800 bg-zinc-900 text-xs sm:w-[150px] sm:flex-none xl:w-auto xl:min-w-[96px] xl:max-w-[150px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="border-zinc-800 bg-zinc-900">
-                {TIMEFRAMES.map((tf) => (
-                  <SelectItem key={tf.value} value={tf.value}>{t(`tf.${tf.value}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={dataSource} onValueChange={(v) => { setDetailAsset(null); setDataSource(v as DataSource); }}>
-              <SelectTrigger aria-label={t("ctl.source")} className="h-8 min-w-0 flex-1 border-zinc-800 bg-zinc-900 text-xs sm:w-[150px] sm:flex-none xl:w-auto xl:min-w-[104px] xl:max-w-[150px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-80 border-zinc-800 bg-zinc-900">
-                {DATA_SOURCES.map((source) => (
-                  <SelectItem key={source.value} value={source.value}>{source.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {!isPhone && renderQuoteSelect()}
-
-            {!isPhone && renderAssetClassSelect()}
-
-            {!isPhone && renderUniverseSelect()}
-
-            {!isPhone && renderCurrencySelect()}
-            {!isPhone && renderRatesButton()}
-
-            <button
-              type="button"
-              data-testid="more-controls"
-              aria-expanded={moreControlsOpen}
-              aria-controls="ct-more-controls"
-              onClick={() => setMoreControlsOpen((v) => !v)}
-              className="rsl-touch inline-flex h-8 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-300 sm:hidden"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="sr-only">{t("ctl.moreControls")}</span>
-            </button>
-            <div id="ct-more-controls" data-testid="more-controls-panel"
-              className={`${moreControlsOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-1.5 sm:contents`}>
-            {isPhone && (
-              <div className="flex w-full flex-wrap items-center gap-1.5">
-                {renderQuoteSelect()}
-                {renderCurrencySelect()}
-                {renderRatesButton()}
-                {renderAssetClassSelect()}
-                {renderUniverseSelect()}
-                {renderApiButton()}
-                {renderContactButton()}
-                {renderAboutButton()}
-                {renderHelpButton()}
-                {renderThemeButton()}
-              </div>
-            )}
-            {watchlistsControl}
-            {inboxControl}
-            {/* ≥ 1280 px: line break after the alert inbox (its 6 px height is the gap between the two lines). */}
-            <div aria-hidden="true" className="hidden xl:block xl:h-1.5 xl:basis-full" />
-            {profileControl}
-            {savedControl}
-            {filterControl}
-
-            {watchControl}
-            </div>
-
-            <div className="ms-auto flex flex-wrap items-center gap-1.5 xl:gap-0.5">
-              {!isPhone && <CustomerChip onClick={() => setAboutOpen(true)} />}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setAutoRefresh((v) => !v)}
-                aria-label={autoRefresh ? t("ctl.auto") : t("ctl.manual")}
-                aria-pressed={autoRefresh}
-                className={`h-8 border-zinc-800 px-2 text-xs ${autoRefresh ? "text-emerald-400" : "text-zinc-500"}`}
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">{autoRefresh ? t("ctl.auto") : t("ctl.manual")}</span>
-              </Button>
-
-              <HeaderTip label={t("ctl.alerts", { count: reversalAlert.length })}>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setAlertsOpen(true)}
-                className="relative h-8 border-zinc-800 px-2 text-xs text-zinc-300 xl:w-8 xl:px-0!"
-                aria-label={t("ctl.alerts", { count: reversalAlert.length })}
-              >
-                <Bell className="h-3.5 w-3.5" />
-                {reversalAlert.length > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-4 text-black">
-                    {reversalAlert.length}
-                  </span>
-                )}
-              </Button>
-              </HeaderTip>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLedgerOpen(true)}
-                aria-label={`${t("ctl.ledgerShort")} — ${t("ctl.ledger")}`}
-                title={t("ctl.ledger")}
-                className="h-8 border-zinc-800 px-2 text-xs text-zinc-300"
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{t("ctl.ledgerShort")}</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPaperOpen(true)}
-                aria-label={`${t("paper.toolbar")} — ${t("paper.title")}`}
-                title={t("paper.banner")}
-                className="h-8 border-zinc-800 px-2 text-xs text-zinc-300"
-              >
-                <FlaskConical className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{t("paper.toolbar")}</span>
-              </Button>
-
-              {!isPhone && renderApiButton()}
-
-              <LanguageMenu />
-              {!isPhone && renderContactButton()}
-              {!isPhone && renderAboutButton()}
-              {!isPhone && renderHelpButton()}
-              {!isPhone && renderThemeButton()}
-
-              <Button
-                size="sm"
-                onClick={() => void load(timeframe, dataSource, monitorAssets, universeLimit, assetClass, quote)}
-                disabled={loading}
-                aria-label={t("ctl.refresh")}
-                className="h-8 border border-emerald-300/20 bg-gradient-to-r from-cyan-500 to-emerald-500 px-2 text-xs font-semibold text-[#061018] shadow-[0_0_16px_rgb(36_200_117/0.13)] hover:from-cyan-400 hover:to-emerald-400"
-              >
-                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                <span className="hidden lg:inline">{t("ctl.refresh")}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Row 2 — counts and scan telemetry, one line */}
-          {/* v2.8 (WP29, owner decision 16 Nov 2026): one wrapping row. The Fear & Greed chip is its last item (ms-auto); when the last line has no room
-              it takes its own line (at most one line, about 20 px). No existing text is truncated or hidden by the chip. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-800/60 py-1 text-[11px] text-zinc-500">
-            {statsItems}
-          </div>
-          {/* The header is not sticky (a shrink-0 block above the list), so the open panel pushes the list down and never covers it; it scrolls inside 15 vh on a phone, 55 vh from the sm breakpoint. */}
-          {/* v2.11 (WP49): one switch opens the context strip — Fear & Greed at half the row beside Market dominance from 1024 px, a two-card swipe below. Context only. */}
-          {fngOpen && <ContextStrip port={rsl.port} />}
-
-          {loading && progress.total > 0 && (
-            <div className="h-0.5 w-full overflow-hidden rounded bg-zinc-800">
-              <div data-testid="scan-progress" data-done={progress.done} data-total={progress.total} className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
-            </div>
-          )}
-        </div>
-      </header>}
+      {fngOpen && <div className="ct-context mx-auto w-full max-w-[1600px] shrink-0 px-3"><ContextStrip port={rsl.port} /></div>}
 
       {watchlistScope && unavailableMembers.length > 0 && (
         <p role="status" className="px-4 py-1 text-xs text-amber-300">Unavailable watchlist instruments: {unavailableMembers.join(", ")}</p>
@@ -2683,18 +2355,9 @@ export default function Home() {
       <UpdateNotice />
 
       {/* ---------- Footer — one thin line (v2.12 WP53: the shell's 24 px status bar with the flag on) ---------- */}
-      {officeFlag ? (
-        <footer id="status">
-          <StatusFooter>{statusItems}</StatusFooter>
-        </footer>
-      ) : (
-      <footer
-        className="shrink-0 border-t border-zinc-800 bg-zinc-950"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-      >
+      <footer id="status">
         <StatusFooter>{statusItems}</StatusFooter>
       </footer>
-      )}
       <AboutDialog open={aboutOpen} onOpenChange={onAboutOpenChange} cloudBackup={cloudBackup} section={aboutSection} />
       {/* v2.10 (WP40): the guided tour — offered once after the first-run wizard, and from About → Take the tour. */}
       <GuidedTour rows={rows} source={scanSrc} sourceLabel={SOURCE_LABELS[scanSrc] ?? scanSrc} tf={scanTf} cache={seriesCache} profile={scoringProfile}
@@ -3003,7 +2666,7 @@ function StatChip({
       {icon}
       <span className="uppercase tracking-wider text-zinc-500">{label}</span>
       <span className={`font-mono font-semibold tabular-nums ${valueTone}`}>{value}</span>
-      {sub && <span className="text-zinc-600">{sub}</span>}
+      {sub && <span className="ct-stat-sub text-zinc-600">{sub}</span>}
     </span>
   );
 }

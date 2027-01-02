@@ -116,8 +116,9 @@ test("menus call the same setters", () => {
   assert.deepEqual(calls.at(-1), ["setMode", { mode: "auto" }]);
   opts[5].run();
   assert.deepEqual(calls.at(-1), ["setMode", { line: "single" }]);
-  const narrow = fixture({ narrow: true });
-  assert.equal(byId(narrow.model, "ribbonOptions").menu().length, 3);
+  // v2.12 (FG-2 I-2, ADR-0032 (f)): on a phone the ribbon always folds like "Show tabs only", so the menu offers tabs only and full screen.
+  const narrow = fixture({ narrow: true, mode: "tabs" });
+  assert.deepEqual(byId(narrow.model, "ribbonOptions").menu().map((x) => [x.label, x.checked]), [["shell.kit.tabsOnly", true], ["shell.kit.fullScreen", false]]);
   byId(model, "expand").run();
   assert.deepEqual(calls.at(-1), ["toggleExpand"]);
   byId(model, "language").menu()[0].run();

@@ -18,16 +18,6 @@ import { RIBBON_KEY, seedRibbonStore } from "@/lib/office-ribbon-store";
 export const TITLE_HTML = '<div data-slot="icon"></div><div data-slot="brand"></div><div class="o-doc"><div data-slot="ws"></div></div><div data-slot="chip"></div><div data-slot="lang"></div>';
 export const OFFICE_NARROW_QUERY = "(max-width: 860.98px)";
 
-const FLAG_KEY = "ct-office-shell";
-/** Temporary (removed at the cut-over, Task 11): the shell renders only with localStorage["ct-office-shell"] = "1". */
-export function useOfficeShellFlag(): boolean {
-  return useSyncExternalStore(
-    (onChange) => { window.addEventListener("storage", onChange); return () => window.removeEventListener("storage", onChange); },
-    () => { try { return localStorage.getItem(FLAG_KEY) === "1"; } catch { return false; } },
-    () => false,
-  );
-}
-
 const safeStorage = (): Storage | null => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
 
 type Get = Parameters<typeof buildRibbon>[0];

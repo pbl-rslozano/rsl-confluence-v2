@@ -60,13 +60,13 @@ const focusTab = () => (document.querySelector(TAB_SELECTOR) as HTMLElement | nu
 function useHeaderBottom(active: boolean): number {
   const subscribe = useCallback((cb: () => void) => {
     if (!active) return () => undefined;
-    const header = document.querySelector("header");
+    const header = document.getElementById("office") ?? document.querySelector("header"); // v2.12 (WP53): the shell's title bar, tabs and ribbon
     const ro = typeof ResizeObserver === "undefined" || !header ? null : new ResizeObserver(cb);
     if (header) ro?.observe(header);
     window.addEventListener("resize", cb);
     return () => { ro?.disconnect(); window.removeEventListener("resize", cb); };
   }, [active]);
-  const get = useCallback(() => (active ? Math.max(0, Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 0)) : 0), [active]);
+  const get = useCallback(() => (active ? Math.max(0, Math.round((document.getElementById("office") ?? document.querySelector("header"))?.getBoundingClientRect().bottom ?? 0)) : 0), [active]);
   return useSyncExternalStore(subscribe, get, () => 0);
 }
 

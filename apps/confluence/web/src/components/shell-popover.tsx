@@ -22,12 +22,20 @@ export function ShellPopover({ anchor, onClose, children }: { anchor: React.RefO
       const a = anchor.current, b = box.current;
       if (!b) return;
       if (!a || !a.isConnected || !a.getClientRects().length) { close.current(); return; } // its toggle is gone from the screen
-      const r = a.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+      const r = a.getBoundingClientRect(), w = b.offsetWidth, h = b.scrollHeight;
       const rtl = getComputedStyle(a).direction === "rtl";
       const left = Math.max(6, Math.min(rtl ? r.right - w : r.left, innerWidth - w - 6));
-      const top = r.bottom + 4 + h > innerHeight - 6 && r.top - 4 - h > 6 ? r.top - 4 - h : Math.max(6, Math.min(r.bottom + 4, innerHeight - h - 6));
-      const at = `${left},${top}`;
-      if (at !== last) { last = at; b.style.left = `${left}px`; b.style.top = `${top}px`; }
+      // Below its toggle, or above when that has more room; never over the toggle (it closes the popover): a long one scrolls.
+      const below = innerHeight - r.bottom - 10, above = r.top - 10;
+      const up = h > below && above > below;
+      const room = Math.max(120, up ? above : below);
+      const top = up ? Math.max(6, r.top - 4 - Math.min(h, room)) : r.bottom + 4;
+      const at = `${left},${top},${room}`;
+      if (at !== last) {
+        last = at; b.style.left = `${left}px`; b.style.top = `${top}px`;
+        const sec = b.firstElementChild as HTMLElement | null; // the popover's own section scrolls when it is longer than the room
+        if (sec) { sec.style.maxHeight = `${room}px`; sec.style.overflowY = "auto"; }
+      }
     };
     // Follows its toggle every frame while open (the ribbon re-lays out on refresh(), resize and pop-up moves).
     const loop = () => { place(); frame = requestAnimationFrame(loop); };

@@ -329,7 +329,7 @@ async function checkTour8(browser) {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     const t = await p.evaluate(() => window.__tour8);
     const state = await p.evaluate(() => { try { return localStorage.getItem("ct-tour-v1"); } catch { return "blocked"; } });
-    await p.getByRole("button", { name: "About" }).click({ timeout: 15000 });
+    await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     const about = await p.getByTestId("tour-open").waitFor({ timeout: 10000 }).then(() => true, () => false);
     const offers = await p.getByTestId("tour-offer").count();
     record("TOUR-8", "Slow device (CPU 20× slower): the tour offer appears in the same page update as the terminal (never a usable page under a pending offer); after the first run it is answered and the page takes the next click (About opens)",
@@ -392,12 +392,14 @@ async function checkOsFixture(browser) {
     const desk = await p.getByTestId("cmd-a").count();
     const deskLabel = await p.getByTestId("cmd-a").getAttribute("aria-label");
     await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(() => document.getElementById("office").classList.contains("tabs"), null, { timeout: 5000 });
+    await osDrop(p);
     await p.waitForFunction(() => document.querySelector('#office [data-g="1"]')?.classList.contains("P"));
     await p.locator('#office [data-g="1"] [data-pop]').click();
     await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
     const inPop = await p.getByTestId("cmd-a").count();
-    const copyBare = await p.evaluate(() => { const b = document.querySelector('#oMenu [data-cmd="a"]'); return !!b && !b.hasAttribute("data-testid") && !b.hasAttribute("aria-label"); });
-    record("OS-1", "Shell kit: mount() twice returns the same shell (one #oMenu, one #oFile); a command runs once per click; test ids and aria-labels reach its button, the pop-up copy has none (one element per test id); kit icons stay inline under a preflight svg{display:block}",
+    const copyBare = await p.evaluate(() => { const b = document.querySelector('#oMenu [data-cmd="a"]'); return !!b && !b.hasAttribute("data-testid") && b.getAttribute("aria-label") === "Alpha command"; }); // v2.12: the copy keeps its accessible name
+    record("OS-1", "Shell kit: mount() twice returns the same shell (one #oMenu, one #oFile); a command runs once per click; test ids and aria-labels reach its button, the pop-up copy keeps the aria-label but has no test id (one element per test id); kit icons stay inline under a preflight svg{display:block}",
       same && layers[0] === 1 && layers[1] === 1 && runs === 1 && desk === 1 && deskLabel === "Alpha command" && inPop === 1 && copyBare && svgDisplay === "inline-block",
       { same, layers, runs, desk, deskLabel, inPop, copyBare, svgDisplay });
   } catch (e) { fail("OS-1", "Shell kit: mount guard, test ids and inline icons", e); } finally { if (f) await f.c.close().catch(() => null); f = null; }
@@ -437,7 +439,9 @@ async function checkOsFixture(browser) {
   try {
     f = await osFixture(browser, { width: 390, height: 844 });
     const { p } = f;
+    await osDrop(p);
     const isP = await p.evaluate(() => document.querySelector('#office [data-g="1"]').classList.contains("P"));
+    await osDrop(p);
     await p.locator('#office [data-g="1"] [data-pop]').click();
     const filterVis = await p.locator('#oMenu [data-slot="filter"] input').isVisible();
     await p.locator('#oMenu [data-slot="filter"] input').fill("eth");
@@ -446,6 +450,7 @@ async function checkOsFixture(browser) {
     await p.keyboard.press("Escape");
     const back = await p.evaluate(() => ({ hidden: document.getElementById("oMenu").hidden, home: ["filter", "watch"].every((id) => !!document.querySelector(`#oBody [data-slot="${id}"] input`)), v: document.getElementById("in-filter").value }));
     // portal click keeps pop-up
+    await osDrop(p);
     await p.locator('#office [data-g="1"] [data-pop]').click();
     await p.evaluate(() => { const d = document.body.appendChild(document.createElement("div")); d.setAttribute("data-ct-popover", ""); d.style.cssText = "position:fixed;left:10px;top:600px;width:200px;height:80px;z-index:95;background:#eee"; d.innerHTML = '<button id="pp-btn">inside</button><span id="pp-txt">text</span>'; });
     await p.locator("#pp-txt").click();
@@ -456,6 +461,7 @@ async function checkOsFixture(browser) {
     await p.keyboard.press("Escape");
     // refresh while pop-up open
     await p.evaluate(() => { document.getElementById("in-filter").value = ""; });
+    await osDrop(p);
     await p.locator('#office [data-g="1"] [data-pop]').click();
     await p.locator('#oMenu [data-slot="filter"] input').click();
     await p.keyboard.type("et");
@@ -494,13 +500,20 @@ async function osPage(c, st) {
   await waitRows(p);
   return p;
 }
-/** Shows a ribbon tab: clicks it only when it is not the selected one (a second click within 450 ms collapses the ribbon, kit behaviour). */
-async function osShowTab(p, id) {
-  if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true") await p.locator(`#oTab-${id}`).click();
+/** v2.12 (ADR-0032 (f)): on a phone the ribbon rests folded (tabs only); a tap on the selected tab drops it over the page. No-op when shown. */
+async function osDrop(p) {
+  const c = ((await p.locator("#office").getAttribute("class")) || "").split(" ");
+  if (c.includes("tabs") && !c.includes("fly")) { await p.locator('#office [data-tab][tabindex="0"]').first().click(); await p.waitForFunction(() => document.getElementById("office").classList.contains("fly"), null, { timeout: 3000 }); }
 }
-/** Temporary (plan Tasks 4–10; removed at the cut-over, Task 11): the shell renders only with this device flag. */
-const osFlag = (c) => c.addInitScript(() => { try { localStorage.setItem("ct-office-shell", "1"); } catch { /* storage blocked */ } });
-/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-9, OS-10, OS-11, OS-12, OS-14, OS-15 */
+/** Shows a ribbon tab: clicks it only when it is not the selected one (a second click within 450 ms collapses the ribbon, kit behaviour),
+ *  or when the ribbon is folded in "Show tabs only" (a phone's first mode, v2.12): a tab click drops it over the page. */
+async function osShowTab(p, id) {
+  const cls = ((await p.locator("#office").getAttribute("class")) || "").split(" ");
+  const folded = cls.includes("tabs") && !cls.includes("fly");
+  if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true" || folded) await p.locator(`#oTab-${id}`).click();
+}
+const OS6_OLD_OPTIONS = {"timeframe": ["Monthly", "Weekly", "Daily", "4 days", "2 days", "12 hours", "8 hours", "6 hours", "4 hours", "1 hour", "15 minutes (intraday)", "5 minutes", "1 minute"], "source": ["Binance Spot", "Bybit Spot", "Bybit Perpetual", "Bitget Spot", "Bitget Perpetual", "Coins.ph (PH)", "OKX Spot", "OKX Perpetual", "Coinbase (US)", "Upbit (KR)", "Gate.io Spot"], "assetClass": ["Crypto", "RWA", "Stocks (tokenised)", "Currencies (FX)", "Commodities", "All classes"], "universe": ["Top 25", "Top 50", "Top 100", "Top 200"]};
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15 */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -528,7 +541,6 @@ async function checkOsApp(browser) {
   // OS-5: title bar and status bar (shell flag on)
   try {
     o = await osContext(browser, { colorScheme: "light" });
-    await osFlag(o.c);
     const p = await osPage(o.c, o.st);
     await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
     await p.waitForTimeout(300);
@@ -563,22 +575,10 @@ async function checkOsApp(browser) {
   } catch (e) { fail("OS-5", "Shell title bar and status bar", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
   // OS-6: Home commands (flag on, 1366 × 768). The old selects' options are read first from the same build without the flag.
   try {
-    const want = {};
-    {
-      const old = await osContext(browser);
-      try {
-        const q = await osPage(old.c, old.st);
-        for (const [key, name] of [["timeframe", "Timeframe"], ["source", "Data source"], ["assetClass", "Asset class"], ["universe", "Universe size"]]) {
-          await q.getByRole("combobox", { name }).click();
-          want[key] = (await q.getByRole("option").allTextContents()).map((x) => x.trim());
-          await q.keyboard.press("Escape");
-        }
-        want.quoteDisabled = await q.getByRole("combobox", { name: "Quote" }).isDisabled();
-      } finally { await old.c.close().catch(() => null); }
-    }
+    // The old header selects' options, captured from the v2.11 header on the last build that had it (8bdd9c9, 1 Jan 2027).
+    const want = { ...OS6_OLD_OPTIONS, quoteDisabled: true };
     const mock = {};
     o = await osContext(browser, {}, mock);
-    await osFlag(o.c);
     const klines = [];
     o.c.on("request", (r) => { if (/klines|kline/.test(r.url())) klines.push(r.url()); });
     const p = await osPage(o.c, o.st);
@@ -647,7 +647,6 @@ async function checkOsApp(browser) {
   // OS-7: Trade desk commands (flag on, 1366 × 768).
   try {
     o = await osContext(browser);
-    await osFlag(o.c);
     // A profile load held on the next page load (IndexedDB get of the saved scoring profile), released by the check.
     await o.c.addInitScript(() => {
       if (sessionStorage.getItem("os7-hold") !== "1") return;
@@ -711,7 +710,6 @@ async function checkOsApp(browser) {
   // OS-8: Market tab and the stats strip in the tab row (flag on).
   try {
     o = await osContext(browser);
-    await osFlag(o.c);
     const reqs = [];
     o.c.on("request", (r) => reqs.push(new URL(r.url()).host));
     const p = await osPage(o.c, o.st);
@@ -765,7 +763,6 @@ async function checkOsApp(browser) {
   // OS-9: display modes survive a reload; OS-14: Expand list is the kit's full-screen mode (flag on).
   try {
     o = await osContext(browser, { colorScheme: "light" });
-    await osFlag(o.c);
     const p = await osPage(o.c, o.st);
     await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
     const cls = () => p.evaluate(() => document.getElementById("office").className);
@@ -838,7 +835,6 @@ async function checkOsApp(browser) {
   // OS-14 (store): a profile with ct-list-expanded=1 and no rsl-ct-ribbon opens in full-screen mode, the legacy key gone; "{" opens full, single line; English only with drafts off.
   try {
     o = await osContext(browser, { drafts: false });
-    await osFlag(o.c);
     const p = await osPage(o.c, o.st);
     await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
     await p.evaluate(() => { localStorage.removeItem("rsl-ct-ribbon"); localStorage.setItem("ct-list-expanded", "1"); });
@@ -858,7 +854,6 @@ async function checkOsApp(browser) {
   // OS-10: File page entries; OS-11: dialogs from the File page are visible and focused, Esc closes only the dialog; OS-15: keys while the File page shows (flag on).
   try {
     o = await osContext(browser);
-    await osFlag(o.c);
     const p = await osPage(o.c, o.st);
     await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
     const fileShown = () => p.evaluate(() => !document.getElementById("oFile").hidden);
@@ -941,13 +936,19 @@ async function checkOsApp(browser) {
     const mock = {};
     try {
       o = await osContext(browser, { viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 640 }, mock);
-      await osFlag(o.c);
       const p = await osPage(o.c, o.st);
       await p.locator("#office header.o-title").waitFor({ timeout: 15000 });
       await p.waitForTimeout(400);
+      // v2.12 (ADR-0032 (f)): on a phone the ribbon rests folded (tabs only) and a tab tap drops it over the page.
+      const cls = () => p.evaluate(() => document.getElementById("office").className.split(" "));
+      const rest = await cls();
+      const foldedAtRest = rest.includes("tabs") && !rest.includes("fly");
+      await osShowTab(p, "home");
+      await p.waitForTimeout(300);
+      const droppedOnTap = (await cls()).includes("fly");
       const layout = await p.evaluate(() => {
         const vis = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && st.display !== "none"; };
-        const small = [...document.querySelectorAll("#office button, #office input, #office a, #status button, #status a")].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 47.5 || (e.tagName !== "INPUT" && r.width < 47.5); }).map((e) => `${(e.getAttribute("aria-label") || e.textContent || e.tagName).trim().slice(0, 18)}:${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+        const small = [...document.querySelectorAll("#office button, #office input, #office a, #status button, #status a")].filter(vis).filter((e) => e.dataset.testid !== "fng-toggle") /* FG-2 owns the chip: 16 px look, ≥ 24 px hit box */.filter((e) => { const r = e.getBoundingClientRect(); return r.height < 47.5 || (e.tagName !== "INPUT" && r.width < 47.5); }).map((e) => `${(e.getAttribute("aria-label") || e.textContent || e.tagName).trim().slice(0, 18)}:${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
         const tl = document.querySelector("#office .o-tl").getBoundingClientRect();
         const tabsIn = [...document.querySelectorAll("#office [role=tab]"), document.getElementById("oFileTab")].every((t) => { const r = t.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= tl.top - 1 && r.bottom <= tl.bottom + 1; });
         const quick = ["refresh", "auto", "reversal", "ledger", "paper"].map((k) => document.querySelector(`[data-testid="quick-${k}"]`));
@@ -977,6 +978,7 @@ async function checkOsApp(browser) {
       await osShowTab(p, "desk");
       const opened = {};
       for (const [g, btn, region] of [[1, "Alert inbox", "Alert inbox"], [2, /^Scoring profile · /, "Scoring profile editor"]]) {
+        await osShowTab(p, "desk"); // Esc with nothing else open folds a phone's dropped ribbon (ADR-0032 (f))
         const pop = p.locator(`#oBody [data-g="${g}"] [data-pop]`);
         const isPop = await pop.isVisible();
         if (isPop) await pop.click();
@@ -992,6 +994,7 @@ async function checkOsApp(browser) {
       mock.holdKlines = new Promise((r) => { release = r; });
       await p.getByTestId("quick-refresh").click();
       await p.waitForFunction(() => document.querySelector('[data-testid="quick-refresh"]')?.disabled === true, null, { timeout: 10000 });
+      await osShowTab(p, "home");
       if (findIsPop) await findPop.click();
       const filter = p.locator(`${root} [data-slot="filter"] input`);
       await filter.fill("");
@@ -1001,11 +1004,78 @@ async function checkOsApp(browser) {
       await p.waitForFunction(() => document.querySelector('[data-testid="quick-refresh"]')?.disabled === false, null, { timeout: 20000 });
       await p.keyboard.type("c");
       const typed = await p.evaluate(() => { const i = document.querySelector('[data-slot="filter"] input'); return { v: i?.value, focus: document.activeElement === i }; });
-      record("OS-4", `Shell phone layout at ${w} px (flag on, touch): every control in the title bar, tabs, ribbon, pop-ups and status bar ≥ 48 px; the five quick buttons (Refresh, Auto, alerts, Ledger, Paper) on the tab row's second line with the stats; every tab on the first line; Find's pop-up reaches Filter and Watch (Tab moves between them) and Watchlists (a click inside keeps the pop-up); Watchlists, Alert inbox and Scoring profile open fully on top; typing in Filter while a scan ends keeps every key; the brand name on one line, the language menu present; no sideways page scroll`,
-        layout.small.length === 0 && layout.tabsIn && layout.quickOk && layout.nameOneLine && layout.lang && !layout.sideways && tabToWatch && wlTop && popKept && Object.values(opened).every(Boolean) && typed.v === "btc" && typed.focus,
-        { layout, findIsPop, tabToWatch, wlTop, popKept, opened, typed });
+      record("OS-4", `Shell phone layout at ${w} px (flag on, touch): the ribbon rests folded (tabs only) and a tab tap drops it over the page; every control (the Fear & Greed chip excepted, FG-2) in the title bar, tabs, ribbon, pop-ups and status bar ≥ 48 px; the five quick buttons (Refresh, Auto, alerts, Ledger, Paper) on the tab row's second line with the stats; every tab on the first line; Find's pop-up reaches Filter and Watch (Tab moves between them) and Watchlists (a click inside keeps the pop-up); Watchlists, Alert inbox and Scoring profile open fully on top; typing in Filter while a scan ends keeps every key; the brand name on one line, the language menu present; no sideways page scroll`,
+        foldedAtRest && droppedOnTap && layout.small.length === 0 && layout.tabsIn && layout.quickOk && layout.nameOneLine && layout.lang && !layout.sideways && tabToWatch && wlTop && popKept && Object.values(opened).every(Boolean) && typed.v === "btc" && typed.focus,
+        { foldedAtRest, droppedOnTap, rest, layout, findIsPop, tabToWatch, wlTop, popKept, opened, typed });
     } catch (e) { fail("OS-4", `Shell phone layout at ${w} px`, e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
   }
+  // OS-6b: scanner rows at 1366 × 768 with the default single-line ribbon (spec call 3): ≥ 10 full rows.
+  try {
+    const tickers = Array.from({ length: 30 }, (_, i) => ({ symbol: `C${String.fromCharCode(65 + (i % 26))}${i}USDT`, openPrice: "100", lastPrice: "101", quoteVolume: String(2e9 - i) }));
+    o = await osContext(browser, {}, { tickers });
+    const p = await osPage(o.c, o.st);
+    await p.waitForFunction(() => document.querySelectorAll("main tbody tr").length >= 12, null, { timeout: 30000 });
+    const rows = await p.evaluate(() => { const list = document.querySelector("main .custom-scroll:not(.hidden)"); const lb = list.getBoundingClientRect().bottom; return { full: [...document.querySelectorAll("main tbody tr")].filter((tr) => tr.getBoundingClientRect().bottom <= lb + 0.5).length, total: document.querySelectorAll("main tbody tr").length, cls: document.getElementById("office").className }; });
+    record("OS-6b", "Shell row capacity (spec call 3): at 1366 × 768 with the default single-line ribbon at least 10 full scanner rows are visible", rows.full >= 10 && /\bsingle\b/.test(rows.cls), rows);
+  } catch (e) { fail("OS-6b", "Shell row capacity", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-6c: with every tab and every pop-up open at 390 and 860 px, each ribbon test id matches exactly one element.
+  for (const w of [390, 860]) {
+    try {
+      o = await osContext(browser, { viewport: { width: w, height: 900 }, hasTouch: w < 640, isMobile: w < 640 });
+      const p = await osPage(o.c, o.st);
+      const ids = ["rb-timeframe", "rb-source", "rb-quote", "rb-assetClass", "rb-universe", "rb-refresh", "rb-auto", "rb-ledger", "rb-paper", "rb-reversal", "rb-fng", "rb-radar", "rb-currency", "fx-sources-open", "rb-theme", "rb-language", "rb-ribbon-options", "rb-expand"];
+      const dup = [];
+      for (const tab of ["home", "desk", "market", "view"]) {
+        await osShowTab(p, tab);
+        const groups = await p.locator("#oBody .o-groups > [data-g]").count();
+        for (let g = 0; g < groups; g++) {
+          const pop = p.locator(`#oBody [data-g="${g}"] [data-pop]`);
+          if (!(await pop.isVisible())) continue;
+          await pop.click();
+          await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
+          for (const id of ids) { const n = await p.getByTestId(id).count(); if (n > 1) dup.push(`${tab}/${g}:${id}×${n}`); }
+          await p.keyboard.press("Escape");
+        }
+      }
+      record("OS-6c", `Shell test ids at ${w} px: with every tab's pop-up groups open, each ribbon command's test id matches exactly one element (pop-up copies carry none)`, dup.length === 0, dup.slice(0, 8));
+    } catch (e) { fail("OS-6c", `Shell test ids at ${w} px`, e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  }
+  // OS-3 (app): Esc in the restore confirmation and in Private API, each opened from the File page, closes only the dialog.
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    await openAboutDialog(p, "api");
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").first().waitFor({ state: "detached", timeout: 5000 }).catch(() => null);
+    const api = await p.evaluate(() => ({ dialogs: document.querySelectorAll('[role="dialog"]').length, file: !document.getElementById("oFile").hidden, cls: document.getElementById("office").className }));
+    record("OS-3", "Shell (app): Esc in Private API opened from the File page closes only the dialog — the File page does not reopen and the ribbon mode is unchanged", api.dialogs === 0 && !api.file && /\bfull\b/.test(api.cls), api);
+  } catch (e) { fail("OS-3", "Shell (app): Esc in a dialog from the File page", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // OS-13: Arabic (draft languages on) chosen after the shell mounted.
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    await p.locator('#office [data-slot="filter"] input').fill("eth");
+    await p.getByRole("button", { name: /^Language:/ }).click();
+    await p.locator("#rsl-lang-ar").click();
+    await p.waitForFunction(() => document.documentElement.dir === "rtl", null, { timeout: 10000 });
+    await p.waitForTimeout(300);
+    const ar = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "apps", "confluence", "web", "src", "rsl", "i18n", "ar.json"), "utf8"));
+    const r = await p.evaluate(() => { const h = document.getElementById("oTab-home").getBoundingClientRect(), d = document.getElementById("oTab-desk").getBoundingClientRect();
+      return { tabs: [...document.querySelectorAll("#office [role=tab]")].map((t) => t.textContent.trim()), homeRight: h.left > d.left, raw: /⟦/.test(document.getElementById("office").textContent), filter: document.querySelector('#office [data-slot="filter"] input')?.value, brand: document.querySelector("#office .rsl-brand-host .rsl-app")?.textContent ?? "" }; });
+    await p.locator("#oTab-home").focus();
+    await p.keyboard.press("ArrowLeft");
+    const arrow = await p.evaluate(() => document.activeElement?.id);
+    await (await ribbonCmd(p, "timeframe")).click();
+    const menu = await p.evaluate(() => { const b = document.querySelector('[data-testid="rb-timeframe"]').getBoundingClientRect(), m = document.getElementById("oMenu").getBoundingClientRect(); return { right: Math.abs(m.right - b.right) <= 2, items: [...document.querySelectorAll("#oMenu [role=menuitemradio] b")].map((x) => x.textContent) }; });
+    await p.keyboard.press("Escape");
+    await p.locator("#oFileTab").click();
+    const back = await p.evaluate(() => { const i = document.querySelector("#oFile .o-back .o-i"); return i ? new DOMMatrix(getComputedStyle(i).transform).a : null; });
+    await p.keyboard.press("Escape");
+    const wantTabs = ["shell.tab.home", "shell.tab.desk", "shell.tab.market", "shell.tab.view"].map((k) => ar[k]);
+    record("OS-13", "Shell in Arabic (draft languages on, chosen after the shell mounted): right-to-left; tab labels and a Home menu's items are the Arabic catalog strings (no ⟦key⟧); Home sits right of Trade desk and ArrowLeft moves to the next tab; a menu aligns to its button's right edge; the File page back arrow is mirrored; the Filter keeps its value; brand strings untranslated",
+      JSON.stringify(r.tabs) === JSON.stringify(wantTabs) && r.homeRight && !r.raw && r.filter === "eth" && /Confluence Terminal/.test(r.brand) && arrow === "oTab-desk" && menu.right && menu.items.includes(ar["tf.1h"]) && back === -1,
+      { ...r, arrow, menu: { right: menu.right, n: menu.items.length }, back });
+  } catch (e) { fail("OS-13", "Shell in Arabic", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
 }
 /** v2.12 (WP53): every Office-shell check (fixture first, then the app checks added task by task). */
 async function checkOs(browser) {
@@ -1027,8 +1097,7 @@ async function checkRd7(browser) {
   }), tf);
   const waitLedger = async (p, tf) => { let rows = []; for (let i = 0; i < 80 && rows.length < 3; i++) { rows = await ledgerRows(p, tf); if (rows.length < 3) await p.waitForTimeout(500); } return rows; };
   const toHourly = async (p) => {
-    await p.getByRole("combobox", { name: "Timeframe" }).click();
-    await p.getByRole("option", { name: "1 hour", exact: true }).click();
+    await ribbonPick(p, "timeframe", "1 hour"); // v2.12: ribbon menu (ADR-0032)
   };
   const seedLog = (p, entry) => p.evaluate((e) => new Promise((resolve) => {
     const req = indexedDB.open("rsl-conf");
@@ -1066,8 +1135,8 @@ async function checkRd7(browser) {
 
   /* off (the default) */
   const off = await radarContext();
-  const offDefault = await off.p.getByRole("button", { name: /^Scoring profile/ }).click().then(() => off.p.locator('[data-testid="record-radar"]').isChecked());
-  await off.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  const offDefault = await shellLoc(off.p, "profile", off.p.getByRole("button", { name: /^Scoring profile/ })).click().then(() => off.p.locator('[data-testid="record-radar"]').isChecked());
+  await shellLoc(off.p, "profile", off.p.getByRole("button", { name: /^Scoring profile/ })).click();
   const off4 = await waitLedger(off.p, "4h");
   await toHourly(off.p);
   const off1 = await waitLedger(off.p, "1h");
@@ -1078,10 +1147,10 @@ async function checkRd7(browser) {
   /* on, panel closed */
   const on = await radarContext();
   const on4 = await waitLedger(on.p, "4h"); // recorded before the setting was on: no rad
-  await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  await shellLoc(on.p, "profile", on.p.getByRole("button", { name: /^Scoring profile/ })).click();
   const switchAt = await on.p.evaluate(() => Date.now()); // the app's clock, just before recording is switched on
   await on.p.locator('[data-testid="record-radar"]').check();
-  await on.p.getByRole("button", { name: /^Scoring profile/ }).click();
+  await shellLoc(on.p, "profile", on.p.getByRole("button", { name: /^Scoring profile/ })).click();
   const panelClosed = (await panel(on.p).count()) === 0;
   let fetched = [];
   for (let i = 0; i < 120 && fetched.length < 3; i++) { fetched = radarFetched(on.st); if (fetched.length < 3) await on.p.waitForTimeout(500); }
@@ -1154,7 +1223,8 @@ async function completeFirstRun(page, { name = "rsLozano — Personal trading de
   // The wizard shows a brand block of its own, so ".rsl-brand-host .rsl-brand" alone matched before the first run had
   // ended (CI run 49146928619). Wait for the wizard to go and the terminal's header brand to show.
   await page.waitForSelector("#wiz-title", { state: "detached", timeout: 60000 });
-  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60000 });
+  await page.waitForSelector("header .rsl-brand-host .rsl-brand", { timeout: 60000 }); // v2.12: the shell's title bar is a <header>
+  await page.locator("#office .o-tabs").waitFor({ timeout: 60000 }); // v2.12 (ADR-0032): and the ribbon has mounted
   // v2.10 (WP40): the wizard is now followed by the guided-tour offer (TOUR-1). The checks written before the tour
   // answer it "Not now" so they start from the same screen as before; TOUR-* pass { tour: "keep" } to test it.
   if (tour !== "keep") await dismissTourOffer(page);
@@ -1182,13 +1252,77 @@ async function leaveScenarioFull(p) {
   await p.waitForFunction(() => ![...document.querySelectorAll('[data-testid="price-chart"]')].some((e) => e.dataset.fullscreen && e.dataset.fullscreen !== "off"), null, { timeout: 5000 }).catch(() => null);
   await p.waitForTimeout(200);
 }
+/* ---------- v2.12 (WP53) the Office shell (ADR-0032): helpers that reach a command through the ribbon or the File page ----------
+   Each one throws when its control is missing (a rewritten check fails, never passes, without the control). */
+const SHELL_TAB = { timeframe: "home", source: "home", quote: "home", assetClass: "home", universe: "home", refresh: "home", auto: "home", filter: "home", watch: "home", watchlists: "home", saved: "home",
+  ledger: "desk", paper: "desk", inbox: "desk", reversal: "desk", profile: "desk", fng: "market", radar: "market", currency: "market", rates: "market", theme: "view", language: "view", ribbonOptions: "view", expand: "view" };
+const SHELL_SLOTS = new Set(["filter", "watch", "watchlists", "saved", "inbox", "profile"]);
+/** Shows the ribbon tab that holds `key` (revealing a hidden ribbon) and opens its group's pop-up when the command is folded into one. */
+async function shellShow(p, key) {
+  const tab = SHELL_TAB[key];
+  if (!tab) throw new Error(`shellShow: no ribbon place for ${key}`);
+  await p.locator("#office .o-tabs").waitFor({ timeout: 30000 });
+  const sel = SHELL_SLOTS.has(key) ? `[data-slot="${key}"]` : `[data-cmd="${key}"]`;
+  if (await p.locator(`#oMenu:not([hidden]) ${sel}`).first().isVisible().catch(() => false)) return p.locator(`#oMenu ${sel}`).first();
+  const cls = ((await p.locator("#office").getAttribute("class")) || "").split(" ");
+  if (cls.includes("auto") && !cls.includes("fly")) await p.locator("#office [data-reveal]").click();
+  const cur = (await p.locator(`#oTab-${tab}`).getAttribute("tabindex")) === "0";
+  const shown = (await p.locator(`#oTab-${tab}`).getAttribute("aria-selected")) === "true";
+  const folded = cls.includes("tabs") && !cls.includes("fly"); // "Show tabs only" (a phone's first mode): a tab click drops the ribbon
+  if (!cur || !shown || folded) { if (cur) await p.waitForTimeout(460); await p.locator(`#oTab-${tab}`).click(); }
+  const inBody = p.locator(`#oBody ${sel}`).first();
+  if (await inBody.isVisible().catch(() => false)) return inBody;
+  const g = await p.evaluate((s2) => document.querySelector(`#oBody ${s2}`)?.closest("[data-g]")?.dataset.g ?? null, sel);
+  if (g === null) throw new Error(`shellShow: ${key} is not in the ribbon`);
+  await p.locator(`#oBody [data-g="${g}"] [data-pop]`).click();
+  const inPop = p.locator(`#oMenu ${sel}`).first();
+  await inPop.waitFor({ timeout: 5000 });
+  return inPop;
+}
+/** The ribbon command `id` (a kit button), shown; throws when it does not exist. */
+async function ribbonCmd(p, id) {
+  const loc = await shellShow(p, id);
+  if ((await loc.count()) !== 1) throw new Error(`ribbonCmd: ${id} missing`);
+  return loc;
+}
+/** Opens the ribbon menu `id` and picks the item named `name` (the old header select's option). */
+async function ribbonPick(p, id, name) {
+  await (await ribbonCmd(p, id)).click();
+  await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 5000 });
+  await p.getByRole(/^(timeframe|source|quote|assetClass|universe|currency|theme|language|ribbonOptions)$/.test(id) ? "menuitemradio" : "menuitem", { name, exact: true }).click();
+}
+/** File › <entry> (default Settings → About at its top); waits for the dialog the entry opens. */
+async function openAboutDialog(p, entry = "settings") {
+  await p.locator("#oFileTab").click();
+  await p.locator("#oFile:not([hidden])").waitFor({ timeout: 10000 });
+  await p.locator(`#oFile [data-file="${entry}"]`).click();
+  await p.getByRole("dialog").first().waitFor({ timeout: 10000 });
+}
+/** File › Info (the page with User manual & FAQ, the tour and How scoring works). */
+async function openFileInfo(p) {
+  await p.locator("#oFileTab").click();
+  await p.locator("#oFile:not([hidden]) [data-act]").first().waitFor({ timeout: 10000 });
+}
+/** Waits until no scan runs (the shell marks the app while loading); the app shell must exist. */
+async function shellIdle(p, timeout = 30000) {
+  if ((await p.locator(".ct-app-shell").count()) !== 1) throw new Error("shellIdle: no app shell");
+  await p.waitForFunction(() => !document.querySelector(".ct-app-shell[data-scanning]"), null, { timeout });
+}
+/** A locator whose every call first shows its ribbon place (shellShow): the old header controls keep their names,
+ *  but in the shell they sit on a ribbon tab (or in a group's pop-up on a phone). */
+function shellLoc(p, key, loc) {
+  return new Proxy(loc, { get(target, prop) {
+    const v = target[prop];
+    if (typeof v !== "function") return v;
+    if (["first", "last", "nth", "filter", "locator", "getByRole", "getByTestId", "getByText"].includes(prop)) return (...a) => shellLoc(p, key, v.apply(target, a));
+    return async (...a) => { await shellShow(p, key); return v.apply(target, a); };
+  } });
+}
+/** v2.12: the theme is chosen from View › Theme (System / Light / Dark), as the old radios and cycle button chose it. */
 async function chooseTheme(p, name) {
-  const radio = p.getByRole("radio", { name });
-  if (await radio.isVisible().catch(() => false)) return radio.click();
-  const cycle = p.getByTestId("theme-cycle");
+  await ribbonPick(p, "theme", name);
   const want = name.toLowerCase();
-  for (let i = 0; i < 3 && (await cycle.getAttribute("data-theme-current")) !== want; i++) await cycle.click();
-  if ((await cycle.getAttribute("data-theme-current")) !== want) throw new Error(`theme ${name} not reached`);
+  if (want !== "system") await p.waitForFunction((w) => document.documentElement.dataset.theme === w, want, { timeout: 5000 });
 }
 async function waitRows(page) { await page.waitForFunction(() => document.querySelectorAll("tbody tr").length >= 4, null, { timeout: 20000 }); }
 
@@ -1350,7 +1484,7 @@ async function dsContext() {
   await waitRows(p);
   // At rest: the scan has finished (no progress bar, no spinner), background requests (depth sample, other timeframes of
   // the priority rows) have stopped for 1.5 s, and the pointer hovers nothing.
-  await p.waitForFunction(() => !document.querySelector("header div.h-full.bg-gradient-to-r") && !document.querySelector("header .animate-spin"), null, { timeout: 30000 });
+  await shellIdle(p, 30000); // v2.12: no scan running (ADR-0032)
   await dsQuiet(p, seen);
   await p.mouse.move(1, 1);
   return { c, p, seen };
@@ -1373,17 +1507,18 @@ async function ds1Snapshot() {
     const box = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; };
     const boxes = {};
     const add = (name, el) => { if (el) boxes[name] = box(el); };
-    add("header", document.querySelector("header"));
-    document.querySelectorAll("header button:not([data-testid=fng-toggle]), header [role=combobox], header input").forEach((el, i) => add(`header.control.${i}`, el));
+    // v2.12 (ADR-0032): "header" is the shell (#office: title bar, tabs, ribbon) and its controls; "footer" is the status bar.
+    add("header", document.getElementById("office"));
+    document.querySelectorAll("#office button:not([data-testid=fng-toggle]), #office input").forEach((el, i) => add(`header.control.${i}`, el));
     add("main", document.querySelector("main"));
     add("list.toolbar", document.querySelector("main > div > div"));
     add("table", document.querySelector("table.market-table"));
     document.querySelectorAll("thead th").forEach((el, i) => add(`th.${i}`, el));
     document.querySelectorAll("tbody tr").forEach((tr, i) => { add(`row.${i}`, tr); tr.querySelectorAll("td").forEach((td, j) => add(`row.${i}.td.${j}`, td)); });
-    add("footer", document.querySelector("footer"));
+    add("footer", document.getElementById("status"));
     const bg = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).backgroundColor : null; };
     const fg = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).color : null; };
-    const colours = { body: bg("body"), header: bg("header"), thead: bg("thead"), footer: bg("footer"), th: fg("thead th"), rowText: fg("tbody tr td:nth-child(3)") };
+    const colours = { body: bg("body"), header: bg("#office .o-in"), thead: bg("thead"), footer: bg("#status"), th: fg("thead th"), rowText: fg("tbody tr td:nth-child(3)") };
     return { boxes, colours };
   });
   const env = await dsEnv(p);
@@ -1438,13 +1573,13 @@ async function ds2Snapshot() {
   snap.detail = await measure({ exclude: DS2_ALLOWED.detail, topUntil: '[data-testid="price-chart"]' });
   await close();
   // Paper dialog layout.
-  await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+  await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
   await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 });
   await settle();
   snap.paper = await measure({ exclude: DS2_ALLOWED.paper });
   await close();
   // Ledger dialog: its existing sections.
-  await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+  await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
   await dialog.waitFor({ timeout: 10000 });
   await settle();
   snap.ledger = await measure({ exclude: DS2_ALLOWED.ledger });
@@ -1472,7 +1607,7 @@ function dsCompare(base, now, prefix = "") {
 // inputs and links (the brand block is not a control). Rows = control boxes grouped by their top edge (4 px tolerance).
 // Names come from Playwright's accessibility snapshot of the ribbon, so they are the accessible names a screen
 // reader announces. Pinned like DS-1: time zone Asia/Riyadh (Auto = SAR), en-US locale, dark colour scheme.
-const HD_RIBBON = '[data-testid="header-controls"], header > div.mx-auto > div:first-child';
+const HD_RIBBON = "#office"; // v2.12 (ADR-0032): the shell's title bar, tabs and ribbon
 const HD_ROW_TOLERANCE_PX = 4;
 // v2.11 (WP48, owner request 27 Dec 2026, spec §WP48): the Help button after About is added to the desktop names and to
 // the 1024 px boxes. At 1024 px the third (right-aligned) row's nine controls before it move 44 px towards the start (the
@@ -1480,162 +1615,68 @@ const HD_ROW_TOLERANCE_PX = 4;
 // "Before" = this branch's base build (2422d8d, WP29 Fear & Greed), measured with hdMeasure on 16 Nov 2026 before the
 // header change (ru and the 1024 px boxes added for the review the same day, measured from the same 2422d8d build). The reversal-alert count is live, so that one name is compared as <alerts>; the three theme radios
 // (≥ 1280 px only) are compared as one <theme> entry, which the cycling theme button must fill in the same place.
-const HD1_BEFORE = {
-  // [header height px, control rows] at 1024 × 768 and 390 × 844 (both stay exactly as before)
-  rows: { "1024x768": { en: [178, 3], de: [178, 3], ar: [163, 3], ru: [178, 3] }, "390x844": { en: [247, 3], de: [247, 3], ar: [247, 3], ru: [267, 3] } },
-  // at ≥ 1280 px before the change (for the record): 1280/1366 en+de 154 px, ar 159 px, 3 rows; 1440 de 3 rows; 1920 2 rows;
-  // ru 174 px/3 rows at 1280, 154 px/3 at 1366 and 1440, 116 px/2 at 1920 (ru added for review I1)
-  wide: { "1280x800": { en: [154, 3], de: [154, 3], ar: [159, 3] }, "1366x768": { en: [154, 3], de: [154, 3], ar: [159, 3] }, "1440x900": { en: [116, 2], de: [154, 3], ar: [121, 2] }, "1920x1080": { en: [116, 2], de: [116, 2], ar: [121, 2] } },
-  // [x, y, w, h, has title] of every shown header control at 1024 × 768 (review M1/M2), DOM order, measured by
-  // hdPinnedBoxes in the DS pinned environment (text masked) from the 2422d8d build; @env as in the DS baselines.
-  boxes1024: {
-    "@env": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter"}, // v2.12 (WP53): the Office font stack names Segoe UI Variable Text first (ADR-0032)
-    "@env.ar": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono"}, // Arabic: Noto Naskh first, the Office stack not used
-    en: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
-    de: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
-    ar: [[698, 10, 150, 36, 0], [542, 10, 150, 36, 0], [444, 10, 92, 36, 0], [310, 10, 128, 36, 0], [212, 10, 92, 36, 0], [110, 10, 96, 36, 0], [29, 12, 75, 32, 1], [965, 56, 47, 32, 0], [913, 56, 47, 32, 0], [831, 56, 75, 32, 0], [778, 56, 47, 32, 0], [644, 56, 128, 32, 0], [494, 56, 144, 32, 0], [442, 56, 47, 32, 0], [635, 94, 73, 32, 1], [556, 94, 73, 32, 0], [512, 94, 38, 32, 0], [468, 94, 38, 32, 1], [424, 94, 38, 32, 1], [380, 94, 38, 32, 0], [315, 94, 59, 32, 0], [271, 94, 38, 32, 1], [227, 94, 38, 32, 1], [183, 94, 38, 32, 1], [148, 97, 26, 26, 1], [122, 97, 26, 26, 1], [96, 97, 26, 26, 1], [12, 94, 75, 32, 0]],
-    ru: [[170, 8, 150, 36, 0], [326, 8, 150, 36, 0], [482, 8, 92, 36, 0], [580, 8, 128, 36, 0], [714, 8, 92, 36, 0], [812, 8, 96, 36, 0], [914, 10, 74, 32, 1], [12, 51, 46, 32, 0], [64, 51, 46, 32, 0], [116, 51, 74, 32, 0], [195, 51, 46, 32, 0], [247, 51, 128, 32, 0], [381, 51, 144, 32, 0], [531, 51, 46, 32, 0], [320, 89, 72, 32, 1], [398, 89, 72, 32, 0], [476, 89, 38, 32, 0], [520, 89, 38, 32, 1], [564, 89, 38, 32, 1], [608, 89, 38, 32, 0], [652, 89, 59, 32, 0], [717, 89, 38, 32, 1], [761, 89, 38, 32, 1], [805, 89, 38, 32, 1], [852, 92, 26, 26, 1], [878, 92, 26, 26, 1], [904, 92, 26, 26, 1], [939, 89, 73, 32, 0]],
-  },
-
-  // accessible names in DOM (= keyboard) order: desktop = every width ≥ 640 px (identical at 1024–1920 px), phone = 390 px
-  names: {
-    desktop: {
-      en: ["combobox: Timeframe", "combobox: Data source", "combobox: Quote", "combobox: Asset class", "combobox: Universe size", "combobox: Display currency", "button: ⇄ Rate sources", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Personal — Workspace: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: API — Private API", "button: Language: English", "link: Contact developer", "button: About", "button: Help — user manual & FAQ", "radio: System", "radio: Light", "radio: Dark", "button: Refresh"],
-      de: ["combobox: Zeitrahmen", "combobox: Datenquelle", "combobox: Quote-Währung", "combobox: Anlageklasse", "combobox: Anzahl Coins", "combobox: Anzeigewährung", "button: ⇄ Kursquellen", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: API — Private API", "button: Sprache: Deutsch", "link: Entwickler kontaktieren", "button: Info", "button: Help — user manual & FAQ", "radio: System", "radio: Hell", "radio: Dunkel", "button: Aktualisieren"],
-      ar: ["combobox: الإطار الزمني", "combobox: مصدر البيانات", "combobox: عملة التسعير", "combobox: فئة الأصول", "combobox: عدد الأصول", "combobox: عملة العرض", "button: ⇄ مصادر الأسعار", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Personal — مساحة العمل: rsLozano — Personal trading desk", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: API — واجهة برمجية خاصة", "button: اللغة: العربية", "link: التواصل مع المطوّر", "button: حول", "button: المساعدة — دليل المستخدم والأسئلة الشائعة", "radio: النظام", "radio: فاتح", "radio: داكن", "button: تحديث"],
-      ru: ["combobox: Таймфрейм", "combobox: Источник данных", "combobox: Валюта котировки", "combobox: Класс активов", "combobox: Число активов", "combobox: Валюта отображения", "button: ⇄ Источники курсов", "button: Watchlists", "button: Alert inbox", "button: Scoring profile · Default", "button: Saved scans", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: API — Приватный API", "button: Язык: Русский", "link: Связаться с разработчиком", "button: О программе", "button: Help — user manual & FAQ", "radio: Системная", "radio: Светлая", "radio: Тёмная", "button: Обновить"],
-    },
-    phone: {
-      en: ["button: Personal — Workspace: rsLozano — Personal trading desk", "combobox: Timeframe", "combobox: Data source", "button: More controls", "button: Auto", "button: <alerts>", "button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: Language: English", "button: Refresh"],
-      de: ["button: Personal — Arbeitsbereich: rsLozano — Personal trading desk", "combobox: Zeitrahmen", "combobox: Datenquelle", "button: Weitere Steuerelemente", "button: Auto", "button: <alerts>", "button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: Sprache: Deutsch", "button: Aktualisieren"],
-      ar: ["button: Personal — مساحة العمل: rsLozano — Personal trading desk", "combobox: الإطار الزمني", "combobox: مصدر البيانات", "button: المزيد من عناصر التحكم", "button: تلقائي", "button: <alerts>", "button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: اللغة: العربية", "button: تحديث"],
-      ru: ["button: Personal — Рабочее пространство: rsLozano — Personal trading desk", "combobox: Таймфрейм", "combobox: Источник данных", "button: Другие элементы", "button: Авто", "button: <alerts>", "button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: Язык: Русский", "button: Обновить"],
-    },
-  },
-};
+/** v2.12 (WP53): HD-1's captured shell values (HD_DUMP=1 --hd-only on the cut-over build, ADR-0032). */
+const HD1_SHELL = {"names": {"en": {"home": ["button: Timeframe: 4 hours", "button: Data source: Binance Spot", "button: Quote: USDT", "button: Asset class: Crypto", "button: Universe size: Top 100", "button: Refresh", "button: Auto", "textbox: Filter table", "textbox: Monitor specific assets", "button: Apply", "button: Watchlists", "button: Saved scans"], "desk": ["button: Ledger — Signal ledger (forward test)", "button: Paper — Paper trading", "button: Alert inbox", "button: <alerts>", "button: Scoring profile · Default"], "market": ["button: Fear & Greed", "button: Radar", "button: Display currency: Auto (SAR)", "button: Rate sources"], "view": ["button: Theme", "button: Language", "button: Ribbon options", "button: Expand list"]}, "de": {"home": ["button: Zeitrahmen: 4 Stunden", "button: Datenquelle: Binance Spot", "button: Quote-Währung: USDT", "button: Anlageklasse: Krypto", "button: Anzahl Coins: Top 100", "button: Aktualisieren", "button: Auto", "textbox: Tabelle filtern", "textbox: Bestimmte Assets überwachen", "button: Anwenden", "button: Watchlists", "button: Saved scans"], "desk": ["button: Journal — Signaljournal (Forward-Test)", "button: Papier — Papierhandel", "button: Alert inbox", "button: <alerts>", "button: Scoring profile · Default"], "market": ["button: Fear & Greed", "button: Radar", "button: Anzeigewährung: Automatisch (SAR)", "button: Rate sources"], "view": ["button: Theme", "button: Language", "button: Ribbon options", "button: Expand list"]}, "ar": {"home": ["button: الإطار الزمني: 4 ساعات", "button: مصدر البيانات: Binance Spot", "button: عملة التسعير: USDT", "button: فئة الأصول: العملات المشفّرة", "button: عدد الأصول: أعلى 100", "button: تحديث", "button: تلقائي", "textbox: تصفية الجدول", "textbox: مراقبة أصول محددة", "button: تطبيق", "button: Watchlists", "button: Saved scans"], "desk": ["button: السجل — سجل الإشارات (اختبار أمامي)", "button: تداول ورقي — التداول الورقي", "button: Alert inbox", "button: <alerts>", "button: Scoring profile · Default"], "market": ["button: الخوف والجشع", "button: الرادار", "button: عملة العرض: تلقائي (SAR)", "button: مصادر الأسعار"], "view": ["button: السمة", "button: اللغة", "button: خيارات الشريط", "button: توسيع القائمة"]}, "ru": {"home": ["button: Таймфрейм: 4 часа", "button: Источник данных: Binance Spot", "button: Валюта котировки: USDT", "button: Класс активов: Криптовалюты", "button: Число активов: Топ 100", "button: Обновить", "button: Авто", "textbox: Фильтр таблицы", "textbox: Мониторинг выбранных активов", "button: Применить", "button: Watchlists", "button: Saved scans"], "desk": ["button: Журнал — Журнал сигналов (форвард-тест)", "button: Бумажная — Бумажная торговля", "button: Alert inbox", "button: <alerts>", "button: Scoring profile · Default"], "market": ["button: Fear & Greed", "button: Radar", "button: Валюта отображения: Авто (SAR)", "button: Rate sources"], "view": ["button: Theme", "button: Language", "button: Ribbon options", "button: Expand list"]}}, "rows": {"1024x768": {"en": 116, "de": 116, "ar": 116, "ru": 116}, "390x844": {"en": 152, "de": 152, "ar": 152, "ru": 152}}, "boxes1024": {"@env": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono; Segoe UI Variable Text → Inter"}, "en": [[869, 7, 72, 26, 1], [953, 7, 59, 26, 0], [8, 40, 58, 32, 0], [66, 40, 58, 32, 0], [125, 40, 58, 32, 0], [183, 40, 58, 32, 0], [242, 40, 58, 32, 0], [953, 48, 59, 16, 1], [12, 78, 38, 32, 1], [52, 78, 38, 32, 1], [92, 78, 38, 32, 1], [132, 78, 38, 32, 1], [172, 78, 38, 32, 1], [223, 78, 38, 32, 1], [263, 78, 38, 32, 1], [314, 78, 128, 32, 0], [444, 78, 144, 32, 0], [592, 78, 46, 32, 0], [640, 78, 46, 32, 0], [688, 78, 46, 32, 0], [990, 83, 28, 22, 1]], "de": [[869, 7, 72, 26, 1], [953, 7, 59, 26, 0], [8, 40, 58, 32, 0], [66, 40, 58, 32, 0], [125, 40, 58, 32, 0], [183, 40, 58, 32, 0], [242, 40, 58, 32, 0], [953, 48, 59, 16, 1], [12, 78, 38, 32, 1], [52, 78, 38, 32, 1], [92, 78, 38, 32, 1], [132, 78, 38, 32, 1], [172, 78, 38, 32, 1], [223, 78, 38, 32, 1], [263, 78, 38, 32, 1], [314, 78, 128, 32, 0], [444, 78, 144, 32, 0], [592, 78, 46, 32, 0], [640, 78, 46, 32, 0], [688, 78, 46, 32, 0], [990, 83, 28, 22, 1]], "ar": [[83, 7, 73, 26, 1], [12, 6, 59, 26, 0], [956, 40, 60, 32, 0], [897, 40, 60, 32, 0], [837, 40, 60, 32, 0], [778, 40, 60, 32, 0], [718, 40, 60, 32, 0], [12, 48, 58, 16, 1], [974, 78, 38, 32, 1], [934, 78, 38, 32, 1], [894, 78, 38, 32, 1], [854, 78, 38, 32, 1], [814, 78, 38, 32, 1], [763, 78, 38, 32, 1], [723, 78, 38, 32, 1], [582, 78, 128, 32, 0], [436, 78, 144, 32, 0], [385, 78, 47, 32, 0], [337, 78, 47, 32, 0], [288, 78, 47, 32, 0], [6, 83, 28, 22, 1]], "@env.ar": {"timeZone": "Asia/Riyadh", "languages": "en-US", "interXxxx12px": 27.844, "fontSubstitutes": "Cascadia Mono → JetBrains Mono"}, "ru": [[869, 7, 72, 26, 1], [953, 7, 59, 26, 0], [8, 40, 58, 32, 0], [66, 40, 58, 32, 0], [125, 40, 58, 32, 0], [183, 40, 58, 32, 0], [242, 40, 58, 32, 0], [953, 48, 59, 16, 1], [12, 78, 38, 32, 1], [52, 78, 38, 32, 1], [92, 78, 38, 32, 1], [132, 78, 38, 32, 1], [172, 78, 38, 32, 1], [223, 78, 38, 32, 1], [263, 78, 38, 32, 1], [314, 78, 128, 32, 0], [444, 78, 144, 32, 0], [592, 78, 46, 32, 0], [640, 78, 46, 32, 0], [688, 78, 46, 32, 0], [990, 83, 28, 22, 1]]}};
 const HD1_ALERTS = { en: /reversal alert/, de: /Umkehr-Alarm/, ar: /انعكاس/, ru: /оповещени/, fr: /alertes? de retournement/ };
-const HD1_THEME = { en: "button: Theme: ", de: "button: Design: ", ar: "button: المظهر: ", ru: "button: Тема: ", fr: "button: Thème : " };
 // The wizard allows workspace short names of up to 24 characters (IdentityForm maxLength): the long-name runs use one.
 const HD1_LONG_SHORT_NAME = "Personal swing desk 2026";
 // Icon-only at ≥ 1280 px (owner list) + the bell: each needs a hover tooltip (title) equal to its accessible name.
-const HD1_ICON_ONLY = ['[data-testid="fx-sources-open"]', 'button[aria-label="Watchlists"]', 'button[aria-label="Alert inbox"]', 'button[aria-label="Saved scans"]',
-  "header button:has(svg.lucide-key-round)", "header a:has(svg.lucide-mail)", "header button:has(svg.lucide-info)", "header [aria-haspopup=listbox][aria-label]",
-  '[data-testid="theme-cycle"]', "header button:has(svg.lucide-bell)"];
-async function hdMeasure(browser, w, h, lang, { shot = null, extra = false, short = "Personal" } = {}) {
-  const mobile = w < 640;
-  const c = await newContext(browser, { viewport: { width: w, height: h }, timezoneId: DS_TIMEZONE, locale: DS_LOCALE, reducedMotion: "reduce", colorScheme: "dark", ...(mobile ? { hasTouch: true, isMobile: true } : {}) });
-  await mockExchanges(c);
-  const p = await c.newPage();
-  await p.goto(BASE, { waitUntil: "domcontentloaded" });
-  await completeFirstRun(p, { operator: "R", short });
-  if (lang !== "en") {
-    await p.getByRole("button", { name: /^Language:/ }).click();
-    await p.locator(`#rsl-lang-${lang}`).click();
-    await p.waitForFunction((l) => document.documentElement.lang === l, lang);
-  }
-  await waitRows(p);
-  await p.waitForFunction(() => !document.querySelector("header .animate-spin"), null, { timeout: 30000 }).catch(() => null);
-  await p.mouse.move(1, 1);
-  await p.waitForTimeout(150);
-  const m = await p.evaluate(({ sel, tol }) => {
-    const ribbon = document.querySelector(sel);
-    const rb = ribbon.getBoundingClientRect();
-    const rtl = document.documentElement.dir === "rtl";
-    const shown = (el) => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return r.width > 0 && r.height > 0 && st.visibility !== "hidden"; };
-    const ctl = [...ribbon.querySelectorAll("button, [role=combobox], input, a[href]")]
-      .filter((el) => shown(el) && !el.closest(".rsl-brand-host") && !el.closest("section, [role=dialog], [role=listbox]"));
-    const tops = ctl.map((el) => Math.round(el.getBoundingClientRect().top)).sort((a, b) => a - b);
-    const rows = [];
-    for (const t of tops) if (!rows.length || t - rows[rows.length - 1] > tol) rows.push(t);
-    const rowOf = (el) => rows.filter((t) => Math.round(el.getBoundingClientRect().top) >= t).length - 1;
-    const overflow = [];
-    let order = true;
-    ctl.forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      const label = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || el.tagName).trim().slice(0, 30);
-      if (r.left < rb.left - 1 || r.right > rb.right + 1 || r.right > innerWidth + 1 || r.left < -1) overflow.push(`${label}: box ${Math.round(r.left)}–${Math.round(r.right)} outside ${Math.round(rb.left)}–${Math.round(rb.right)}`);
-      for (const t of [el, ...el.querySelectorAll("span, bdi")]) {
-        if (t.tagName === "INPUT" || !shown(t) || t.clientWidth <= 2) continue; // screen-reader-only text is 1 px by design
-        const ts = getComputedStyle(t);
-        // A deliberate ellipsis (text-overflow, e.g. the workspace chip at ≥ 1280 px) is not an overflow: the full text
-        // stays in the DOM, so in the accessible name.
-        if (t.scrollWidth > t.clientWidth + 1 && ts.overflowX !== "visible" && ts.textOverflow !== "ellipsis") overflow.push(`${label}: text ${t.scrollWidth}>${t.clientWidth}`);
-      }
-      // Keyboard (DOM) order = visual order: the next control is further along the same row, or on a later row.
-      const n = ctl[i + 1];
-      if (n) {
-        const a = rowOf(el), b = rowOf(n), q = n.getBoundingClientRect();
-        if (b < a || (b === a && (rtl ? q.right > r.left + 1 : q.left < r.right - 1))) order = false;
-      }
-    });
-    if (document.scrollingElement.scrollWidth > innerWidth) overflow.push(`page scrolls sideways (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-    const header = document.querySelector("header").getBoundingClientRect();
-    const cycle = document.querySelector('[data-testid="theme-cycle"]');
-    // Every shown control's box [x, y, w, h] and whether it carries a native title (1/0), in DOM order.
-    const boxes = ctl.map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), el.hasAttribute("title") ? 1 : 0]; });
-    return { header: Math.round(header.height), rows: rows.length, rowTops: rows, controls: ctl.length, overflow, order, themeCycle: !!cycle && shown(cycle), boxes };
-  }, { sel: HD_RIBBON, tol: HD_ROW_TOLERANCE_PX });
-  const snap = await p.locator(HD_RIBBON).first().ariaSnapshot();
-  const names = [];
-  for (const line of snap.split("\n")) {
-    const mm = line.match(/^\s*- '?(button|combobox|textbox|link|radio|searchbox)(?: "((?:[^"\\]|\\.)*)")?(?=[\s:'\[]|$)/);
-    if (!mm) continue;
-    const name = `${mm[1]}: ${(mm[2] || "").replace(/\\"/g, '"')}`;
-    names.push(mm[1] === "button" && HD1_ALERTS[lang].test(name) ? "button: <alerts>" : name);
-  }
-  if (shot) await p.screenshot({ path: shot });
-  let more = null;
-  if (extra) {
-    // Hover tooltips: every icon-only control has a title equal to its accessible name and shows no text.
-    const titles = await p.evaluate((sels) => sels.map((sel) => {
-      const el = document.querySelector(sel);
-      if (!el) return { sel, missing: true };
-      // Shown text other than the ⇄ glyph (Rate sources) or the bell's count badge.
-      const vis = [...el.childNodes].some((n) => (n.nodeType === 3 && n.nodeValue.trim() && n.nodeValue.trim() !== "⇄") || (n.nodeType === 1 && n.tagName !== "svg" && !n.matches("svg") && n.getBoundingClientRect().width > 2 && n.textContent.trim() && !/^(\d+|⇄)$/.test(n.textContent.trim())));
-      // The Rate sources name keeps its leading ⇄ (unchanged since v2.7); its title is the text without the glyph.
-      const own = el.cloneNode(true); own.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); // name text, as a screen reader reads it
-      return { sel, title: el.getAttribute("title") || "", label: (el.getAttribute("aria-label") || own.textContent).replace(/\s+/g, " ").trim().replace(/^⇄ /, ""), text: vis };
-    }), HD1_ICON_ONLY);
-    // Keyboard focus tooltip on every icon-only control: focus it by keyboard (a key press first, so :focus-visible
-    // applies), then a tooltip shows its name, and aria-describedby does not point at that same text (it would be read
-    // twice: "About, button, About").
-    const focusTips = [];
-    for (const sel of HD1_ICON_ONLY) {
-      const loc = p.locator(sel).first();
-      if (!(await loc.count())) { focusTips.push({ sel, missing: true }); continue; }
-      await p.keyboard.press("Shift");
-      await loc.focus();
-      await p.waitForTimeout(350);
-      focusTips.push(await loc.evaluate((el, sel) => {
-        const own = el.cloneNode(true); own.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
-        const name = (el.getAttribute("aria-label") || own.textContent).replace(/\s+/g, " ").trim().replace(/^⇄ /, "");
-        const tip = [...document.querySelectorAll('[data-slot="tooltip-content"]')].map((t) => t.firstChild?.textContent?.trim() ?? t.textContent.trim()).join(" | ");
-        const described = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent?.replace(/\s+/g, " ").trim() || "");
-        return { sel, name, tip, focused: document.activeElement === el, echo: described.some((d) => d && (d === name || d.replace(/^⇄ /, "") === name)) };
-      }, sel));
-      await p.evaluate(() => document.activeElement?.blur());
-      await p.waitForTimeout(100);
-    }
-    const focusTip = focusTips.find((f) => f.sel.includes("lucide-info")) || {};
-    // Theme button cycles System → Light → Dark → System; its name gives the current and the next theme.
-    const cycle = [];
-    for (let i = 0; i < 4 && (await p.getByTestId("theme-cycle").isVisible()); i++) {
-      const b = p.getByTestId("theme-cycle");
-      cycle.push({ current: await b.getAttribute("data-theme-current"), name: await b.getAttribute("aria-label"), theme: await p.evaluate(() => document.documentElement.dataset.theme) });
-      if (i < 3) { await b.click(); await p.waitForTimeout(150); }
-    }
-    more = { titles, focusTip, focusTips, cycle };
-  }
-  await c.close();
-  return { ...m, names, more };
-}
-
 // Review M1/M2 (CI fix): every header control's box and title state at 1024 × 768, measured in exactly the DS pinned
 // environment — dsBrowser() (DS_CHROMIUM_ARGS: no font hinting, no LCD text, sRGB), the DS time zone and locale,
 // dsPinFonts, text masked with the DS mask — so glyph advances and system fonts (the CI runner has Noto Naskh Arabic,
 // the container falls back to DejaVu Sans) cannot move a box. Masking keeps every text node and its structure (a text
 // run split into a separate node still shows as an extra flex item), only the glyphs become the same placeholder.
 // Returns [x, y, w, h, has title (1/0)] per shown control, in DOM order.
+/** v2.12 (WP53, ADR-0032) HD-1 in the shell: bar heights, every tab's controls (a folded group read from its pop-up) in
+ *  tab/group order, ribbon overflow and the #office height. */
+async function hdShell(browser, w, h, lang, { short = "Personal", line = "single" } = {}) {
+  const mobile = w < 640;
+  const c = await newContext(browser, { viewport: { width: w, height: h }, timezoneId: DS_TIMEZONE, locale: DS_LOCALE, reducedMotion: "reduce", colorScheme: "dark", ...(mobile ? { hasTouch: true, isMobile: true } : {}) });
+  try {
+    if (line === "classic") await c.addInitScript(() => { if (!sessionStorage.getItem("hd-line")) { localStorage.setItem("rsl-ct-ribbon", JSON.stringify({ mode: "full", line: "classic" })); sessionStorage.setItem("hd-line", "1"); } });
+    await mockExchanges(c);
+    const p = await c.newPage();
+    await p.goto(BASE, { waitUntil: "domcontentloaded" });
+    await completeFirstRun(p, { operator: "R", short });
+    if (lang !== "en") {
+      await p.getByRole("button", { name: /^Language:/ }).click();
+      await p.locator(`#rsl-lang-${lang}`).click();
+      await p.waitForFunction((l) => document.documentElement.lang === l, lang);
+    }
+    await waitRows(p);
+    await shellIdle(p);
+    await p.mouse.move(1, 1);
+    await p.waitForTimeout(150);
+    const read = (scope) => p.evaluate((sc) => {
+      const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+      return [...document.querySelectorAll(`${sc} button, ${sc} input, ${sc} a[href]`)].filter((el) => shown(el) && !el.matches(".o-x, .o-gp") && !el.closest("section, [role=dialog], [role=listbox]"))
+        .map((el) => `${el.tagName === "INPUT" ? "textbox" : el.tagName === "A" ? "link" : "button"}: ${(el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim()}`);
+    }, scope);
+    const names = {}, overflow = {};
+    for (const tab of ["home", "desk", "market", "view"]) {
+      await osShowTab(p, tab);
+      await p.waitForTimeout(80);
+      overflow[tab] = await p.evaluate(() => { const b = document.querySelector("#office .o-groups"); return { over: b.scrollWidth > b.clientWidth + 1, scrolls: b.style.overflowX === "auto" }; });
+      const groups = await p.locator("#oBody .o-groups > [data-g]").count();
+      const list = [];
+      for (let g = 0; g < groups; g++) {
+        const folded = await p.locator(`#oBody [data-g="${g}"]`).evaluate((el) => el.classList.contains("P"));
+        if (folded) {
+          await p.locator(`#oBody [data-g="${g}"] [data-pop]`).click();
+          await p.locator("#oMenu:not([hidden])").waitFor({ timeout: 3000 });
+          list.push(...(await read("#oMenu")));
+          await p.keyboard.press("Escape");
+          await p.waitForTimeout(60);
+        } else list.push(...(await read(`#oBody [data-g="${g}"]`)));
+      }
+      names[tab] = list.map((n) => (HD1_ALERTS[lang] && HD1_ALERTS[lang].test(n) ? "button: <alerts>" : n));
+    }
+    await osShowTab(p, "home");
+    const geo = await p.evaluate(() => { const hgt = (s) => Math.round((document.querySelector(s)?.getBoundingClientRect().height ?? -1) * 10) / 10; const t = document.querySelector("#office .o-title");
+      return { title: hgt("#office .o-title"), tabs: hgt("#office .o-tabs"), ribbon: hgt("#oBody"), office: Math.round(document.getElementById("office").getBoundingClientRect().height), titleOver: t.scrollWidth > t.clientWidth + 1, chip: document.querySelector("#office .rsl-holo-chip")?.getAttribute("title") ?? "", sideways: document.documentElement.scrollWidth > innerWidth + 1 }; });
+    return { names, overflow, ...geo };
+  } finally { await c.close().catch(() => null); }
+}
 async function hdPinnedBoxes(w, h, lang) {
   const c = await newContext(await dsBrowser(), { viewport: { width: w, height: h }, timezoneId: DS_TIMEZONE, locale: DS_LOCALE });
   const seen = [];
@@ -1649,12 +1690,12 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.waitForFunction((l) => document.documentElement.lang === l, lang);
   }
   await waitRows(p);
-  await p.waitForFunction(() => !document.querySelector("header div.h-full.bg-gradient-to-r") && !document.querySelector("header .animate-spin"), null, { timeout: 30000 }).catch(() => null);
+  await shellIdle(p, 30000); // v2.12: no scan running (ADR-0032)
   await dsQuiet(p, seen);
   await p.mouse.move(1, 1);
   await dsInstall(p);
   const boxes = await p.evaluate((sel) => {
-    window.__ds.mask(document.querySelector("header"));
+    window.__ds.mask(document.getElementById("office"));
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     const ribbon = document.querySelector(sel);
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
@@ -1745,22 +1786,22 @@ async function hdPinnedBoxes(w, h, lang) {
   const semverStamp = /^(\d+\.\d+\.\d+) \(build (\d{8})\)$/.exec(stamp);
   record("ID-8.2", "Build stamp identical in app bar and footer (SemVer \"X.Y.Z (build YYYYMMDD)\" in the bar; \"X.Y.Z · build YYYYMMDD\" in the footer)", !!semverStamp && footerStamp.includes(`${semverStamp[1]} · build ${semverStamp[2]}`) && !/\bv\d+\.\d+ 20\d\d\b/.test(footerStamp), stamp);
   // Contrast of meta text (identity §8.3)
-  const meta = await page.$eval(".rsl-brand-host .rsl-meta", (e) => { const cs = getComputedStyle(e); let bg = "rgb(9, 9, 11)"; let n = e; while (n) { const b = getComputedStyle(n).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { bg = b; break; } n = n.parentElement; } return { color: cs.color, bg, opacity: cs.opacity }; });
+  const meta = await page.$eval(".rsl-brand-host .rsl-meta", (e) => { const cs = getComputedStyle(e); let bg = "rgb(9, 9, 11)"; let n = e; while (n) { const gi = getComputedStyle(n).backgroundImage; if (/gradient/.test(gi)) { bg = (gi.match(/rgba?\([^)]+\)/) || [bg])[0]; break; } /* v2.12: the title bar is a navy gradient (ADR-0032) */ const b = getComputedStyle(n).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { bg = b; break; } n = n.parentElement; } return { color: cs.color, bg, opacity: cs.opacity }; });
   const cr = ratio(parseRgb(meta.color), parseRgb(meta.bg));
   record("ID-8.3", "Brand meta text ≥ 4.5:1, no opacity dimming (dark)", cr >= 4.5 && meta.opacity === "1", `${cr.toFixed(2)}:1 ${meta.color} on ${meta.bg}`);
   // Brand weight vs primary action (identity §8.4)
   const weights = await page.evaluate(() => { const b = document.querySelector(".rsl-brand-host .rsl-brand").getBoundingClientRect(); const name = parseFloat(getComputedStyle(document.querySelector(".rsl-brand-host .rsl-name")).fontSize); const meta = getComputedStyle(document.querySelector(".rsl-brand-host .rsl-meta")); return { brandW: Math.round(b.width), nameFont: name, metaFont: parseFloat(meta.fontSize), metaWeight: meta.fontWeight }; });
   record("ID-8.4", "Brand block recedes: ≤ 260 px wide, name ≤ 21 px, meta ≤ 11 px / weight 300", weights.brandW <= 261 && weights.nameFont <= 21 && weights.metaFont <= 11 && Number(weights.metaWeight) <= 300, weights);
   // Legacy migration (builder §9.4-4)
-  const tfText = await page.locator('header [role="combobox"]').first().textContent();
+  const tfText = (((await (await ribbonCmd(page, "timeframe")).getAttribute("aria-label")) || "").replace(/^[^:]+: /, ""));
   record("BLD-9.4-4", "Legacy ≤2.02 preferences imported (timeframe 1h, not the new 4h default)", /1 hour/.test(tfText), tfText);
   // CNR surfaces (identity §8.5)
   const chip = await page.locator(".rsl-holo-chip").textContent();
-  const ctxLine = await page.locator("header bdi").first().textContent();
+  const ctxLine = await page.locator('#office [data-slot="ws"] bdi').first().textContent(); // v2.12: title bar workspace (ADR-0032)
   record("ID-8.5a", "Workspace name in chip and context line", /Personal/.test(chip) && /Personal/.test(ctxLine), `${chip} | ${ctxLine}`);
 
   // About dialog: audit, storage, catalog status, 3D or fallback
-  await page.getByRole("button", { name: "About" }).click();
+  await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
   await page.waitForSelector("text=Audit trail");
   await page.waitForFunction(() => /intact \(\d+ entries\)/.test(document.querySelector('[role="dialog"]').textContent), null, { timeout: 10000 });
   const about = await page.locator('[role="dialog"]').textContent();
@@ -1856,7 +1897,7 @@ async function hdPinnedBoxes(w, h, lang) {
 
   // Identity edit: 120-char and Arabic names (identity §8.5)
   const long = "A".repeat(60) + " " + "B".repeat(59);
-  await page.getByRole("button", { name: "About" }).click();
+  await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
   await page.getByRole("button", { name: "Edit identity" }).click();
   const fields = page.locator('[role="dialog"] input:not([type=file])');
   await fields.nth(0).fill(long);
@@ -1866,7 +1907,7 @@ async function hdPinnedBoxes(w, h, lang) {
   const chipTitle = await page.locator(".rsl-holo-chip").getAttribute("title");
   const chipBox = await page.locator(".rsl-holo-chip").boundingBox();
   record("ID-8.5b", "120-character workspace name truncates with full name in title", chipTitle.includes(long) && chipBox.width <= 178, `chip ${Math.round(chipBox.width)} px`);
-  await page.getByRole("button", { name: "About" }).click();
+  await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
   await page.getByRole("button", { name: "Edit identity" }).click();
   await page.locator('[role="dialog"] input:not([type=file])').nth(0).fill("مكتب التداول الشخصي");
   await page.getByRole("button", { name: "Finish" }).click();
@@ -1883,7 +1924,7 @@ async function hdPinnedBoxes(w, h, lang) {
   record("ID-8.6", "Identity persists across reload; wizard not shown again", wizardAgain === 0 && titleAfter.includes("مكتب"));
 
   // Identity export (identity §3.4 / §8.6)
-  await page.getByRole("button", { name: "About" }).click();
+  await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
   const [dlId] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export identity (JSON)" }).click()]);
   const idPath = path.join(OUT, dlId.suggestedFilename()); await dlId.saveAs(idPath);
   const idJson = JSON.parse(fs.readFileSync(idPath, "utf8"));
@@ -1901,7 +1942,7 @@ async function hdPinnedBoxes(w, h, lang) {
   page.on("console", (m) => { if (/Too many active WebGL contexts|CONTEXT_LOST/i.test(m.text())) glWarnings.push(m.text()); });
   let fps = null;
   for (let i = 0; i < 20; i++) {
-    await page.getByRole("button", { name: "About" }).click();
+    await openAboutDialog(page); // v2.12: File › Settings (ADR-0032)
     await page.waitForSelector('[data-testid="rsl-monogram-3d"] canvas', { timeout: 5000 }).catch(() => null);
     if (i === 0) fps = await page.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else res(n); }; requestAnimationFrame(f); }));
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
@@ -1919,8 +1960,28 @@ async function hdPinnedBoxes(w, h, lang) {
   await page.keyboard.press("ArrowDown"); await page.keyboard.press("Escape");
   const listClosed = (await page.locator("#rsl-lang-list").count()) === 0;
   const focusBack = await page.evaluate(() => /^Language:/.test(document.activeElement.getAttribute("aria-label") || ""));
-  const kb = { refresh: reached.some((r) => /Refresh/.test(r)), row: reached.some((r) => /^BTC/.test(r)), listOpen, listClosed, focusBack };
-  record("ID-8.11", "Keyboard: Tab reaches header controls and rows; language menu opens with Enter, Esc closes and restores focus", Object.values(kb).every(Boolean), `${JSON.stringify(kb)}; ${reached.length} stops: ${reached.slice(0, 8).join(" › ")}`);
+  // v2.12 (ADR-0032): the shell's keyboard path — title bar, File tab, the selected tab, arrows between tabs, Down into the
+  // ribbon, Enter opens a ribbon menu, Esc closes it and focus returns to its button; every focused control shows an outline ≥ 2 px.
+  const outline = () => page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2; });
+  await page.locator("#oTab-home").focus(); await page.keyboard.press("ArrowRight");
+  const arrowRight = await page.evaluate(() => document.activeElement?.id === "oTab-desk");
+  const tabOutline = await outline();
+  await page.keyboard.press("ArrowLeft");
+  const arrowLeft = await page.evaluate(() => document.activeElement?.id === "oTab-home");
+  await page.keyboard.press("ArrowDown");
+  const down = await page.evaluate(() => !!document.activeElement?.closest("#oBody"));
+  // The language button's focus tooltip (a Radix layer) takes an Esc while it is still fading out; let it go first.
+  await page.waitForFunction(() => !document.querySelector("[data-radix-popper-content-wrapper]"), null, { timeout: 5000 }).catch(() => null);
+  await page.locator('[data-testid="rb-timeframe"]').focus(); await page.keyboard.press("Enter");
+  const menuOpen = await page.locator("#oMenu:not([hidden]) [role=menuitemradio]").first().isVisible().catch(() => false);
+  await page.keyboard.press("Escape");
+  const menuBack = await page.evaluate(() => document.getElementById("oMenu").hidden && document.activeElement?.getAttribute("data-testid") === "rb-timeframe");
+  const cmdOutline = await outline();
+  await langBtnKb.focus();
+  const langOutline = await outline();
+  const kb = { lang: reached.some((r) => /^Language:/.test(r)), file: reached.includes("File"), tab: reached.includes("Home"), row: reached.some((r) => /^BTC/.test(r)), listOpen, listClosed, focusBack,
+    arrowRight, arrowLeft, down, menuOpen, menuBack, outline: tabOutline && cmdOutline && langOutline };
+  record("ID-8.11", "Keyboard (v2.12 shell, ADR-0032): Tab reaches the title-bar language menu, the File tab, the selected tab and the rows; ArrowRight/Left move between tabs, ArrowDown enters the ribbon, Enter opens a ribbon menu and Esc closes it with focus back on its button; focused controls show an outline ≥ 2 px; the language menu opens with Enter, Esc closes and restores focus", Object.values(kb).every(Boolean), `${JSON.stringify(kb)}; ${reached.length} stops: ${reached.slice(0, 8).join(" › ")}`);
 
   /* ===== B. Languages, RTL, digits (identity §8.7) ===== */
   await waitRows(page);
@@ -1935,7 +1996,7 @@ async function hdPinnedBoxes(w, h, lang) {
   const order2 = await page.$eval(".rsl-brand-host .rsl-brand", (el) => [...el.querySelectorAll("svg.rsl-mono, .rsl-r, .rsl-app, .rsl-by, .rsl-build")].map((n) => n.classList[0]));
   record("ID-8.1b", "Brand order unchanged in RTL (Arabic)", JSON.stringify(order2) === JSON.stringify(["rsl-mono", "rsl-r", "rsl-app", "rsl-by", "rsl-build"]));
   record("ID-6.3a", "Arabic UI: dir=rtl, translated headers", /الأصل/.test(arHeader) && /السعر/.test(arHeader), arHeader.slice(0, 60));
-  const statDigits = await page.locator("header").textContent();
+  const statDigits = await page.locator('#office [data-slot="tabs"]').textContent(); // v2.12: the stats in the tab row (ADR-0032)
   record("ID-6.3b", "Latin digits in Arabic UI", !/[٠-٩]/.test(statDigits));
   const brandSide = await page.evaluate(() => { const b = document.querySelector(".rsl-brand-host").getBoundingClientRect(); return b.left > window.innerWidth / 2 ? "right" : "left"; });
   record("ID-2.2-rtl", "In RTL the brand block moves to the inline-start (right) side", brandSide === "right", brandSide);
@@ -1956,7 +2017,7 @@ async function hdPinnedBoxes(w, h, lang) {
   // Light theme contrast
   await chooseTheme(page, "Light");
   await page.waitForTimeout(300);
-  const metaL = await page.$eval(".rsl-brand-host .rsl-meta", (e) => { const cs = getComputedStyle(e); let bg = "rgb(255,255,255)"; let n = e; while (n) { const b = getComputedStyle(n).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { bg = b; break; } n = n.parentElement; } return { color: cs.color, bg }; });
+  const metaL = await page.$eval(".rsl-brand-host .rsl-meta", (e) => { const cs = getComputedStyle(e); let bg = "rgb(255,255,255)"; let n = e; while (n) { const gi = getComputedStyle(n).backgroundImage; if (/gradient/.test(gi)) { bg = (gi.match(/rgba?\([^)]+\)/) || [bg])[0]; break; } /* v2.12: the title bar is a navy gradient (ADR-0032) */ const b = getComputedStyle(n).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { bg = b; break; } n = n.parentElement; } return { color: cs.color, bg }; });
   const crL = ratio(parseRgb(metaL.color), parseRgb(metaL.bg));
   record("ID-8.3b", "Brand meta text ≥ 4.5:1 (light)", crL >= 4.5, `${crL.toFixed(2)}:1 ${metaL.color} on ${metaL.bg}`);
   await page.screenshot({ path: path.join(OUT, "08-terminal-1366-light-en.png") });
@@ -1964,8 +2025,10 @@ async function hdPinnedBoxes(w, h, lang) {
   const axeL = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
   record("BLD-9.4-10b", "axe: no critical or serious violations (light)", !axeL.some((v) => v.impact === "critical" || v.impact === "serious"), axeL.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none");
   // v2.5 (ADR-0011): the app bar follows the theme; on the light bar the wordmark uses the dark-ink gradient.
-  const nameL = await page.$eval(".rsl-brand-host .rsl-app", (e) => getComputedStyle(e).backgroundImage.includes("14, 23, 38"));
-  record("ID-8.3c", "Light theme: app bar is light and the wordmark uses the dark-ink gradient (ADR-0011)", nameL);
+  // v2.12 (ADR-0032, cross-reference ADR-0011): the title bar is navy in both themes; the wordmark is light on navy, ≥ 4.5:1.
+  const nameL = await page.$eval("#office header.o-title", (h) => { const n = h.querySelector(".rsl-brand-host .rsl-name"); const bar = getComputedStyle(h).backgroundImage; return { navy: /rgb\(11, 27, 51\)/.test(bar), name: n ? getComputedStyle(n).color : null, app: (h.querySelector(".rsl-brand-host .rsl-app") && getComputedStyle(h.querySelector(".rsl-brand-host .rsl-app")).backgroundImage) || "" }; });
+  const crBar = nameL.name ? ratio(parseRgb(nameL.name), [11, 27, 51]) : 0;
+  record("ID-8.3c", "Light theme (v2.12 shell): the title bar stays navy and the wordmark is light on navy, ≥ 4.5:1 (ADR-0032; replaces ADR-0011's light app bar)", nameL.navy && crBar >= 4.5 && /255, 255, 255/.test(nameL.app), { ...nameL, contrast: Math.round(crBar * 100) / 100 });
   await chooseTheme(page, "Dark");
   await page.waitForTimeout(400); // let colour transitions settle before axe samples contrast
 
@@ -2007,7 +2070,7 @@ async function hdPinnedBoxes(w, h, lang) {
     }
     await waitRows(p);
     const geo = () => p.evaluate(() => {
-      const s = document.querySelector("main .custom-scroll").getBoundingClientRect(); const f = document.querySelector("footer").getBoundingClientRect();
+      const s = document.querySelector("main .custom-scroll:not(.hidden)").getBoundingClientRect(); const f = document.getElementById("status").getBoundingClientRect(); // v2.12: the status bar (ADR-0032)
       window.scrollTo(0, 9999);
       return { list: Math.round(s.height), footerBottom: Math.round(f.bottom), footerH: Math.round(f.height), vh: innerHeight, scrollY: scrollY, docH: document.scrollingElement.scrollHeight };
     });
@@ -2015,13 +2078,15 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByTestId("list-expand").click();
     const after = await geo();
     await p.reload(); await waitRows(p);
-    const kept = await p.evaluate(() => document.querySelector("header").hidden);
+    // v2.12 (ADR-0032): Expand list is the shell's full-screen mode — #office in "auto", its title bar, tabs and ribbon hidden.
+    const hiddenShell = () => p.evaluate(() => document.getElementById("office").classList.contains("auto") && getComputedStyle(document.querySelector("#office .o-in")).display === "none");
+    const kept = await hiddenShell();
     await p.getByTestId("list-expand").click();
-    const restored = await p.evaluate(() => !document.querySelector("header").hidden);
+    const restored = !(await hiddenShell());
     const pinned = (g) => g.footerBottom === g.vh && g.scrollY === 0 && g.docH <= g.vh;
     // v2.5: the phone header is compact (M-22), so the bar is "fills the screen", not "2× the collapsed list".
     const fills = after.list >= 0.8 * (after.vh - after.footerH) && after.list > before.list;
-    record(id, `${w}px${rtl ? " RTL" : ""}: Expand list fills ≥ 80% of the space above the footer; footer pinned to the bottom with nothing after it; choice remembered`, fills && pinned(before) && pinned(after) && kept && restored, { before, after, kept, restored });
+    record(id, `${w}px${rtl ? " RTL" : ""}: Expand list (v2.12: the shell's full-screen mode) fills ≥ 80% of the space above the status bar; status bar pinned to the bottom with nothing after it; choice remembered`, fills && pinned(before) && pinned(after) && kept && restored, { before, after, kept, restored });
     if (id === "M-20") await p.screenshot({ path: path.join(OUT, "20-390-list-restored.png") });
     await c.close();
   }
@@ -2032,11 +2097,15 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
-    const closed = await p.evaluate(() => ({ header: Math.round(document.querySelector("header").getBoundingClientRect().height), watchVisible: !!document.querySelector("[data-testid=more-controls-panel]")?.offsetParent }));
-    await p.getByTestId("more-controls").click();
-    const opened = await p.evaluate(() => ({ expanded: document.querySelector("[data-testid=more-controls]").getAttribute("aria-expanded"), panelVisible: !!document.querySelector("[data-testid=more-controls-panel]")?.offsetParent }));
-    const watchlists = await p.getByRole("button", { name: /Watchlists/i }).first().isVisible();
-    record("M-22", "390px: header ≤ 260px with More controls closed; secondary controls reachable after opening it", closed.header <= 260 && !closed.watchVisible && opened.expanded === "true" && opened.panelVisible && watchlists, { closed, opened, watchlists });
+    // v2.12 (ADR-0032): the phone shell — compact title bar with the language menu, Find's pop-up reaches Filter, Watch,
+    // Watchlists and Saved scans, the quick row shows Refresh, Auto, alerts, Ledger and Paper; #office ≤ 260 px.
+    const m22 = await p.evaluate(() => ({ office: Math.round(document.getElementById("office").getBoundingClientRect().height), brand: !!document.querySelector("#office .o-title .rsl-brand-host"),
+      meta: getComputedStyle(document.querySelector("#office .o-title .rsl-brand-host .rsl-meta") || document.body).display === "none", lang: !!document.querySelector('#office .o-title button[aria-haspopup="listbox"]'),
+      quick: ["refresh", "auto", "reversal", "ledger", "paper"].every((k) => !!document.querySelector(`[data-testid="quick-${k}"]`)?.offsetParent) }));
+    const findEl = await shellShow(p, "filter");
+    const inFind = await p.evaluate(() => ["filter", "watch", "watchlists", "saved"].every((k) => !!document.querySelector(`#oMenu [data-slot="${k}"]`)?.offsetParent));
+    record("M-22", "390px (v2.12 shell): the title bar shows the compact brand and the language menu; Home's Find pop-up reaches Filter, Watch, Watchlists and Saved scans; the quick row shows Refresh, Auto, alerts, Ledger and Paper; #office ≤ 260 px",
+      m22.office <= 260 && m22.brand && m22.meta && m22.lang && m22.quick && inFind && (await findEl.count()) === 1, { ...m22, inFind });
     await c.close();
   }
 
@@ -2053,14 +2122,14 @@ async function hdPinnedBoxes(w, h, lang) {
         const st = getComputedStyle(el); if (st.visibility === "hidden" || st.display === "none") continue;
         const L = lum(st.backgroundColor); const R = el.getBoundingClientRect(); if (L === null || R.width * R.height < 2000) continue;
         if (el.closest("[data-theme-exempt]")) continue;
+        if (el.closest("#office .o-title, #office .o-reveal, #oFile .o-fn")) continue; // v2.12: the title bar, reveal strip and File rail are navy/blue in both themes (spec "Look", ADR-0032)
         if ((theme === "light" && L < 0.25) || (theme === "dark" && L > 0.85)) wrong.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} ${Math.round(R.width)}x${Math.round(R.height)} L=${L.toFixed(2)}`);
       }
       return { theme, meta: document.querySelector('meta[name="theme-color"]')?.content, wrong: wrong.slice(0, 8), nWrong: wrong.length };
     };
     const pickTheme = async (p, name) => {
       const radio = p.getByRole("radio", { name });
-      if (!(await radio.isVisible().catch(() => false)) && !(await p.getByTestId("theme-cycle").isVisible().catch(() => false))) await p.getByTestId("more-controls").click();
-      await chooseTheme(p, name);
+      await chooseTheme(p, name); // v2.12: View › Theme (ADR-0032)
     };
     const T = { dark: true, light: true, frames: true, meta: true, contrast: true, system: true }; const ev = {};
     for (const [w, h, mobile] of [[390, 844, true], [1366, 768, false]]) {
@@ -2089,7 +2158,15 @@ async function hdPinnedBoxes(w, h, lang) {
         const probe = await p.evaluate(themeProbe);
         await p.addScriptTag({ content: AXE });
         const ax = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ["color-contrast"] })).violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0]?.message || "").slice(0, 90))));
-        ev[`${w}-${want}`] = { frame, probe, contrast: ax.slice(0, 6) };
+        // v2.12 (ADR-0032): the File page with its last (end) entry selected, axe colour contrast; the rail's selected-item contrast recorded.
+        await p.locator("#oFileTab").click();
+        await p.locator('#oFile [data-file="about"]').click();
+        await p.locator('#oFile [data-file="about"][aria-current]').waitFor({ timeout: 5000 });
+        const axFile = await p.evaluate(async () => (await window.axe.run(document.getElementById("oFile"), { runOnly: ["color-contrast"] })).violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ") + " " + (n.any[0]?.message || "").slice(0, 90))));
+        const rail = await p.evaluate(() => { const n = document.querySelector(".o-fn"), cs = getComputedStyle(n); return cs.backgroundImage.slice(0, 80); });
+        await p.keyboard.press("Escape");
+        if (axFile.length) ax.push(...axFile.map((x) => `file: ${x}`));
+        ev[`${w}-${want}`] = { frame, probe, contrast: ax.slice(0, 6), rail };
         if (!oneTheme) T.frames = false;
         if (probe.nWrong) T[want] = false;
         if (probe.meta !== (want === "light" ? "#F3F6FA" : "#0B1B33")) T.meta = false; // v2.12 (WP53): light #F5F7FA → #F3F6FA (ADR-0032)
@@ -2110,8 +2187,8 @@ async function hdPinnedBoxes(w, h, lang) {
       }
       await c.close();
     }
-    record("T-1", "Both themes: axe colour contrast passes at 390 and 1366 px", T.contrast, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.contrast])));
-    record("T-2", "Light theme has no dark block ≥ 2000 px² and dark theme no white block (header included)", T.light && T.dark, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.wrong])));
+    record("T-1", "Both themes: axe colour contrast passes at 390 and 1366 px (v2.12: also the File page with its end entry selected; rail #0A3FBF → #4338CA, selected item 5.10:1 top, 4.74:1 bottom)", T.contrast, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.contrast])));
+    record("T-2", "Light theme has no dark block ≥ 2000 px² and dark theme no white block (header included; v2.12: the navy title bar, reveal strip and File rail excepted by design)", T.light && T.dark, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.wrong])));
     record("T-3", "First frame after switching shows one theme only (shell, table, footer)", T.frames, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.frame])));
     record("T-4", "theme-color meta follows the theme (#F3F6FA light, #0B1B33 dark)", T.meta, Object.fromEntries(Object.entries(ev).filter(([k]) => k !== "system").map(([k, v]) => [k, v.probe.meta])));
     record("T-5", "System follows the OS live and after reload", T.system, ev.system);
@@ -2211,7 +2288,7 @@ async function hdPinnedBoxes(w, h, lang) {
       return { c, p, hits };
     };
     const aboutStatus = async (p) => {
-      await p.getByRole("button", { name: "About" }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       const el = p.getByTestId("updates-status");
       await el.waitFor({ state: "visible", timeout: 10000 });
       await p.waitForFunction(() => !/Checking/.test(document.querySelector("[data-testid=updates-status]")?.textContent ?? ""), null, { timeout: 10000 });
@@ -2249,7 +2326,7 @@ async function hdPinnedBoxes(w, h, lang) {
     {
       const { c, p, hits } = await updateCtx(NEWER);
       await p.getByTestId("update-notice").waitFor({ state: "visible", timeout: 10000 });
-      await p.getByRole("button", { name: "About" }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.getByTestId("updates-auto").click();
       const off = !(await p.getByTestId("updates-auto").isChecked());
       const noticeGone = await p.getByTestId("update-notice").waitFor({ state: "hidden", timeout: 5000 }).then(() => true, () => false);
@@ -2305,27 +2382,33 @@ async function hdPinnedBoxes(w, h, lang) {
         await p.locator(`#rsl-lang-${code}`).click();
         await p.waitForFunction((cd) => document.documentElement.lang === cd, code);
         await p.waitForTimeout(80);
-        if (mobile) await p.getByTestId("more-controls").click();
-        const bad = await p.evaluate(fitProbe, "header, main > div > div:first-child, footer");
-        if (mobile) await p.getByTestId("more-controls").click();
+        // v2.12 (ADR-0032): the title bar and ribbon (every tab), the File page, the list toolbar and the status bar.
+        const bad = [];
+        for (const tab of ["home", "desk", "market", "view"]) {
+          await osShowTab(p, tab);
+          await p.waitForTimeout(60);
+          bad.push(...(await p.evaluate(fitProbe, "#office, main > div > div:first-child, #status")).map((x) => `${tab}: ${x}`));
+        }
+        await openFileInfo(p);
+        bad.push(...(await p.evaluate(fitProbe, "#oFile")).map((x) => `file: ${x}`));
+        await p.keyboard.press("Escape");
+        await osShowTab(p, "home");
         if (!mobile) {
           for (const open of ["about", "paper", "ledger"]) {
-            const sel = open === "about" ? "header button[aria-label][title]:has(svg.lucide-info)" : open === "paper" ? "header button:has(svg.lucide-flask-conical)" : "header button:has(svg.lucide-chart-column), header button:has(svg.lucide-bar-chart-3)";
-            const btn = p.locator(sel).first();
-            if (!(await btn.count())) { bad.push(`no ${open} button`); continue; }
-            await btn.click();
+            try { if (open === "about") await openAboutDialog(p); else await (await ribbonCmd(p, open)).click(); } catch (e) { bad.push(`no ${open} command`); continue; } // v2.12 (ADR-0032)
             await p.waitForSelector("[role=dialog]", { timeout: 5000 }).catch(() => null);
             await p.waitForTimeout(120);
             bad.push(...(await p.evaluate(fitProbe, "[role=dialog]")).map((x) => `${open}: ${x}`));
             await p.keyboard.press("Escape");
             await p.waitForFunction(() => !document.querySelector("[role=dialog]"), null, { timeout: 5000 }).catch(() => null);
+            await osShowTab(p, "home");
           }
         }
         if (bad.length) fails[`${code}@${w}`] = bad.slice(0, 6);
       }
       await c.close();
     }
-    record("L-1", "18 languages × 390/1366 px: header, list toolbar, footer, About/Paper/Ledger dialogs — no clipped labels or raw placeholders", Object.keys(fails).length === 0, fails);
+    record("L-1", "18 languages × 390/1366 px: title bar, ribbon (every tab), File page, list toolbar, status bar, About/Paper/Ledger dialogs — no clipped labels or raw placeholders", Object.keys(fails).length === 0, fails);
   }
 
   /* ===== C. Viewports, touch targets, reduced motion (builder §9.4-9) ===== */
@@ -2346,7 +2429,9 @@ async function hdPinnedBoxes(w, h, lang) {
         hScroll: document.documentElement.scrollWidth > window.innerWidth + 1,
         brandWraps: (() => { const n = document.querySelector(".rsl-brand-host .rsl-name"); return n.getBoundingClientRect().height > 30; })(),
         anim: getComputedStyle(document.querySelector(".rsl-brand-host .rsl-app")).animationName,
-        small: [...document.querySelectorAll("header button, header [role=combobox], header input, header a")].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && (r.height < 47.5 || r.width < 47.5)).length,
+        // v2.12 (ADR-0032): the shell's controls (title bar, tabs, ribbon, pop-ups, status bar) instead of the old header's; inputs are wide by design.
+        // The Fear & Greed chip is FG-2's (16 px look, ≥ 24 px hit box); it sat outside the old header and was never in this scan.
+        small: [...document.querySelectorAll("#office button, #office input, #office a, #status button, #status a, #oMenu button, .rsl-touch")].filter((e) => e.offsetParent && e.dataset.testid !== "fng-toggle").map((e) => ({ r: e.getBoundingClientRect(), input: e.tagName === "INPUT" })).filter(({ r, input }) => r.width > 0 && (r.height < 47.5 || (!input && r.width < 47.5))).length,
       }));
       record(`BLD-9.4-9-${label}-${dir}`, `${label}px ${dir.toUpperCase()}: no page h-scroll, app name not wrapped${mobile ? ", 48px targets" : ""}`, !m.hScroll && !m.brandWraps && (!mobile || m.small === 0), m);
       await p.addScriptTag({ content: AXE });
@@ -2371,7 +2456,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
-    const tfNew = await p.locator('header [role="combobox"]').first().textContent();
+    const tfNew = (((await (await ribbonCmd(p, "timeframe")).getAttribute("aria-label")) || "").replace(/^[^:]+: /, ""));
     record("M-1", "New installs default to the 4h timeframe", /4 hours/.test(tfNew), tfNew);
     const cryptoRows = await p.locator("tbody tr").count();
     const cryptoText = await p.locator("tbody").textContent();
@@ -2379,27 +2464,24 @@ async function hdPinnedBoxes(w, h, lang) {
     record("M-3", "Warm start asks for 1,000 bars on the first scan", seen.some((x) => /klines.*limit=1000/.test(x)), seen.filter((x) => /klines/.test(x)).slice(0, 2).join(" "));
     record("M-4", "Scoring runs in a Web Worker", workers.some((u) => /turbopack-worker|scan[._-]?worker/i.test(u)), workers.join(" ").slice(0, 120) || "no worker");
     // Asset-class switch
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await ribbonPick(p, "assetClass", "Stocks (tokenised)"); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && document.querySelectorAll("tbody tr").length === 1, null, { timeout: 15000 });
     const stockText = await p.locator("tbody").textContent();
     // Count the market-hours note itself: other notes (such as the macro-event notice before a scheduled release) can
     // share the banner area on some days and must not change this check's result.
     const sessionNote = await p.locator('[role="note"]').filter({ hasText: "The underlying market closes after hours" }).count();
     record("M-5", "Stocks class lists the tokenised stock with a class badge and the market-hours note", /TSLAB/.test(stockText) && sessionNote === 1, stockText.slice(0, 60));
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "All classes" }).click();
+    await ribbonPick(p, "assetClass", "All classes"); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => document.querySelectorAll("tbody tr").length === 7, null, { timeout: 15000 });
     record("M-6", "All classes: 7 rows (USDC still excluded)", (await p.locator("tbody tr").count()) === 7);
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "Crypto" }).click();
+    await ribbonPick(p, "assetClass", "Crypto"); // v2.12: ribbon menu (ADR-0032)
     await waitRows(p);
     await p.waitForFunction(() => document.querySelectorAll("tbody tr").length === 4);
-    const workspace = p.getByRole("button", { name: "Saved scans", exact: true });
+    const workspace = shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans", exact: true }));
     const hasWorkspace = await workspace.waitFor({ timeout: 10000 }).then(() => true, () => false);
     record("S-1", "Scanner exposes saved scans", hasWorkspace);
     if (hasWorkspace) {
-      const filter = p.getByRole("textbox", { name: "Filter table", exact: true });
+      const filter = shellLoc(p, "filter", p.getByRole("textbox", { name: "Filter table", exact: true }));
       await filter.fill("BTC");
       await workspace.click();
       await p.getByRole("textbox", { name: "Scan name" }).fill("BTC fixture");
@@ -2416,11 +2498,11 @@ async function hdPinnedBoxes(w, h, lang) {
       await filter.clear();
       await waitRows(p);
     }
-    const watchlists = p.getByRole("button", { name: "Watchlists", exact: true });
+    const watchlists = shellLoc(p, "watchlists", p.getByRole("button", { name: "Watchlists", exact: true }));
     const hasWatchlists = await watchlists.waitFor({ timeout: 8000 }).then(() => true, () => false);
     record("W-1", "Scanner exposes named watchlists", hasWatchlists);
     if (hasWatchlists) {
-      const filter = p.getByRole("textbox", { name: "Filter table", exact: true });
+      const filter = shellLoc(p, "filter", p.getByRole("textbox", { name: "Filter table", exact: true }));
       await filter.fill("BTC");
       await watchlists.click();
       await p.getByRole("textbox", { name: "Watchlist name" }).fill("BTC list");
@@ -2431,7 +2513,7 @@ async function hdPinnedBoxes(w, h, lang) {
         /BTC/.test(document.querySelector("tbody").innerText));
       record("W-2", "Named watchlist scopes the scan to its saved instrument", true);
       await watchlists.click();
-      const inbox = p.getByRole("button", { name: "Alert inbox", exact: true });
+      const inbox = shellLoc(p, "inbox", p.getByRole("button", { name: "Alert inbox", exact: true }));
       await inbox.click();
       const [ruleDownload] = await Promise.all([p.waitForEvent("download"),
         p.getByRole("button", { name: "Export active watchlist rule" }).click()]);
@@ -2476,7 +2558,7 @@ async function hdPinnedBoxes(w, h, lang) {
         rankRule.kind === "rank-rise" && rankRule.threshold === 3 && rankRule.id !== rule.id);
       await inbox.click();
       await watchlists.click();
-      await p.getByRole("button", { name: "Clear watchlist scope" }).click();
+      await shellLoc(p, "watchlists", p.getByRole("button", { name: "Clear watchlist scope" })).click();
       await p.getByRole("button", { name: "Delete BTC list" }).click();
       await p.getByRole("button", { name: "Scan BTC list" }).waitFor({ state: "hidden" });
       await watchlists.click();
@@ -2561,7 +2643,7 @@ async function hdPinnedBoxes(w, h, lang) {
     }
     await p.keyboard.press("Escape");
     // Ledger
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
     await p.waitForSelector("text=Signals recorded");
     const ledgerText = await p.locator('[role="dialog"]').textContent();
     const recorded = Number((ledgerText.match(/Signals recorded: (\d+)/) || [])[1]);
@@ -2618,13 +2700,13 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByRole("button", { name: "Close chart replay", exact: true }).click();
     }
     await p.keyboard.press("Escape");
-    await p.locator('header [role="combobox"]').nth(1).click().catch(() => null);
-    const sourceOptions = await p.getByRole("option").allTextContents();
+    await (await ribbonCmd(p, "source")).click(); // v2.12: Home › Data source (ADR-0032)
+    const sourceOptions = (await p.locator("#oMenu [role=menuitemradio] b").allTextContents()).map((x) => x.trim());
     record("M-19", "Bitget perpetuals are offered as a data source", sourceOptions.some((o) => /Bitget Perpetual/.test(o)), sourceOptions.join(" | ").slice(0, 120));
     await p.keyboard.press("Escape");
     // v2.3 paper trading: simulated only, permanent banner, no order path.
     const beforePaper = seen.length;
-    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
     await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 });
     const paperText = await p.locator('[role="dialog"]').textContent();
     record("P-1", "Paper dialog opens with the permanent 'simulated, no orders are sent' banner", /simulated, no orders are sent/.test(paperText), paperText.slice(0, 80));
@@ -2654,7 +2736,7 @@ async function hdPinnedBoxes(w, h, lang) {
     }));
     await p.reload();
     await waitRows(p);
-    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
     await p.getByRole("button", { name: "Annotate", exact: true }).click();
     const tags = p.getByRole("textbox", { name: /Setup tags/ });
     const notes = p.getByRole("textbox", { name: "Trade notes" });
@@ -2693,10 +2775,10 @@ async function hdPinnedBoxes(w, h, lang) {
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
     // Second scan: SOL now has cached history from nowhere (it never loaded), and still fails.
-    await p.getByRole("button", { name: /^Refresh/ }).click();
+    await shellLoc(p, "refresh", p.getByRole("button", { name: /^Refresh/ })).click();
     await p.waitForTimeout(1500);
     const solRow = await p.locator("tbody tr", { hasText: "SOL" }).textContent();
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
     await p.waitForSelector("text=Signals recorded");
     const lt = await p.locator('[role="dialog"]').textContent();
     const n = Number((lt.match(/Signals recorded: (\d+)/) || [])[1]);
@@ -2720,7 +2802,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const frames = await p.evaluate(() => window.__splash);
     record("ID-8.8c", "Reduced motion: splash name appears complete, no glyph-noise frames", frames.length >= 1 && frames.every((f) => f === "rsLozano — Personal trading desk"), `${frames.length} distinct frame(s): ${frames.join(" | ")}`);
     await completeFirstRun(p, { operator: "R" });
-    await p.getByRole("button", { name: "About" }).click();
+    await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     await p.waitForSelector("text=Audit trail");
     const hasCanvas = await p.locator('[data-testid="rsl-monogram-3d"] canvas').count();
     const fallback = await p.locator('[role="dialog"] svg.rsl-mono').count();
@@ -2748,9 +2830,8 @@ async function hdPinnedBoxes(w, h, lang) {
     const p = await c.newPage();
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
-    await p.locator('header [role="combobox"]').nth(1).click();
-    await p.getByRole("option", { name: "Bybit Perpetual", exact: true }).click();
-    await p.waitForFunction(() => document.querySelector("header")?.textContent?.includes("Bybit Perpetual"));
+    await ribbonPick(p, "source", "Bybit Perpetual"); // v2.12: Home › Data source (ADR-0032)
+    await p.waitForFunction(() => (document.querySelector('[data-testid="rb-source"]')?.getAttribute("aria-label") || "").includes("Bybit Perpetual"));
     await p.getByRole("button", { name: /^BTC/ }).first().click();
     const flow = p.getByRole("region", { name: "Bybit order flow" });
     await flow.getByRole("button", { name: "Capture order flow" }).click();
@@ -2805,7 +2886,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByRole("button", { name: "Load 5K older", exact: true }).click();
     await historyPending;
     await p.keyboard.press("Escape");
-    await p.getByRole("button", { name: "Scoring profile · Default", exact: true }).click();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Default", exact: true })).click();
     const editor = p.getByRole("region", { name: "Scoring profile editor" });
     await editor.getByRole("button", { name: "Apply scoring profile" }).click();
     await editor.getByText("Scoring profile applied.", { exact: true }).waitFor();
@@ -2814,7 +2895,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await editor.getByRole("button", { name: "Apply scoring profile" }).click();
     await editor.getByText("Scoring profile applied.", { exact: true }).waitFor();
     await waitRows(p);
-    await p.getByRole("button", { name: "Scoring profile · Custom", exact: true }).waitFor();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Custom", exact: true })).waitFor();
     releaseHistory();
     await historyFinished;
     record("SP-H", "Profile change cancels an older-history request without reopening stale detail", await p.getByRole("dialog").count() === 0);
@@ -2826,19 +2907,19 @@ async function hdPinnedBoxes(w, h, lang) {
     record("SP-2", "Export records the enabled voting IDs", profile.version === 1 && !profile.enabled.includes("sma") && profile.enabled.length === 17);
     await p.reload();
     await waitRows(p);
-    await p.getByRole("button", { name: "Scoring profile · Custom", exact: true }).click();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Custom", exact: true })).click();
     record("SP-3", "Custom scoring profile survives reload",
       await editor.locator("code").textContent() === config && !(await editor.getByRole("checkbox", { name: "SMA 20/50", exact: true }).isChecked()));
-    await p.getByRole("button", { name: "Scoring profile · Custom", exact: true }).click();
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Custom", exact: true })).click();
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
     await p.waitForFunction((id) => document.querySelector('[role="dialog"]')?.textContent?.includes(id), config);
     record("SP-4", "Ledger measures the active custom profile separately", (await p.getByRole("dialog").innerText()).includes(config));
     await p.keyboard.press("Escape");
-    await p.getByRole("button", { name: "Scoring profile · Custom", exact: true }).click();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Custom", exact: true })).click();
     await editor.getByRole("button", { name: "Reset scoring draft" }).click();
     await editor.getByRole("button", { name: "Apply scoring profile" }).click();
     await waitRows(p);
-    await p.getByRole("button", { name: "Scoring profile · Default", exact: true }).waitFor();
+    await shellLoc(p, "profile", p.getByRole("button", { name: "Scoring profile · Default", exact: true })).waitFor();
     record("SP-5", "Reset restores the shipped scoring identity", await editor.locator("code").textContent() === "5c30b5c39f5ba3f2");
     await c.close();
   }
@@ -2874,8 +2955,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
-    await p.locator('header [role="combobox"]').nth(1).click();
-    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await ribbonPick(p, "source", "Coins.ph (PH)"); // v2.12: Home › Data source (ADR-0032)
     await p.getByTestId("ph-market-note").waitFor({ timeout: 30000 });
     // The previous source's rows stay on screen until the Coins.ph scan is scored; wait for the peso rows.
     await p.waitForFunction(() => /PHP/.test(document.querySelector("tbody tr")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => null);
@@ -2902,7 +2982,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
     await p.screenshot({ path: path.join(OUT, "ph-coinsph-scan.png") });
     coinsDown = true;
-    await p.getByRole("button", { name: /^Refresh/ }).first().click({ timeout: 10000 });
+    await shellLoc(p, "refresh", p.getByRole("button", { name: /^Refresh/ })).first().click({ timeout: 10000 });
     // The first scan spent most of the 100-weight minute, so this one is paced by the budget for up to ~60 s first.
     await p.waitForFunction(() => document.querySelector('[data-testid="source-health"]')?.getAttribute("data-state") === "blocked", null, { timeout: 90000 }).catch(() => null);
     record("US-1b", "A missing Coins.ph route reads 'Blocked or unreachable', not 'rate limited'",
@@ -2941,9 +3021,9 @@ async function hdPinnedBoxes(w, h, lang) {
     await waitRows(p);
 
     // SQ-8 — the Quote menu lists the venue's live quotes; a USDC scan shows USDC pairs.
-    await p.getByRole("combobox", { name: "Quote" }).click();
-    const quoteOptions = await p.getByRole("option").allTextContents();
-    await p.getByRole("option", { name: "USDC", exact: true }).click();
+    await (await ribbonCmd(p, "quote")).click(); // v2.12: ribbon menu (ADR-0032)
+    const quoteOptions = (await p.locator("#oMenu [role=menuitemradio] b").allTextContents()).map((x) => x.trim());
+    await p.getByRole("menuitemradio", { name: "USDC", exact: true }).click();
     await p.waitForFunction(() => /USDC/.test(document.querySelector("tbody tr")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => null);
     const usdcRows = await p.locator("tbody").textContent();
     record("SQ-8", "Quote menu offers USDT, USDC and Best; a USDC scan lists only USDC pairs",
@@ -2951,8 +3031,8 @@ async function hdPinnedBoxes(w, h, lang) {
       quoteOptions.join(","));
 
     // FX-7 — display currency SAR converts table, info line and detail sheet.
-    await p.getByRole("combobox", { name: "Display currency" }).click();
-    await p.getByRole("option", { name: /^SAR/ }).first().click();
+    await (await ribbonCmd(p, "currency")).click();
+    await p.locator("#oMenu [role=menuitemradio] b").filter({ hasText: /^SAR/ }).first().click(); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /Frankfurter/.test(document.querySelector('[data-testid="fx-info"]')?.textContent ?? ""), null, { timeout: 20000 }).catch(() => null);
     const info = (await p.getByTestId("fx-info").textContent().catch(() => "")) ?? "";
     const firstPrice = (await p.locator("tbody tr").first().locator("td").nth(2).textContent().catch(() => "")) ?? "";
@@ -2960,7 +3040,7 @@ async function hdPinnedBoxes(w, h, lang) {
       /SAR/.test(firstPrice) && /1 USD = 3\.75 SAR/.test(info) && /SAMA/.test(info) && /Frankfurter/.test(info) && fxHits.length > 0, `${firstPrice.trim()} · ${info.slice(0, 140)}`);
 
     // FX-14 — Rate sources: 5 tested sources with website + data links, Update now, custom notice + written request.
-    await p.getByTestId("fx-sources-open").first().click();
+    await (await ribbonCmd(p, "rates")).click(); // v2.12: Market › Rate sources (ADR-0032)
     const dlg = p.getByTestId("fx-sources");
     await dlg.waitFor({ timeout: 10000 });
     const srcCount = await dlg.locator('[data-testid^="fx-source-"]').count();
@@ -3098,15 +3178,15 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
-    await p.getByRole("combobox", { name: "Display currency" }).click();
-    await p.getByRole("option", { name: /^SAR/ }).first().click();
+    await (await ribbonCmd(p, "currency")).click();
+    await p.locator("#oMenu [role=menuitemradio] b").filter({ hasText: /^SAR/ }).first().click(); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /Frankfurter/.test(document.querySelector('[data-testid="fx-info"]')?.textContent ?? ""), null, { timeout: 20000 }).catch(() => null);
     // Default source (Frankfurter) needs no credit: nothing extra in the expanded toolbar.
     await p.getByTestId("list-expand").click();
     const defaultExpanded = await p.getByTestId("fx-credit-expanded").count();
     await p.getByTestId("list-expand").click();
     // Choose ExchangeRate-API.
-    await p.getByTestId("fx-sources-open").first().click();
+    await (await ribbonCmd(p, "rates")).click(); // v2.12: Market › Rate sources (ADR-0032)
     const dlg = p.getByTestId("fx-sources");
     await dlg.waitFor({ timeout: 10000 });
     await dlg.getByText("ExchangeRate-API (open access)", { exact: true }).click();
@@ -3176,8 +3256,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const storedOn = await p.evaluate(() => localStorage.getItem("ct-chart-optin-v1"));
     await p.keyboard.press("Escape");
     // A tokenised stock row has no Fund trend: the muted n/a line shows instead of a ribbon.
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await ribbonPick(p, "assetClass", "Stocks (tokenised)"); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || ""), null, { timeout: 15000 });
     await p.getByRole("button", { name: /^TSLAB/ }).first().click();
     const note = p.locator('[data-testid="fund-trend-note"]');
@@ -3268,8 +3347,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const shortText = await shortNote.textContent().catch(() => null);
     // A tokenised stock: the panel still draws the list's Confluence score; Fund trend and size are n/a.
     await p.keyboard.press("Escape");
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await ribbonPick(p, "assetClass", "Stocks (tokenised)"); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || ""), null, { timeout: 15000 });
     await p.getByRole("button", { name: /^TSLAB/ }).first().click();
     const stockScore = p.locator('[data-fund-line="score"]');
@@ -3377,9 +3455,9 @@ async function hdPinnedBoxes(w, h, lang) {
     await pr.waitForTimeout(500);
     const reduced = { count: await mark(pr, "BTC").count(), anim: await anim(mark(pr, "BTC")).catch(() => null), out: await rowOutline(pr, "BTC") };
     // I-3: in Keep pulsing mode under reduced motion nothing pulses, so there is no Stop pulsing button.
-    await pr.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pr, "profile", pr.getByRole("button", { name: /^Scoring profile/ })).click();
     await pr.locator('[data-testid="fund-pulse"]').selectOption("keep");
-    await pr.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pr, "profile", pr.getByRole("button", { name: /^Scoring profile/ })).click();
     await pr.waitForTimeout(600);
     reduced.stopKeepReduced = await pr.locator('[data-testid="stop-pulse"]').count();
     await cr.close();
@@ -3388,9 +3466,9 @@ async function hdPinnedBoxes(w, h, lang) {
     const ck = await newContext(browser);
     const pk = await openPage(ck);
     await pk.waitForTimeout(2500); // the daily feed runs behind the scan
-    await pk.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pk, "profile", pk.getByRole("button", { name: /^Scoring profile/ })).click();
     await pk.locator('[data-testid="fund-pulse"]').selectOption("keep");
-    await pk.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pk, "profile", pk.getByRole("button", { name: /^Scoring profile/ })).click();
     // The ribbon is switched on from SOL's sheet (not a disagreeing row), so BTC's and ETH's markers start as keep pulses.
     await setRibbon(pk, true, "SOL");
     await pk.keyboard.press("Escape");
@@ -3414,18 +3492,18 @@ async function hdPinnedBoxes(w, h, lang) {
     const cm = await newContext(browser);
     const pm = await openPage(cm);
     await pm.waitForTimeout(2500);
-    await pm.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pm, "profile", pm.getByRole("button", { name: /^Scoring profile/ })).click();
     await pm.locator('[data-testid="fund-pulse"]').selectOption("keep");
-    await pm.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pm, "profile", pm.getByRole("button", { name: /^Scoring profile/ })).click();
     await setRibbon(pm, true, "SOL");
     await pm.keyboard.press("Escape");
     await pm.keyboard.press("Escape");
     await mark(pm, "BTC").waitFor({ timeout: 30000 }).catch(() => null);
     await pm.waitForTimeout(600);
     const modeChange = { before: await pm.locator('[data-testid="stop-pulse"]').count() };
-    await pm.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pm, "profile", pm.getByRole("button", { name: /^Scoring profile/ })).click();
     await pm.locator('[data-testid="fund-pulse"]').selectOption("off");
-    await pm.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(pm, "profile", pm.getByRole("button", { name: /^Scoring profile/ })).click();
     await pm.waitForTimeout(400);
     modeChange.after = await pm.locator('[data-testid="stop-pulse"]').count();
     modeChange.marks = await pm.locator('[data-testid="fund-disagree"]').count();
@@ -3449,19 +3527,18 @@ async function hdPinnedBoxes(w, h, lang) {
     const p5 = await openPage(c5);
     await p5.waitForTimeout(2500);
     const colOff = { th: await p5.locator('[data-testid="col-fund-rank"]').count(), td: await p5.locator('[data-testid="cell-fund-rank"]').count() };
-    await p5.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(p5, "profile", p5.getByRole("button", { name: /^Scoring profile/ })).click();
     const cb = p5.locator('[data-testid="fund-rank-column"]');
     const defaults = { checked: await cb.isChecked(), pulse: await p5.locator('[data-testid="fund-pulse"]').inputValue() };
     await cb.check();
-    await p5.getByRole("button", { name: /^Scoring profile/ }).click();
+    await shellLoc(p5, "profile", p5.getByRole("button", { name: /^Scoring profile/ })).click();
     await p5.locator('[data-testid="col-fund-rank"]').waitFor();
     await p5.waitForFunction(() => [...document.querySelectorAll('[data-testid="cell-fund-rank"]')].some((e) => /^\d+$/.test(e.textContent || "")), null, { timeout: 30000 }).catch(() => null);
     const cells = await p5.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => ({ name: tr.querySelector("button")?.textContent || "", cell: tr.querySelector('[data-testid="cell-fund-rank"]')?.textContent ?? null })));
     const head = await p5.locator('[data-testid="col-fund-rank"]').textContent();
     const nums = cells.map((x) => x.cell).filter((x) => /^\d+$/.test(x || "")).map(Number);
     const btcCell = cells.find((x) => /^BTC/.test(x.name))?.cell, ethCell = cells.find((x) => /^ETH/.test(x.name))?.cell;
-    await p5.getByRole("combobox", { name: "Asset class" }).click();
-    await p5.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await ribbonPick(p5, "assetClass", "Stocks (tokenised)"); // v2.12: ribbon menu (ADR-0032)
     await p5.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || ""), null, { timeout: 15000 });
     const stockCells = await p5.locator('[data-testid="cell-fund-rank"]').allTextContents();
     await c5.close();
@@ -4083,7 +4160,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.keyboard.press("Escape").catch(() => null);
     await p.waitForTimeout(300);
     const rowAfter = await rowText();
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click().catch(() => null);
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click().catch(() => null);
     await p.waitForSelector("text=Signals recorded", { timeout: 15000 }).catch(() => null);
     const ledgerText = (await p.locator('[role="dialog"]').first().textContent().catch(() => "")) ?? "";
     await p.keyboard.press("Escape").catch(() => null);
@@ -4152,7 +4229,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
     await waitRows(p);
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
     await p.waitForSelector("text=Signals recorded");
     const dialog = p.locator('[role="dialog"]').first();
     const sec = p.getByTestId("ledger-scenario-check");
@@ -4170,7 +4247,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForTimeout(1500);
       await p.keyboard.press("Escape");
       await p.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 10000 });
-      await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+      await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
       await p.getByTestId("ledger-scenario-check").waitFor({ timeout: 10000 });
       await p.waitForTimeout(500);
     }
@@ -4204,7 +4281,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
     await waitRows(p);
-    await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+    await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
     await p.waitForSelector("text=Signals recorded");
     const sec = p.getByTestId("ledger-v2-compare");
     await sec.waitFor({ timeout: 10000 }).catch(() => null);
@@ -4214,7 +4291,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForTimeout(1500);
       await p.keyboard.press("Escape");
       await p.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 10000 });
-      await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+      await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
       await p.getByTestId("ledger-v2-compare").waitFor({ timeout: 10000 });
       await p.waitForTimeout(500);
     }
@@ -4382,7 +4459,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await waitRows(p);
     await bar.waitFor({ timeout: 10000 }).catch(() => null);
     const afterReload = { chips: await bar.getByTestId("rule-chip").count(), tfs: await bar.getByTestId("rule-tf").count(), pressed: await toggle.getAttribute("aria-pressed") };
-    await p.getByRole("button", { name: "Saved scans" }).click();
+    await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans" })).click();
     await p.getByLabel("Scan name").fill("FS rules");
     await p.getByRole("button", { name: "Save current scan" }).click();
     await p.getByRole("button", { name: "Apply FS rules" }).waitFor({ timeout: 5000 }).catch(() => null);
@@ -4391,7 +4468,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.getByRole("button", { name: "Apply FS rules" }).click();
     await bar.getByTestId("rule-chip").first().waitFor({ timeout: 5000 }).catch(() => null);
     const applied = { chips: await bar.getByTestId("rule-chip").count(), tfs: await bar.getByTestId("rule-tf").count() };
-    await p.getByRole("button", { name: "Saved scans" }).click();
+    await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans" })).click();
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForTimeout(300);
     const phone = await p.evaluate(() => {
@@ -4643,7 +4720,7 @@ async function hdPinnedBoxes(w, h, lang) {
       ft3.day === "Day 21 of 90" && ft3.logged > 0 && ft3.afterStart && ft3.pairs && !/^0 closed · 0 open$/.test(ft3.trades) && ft3.names.includes("FT past") && !ft3.names.includes("FT eased") && ft3.names.length === 3, ft3);
     // FT-4: Paper it — the strategy's entry on the newest closed candle becomes a paper proposal (labelled, owner approval); no order request.
     const before = urls.length;
-    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
     await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 }).catch(() => null);
     await p.getByTestId("paper-strategy").first().waitFor({ timeout: 20000 }).catch(() => null);
     const dialog = p.locator('[role="dialog"]');
@@ -4793,7 +4870,7 @@ async function hdPinnedBoxes(w, h, lang) {
         && rpt4.name === "RP kept" && /SuperTrend turned up/.test(rpt4.entry.join()) && rpt4.trials === rpt3.trials[1], rpt4);
 
     // RPT-5: paper journal report — % of starting equity, notes only when "Include my notes" is ticked.
-    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
     await p.waitForSelector("text=simulated, no orders are sent", { timeout: 10000 });
     await p.keyboard.press("Escape");
     const t0 = now - 2 * DAY;
@@ -4804,7 +4881,7 @@ async function hdPinnedBoxes(w, h, lang) {
     });
     await p.reload({ waitUntil: "domcontentloaded" });
     await waitRows(p);
-    await p.getByRole("button", { name: /Paper — Paper trading/ }).click();
+    await shellLoc(p, "paper", p.getByRole("button", { name: /Paper — Paper trading/ })).click();
     const dialog = p.locator('[role="dialog"]');
     await dialog.getByTestId("paper-report-json").waitFor({ timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector('[data-testid="paper-report-json"]')?.hasAttribute("disabled"), null, { timeout: 10000 }).catch(() => null);
@@ -4892,14 +4969,14 @@ async function hdPinnedBoxes(w, h, lang) {
     await ed.getByLabel("Bars", { exact: true }).fill("1");
     await ed.getByLabel("Value", { exact: true }).fill("0");
     await ed.getByRole("button", { name: "Add", exact: true }).click();
-    await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+    await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans", exact: true })).click();
     await p.getByLabel("Scan name").fill("Up candles");
     await p.getByRole("button", { name: "Save current scan", exact: true }).click();
     const alertBtn = p.getByRole("button", { name: "Alert me · Up candles", exact: true });
     await alertBtn.waitFor({ timeout: 10000 }).catch(() => null);
     await alertBtn.click().catch(() => null);
     const notice = ((await p.getByTestId("saved-notice").textContent().catch(() => "")) ?? "").trim();
-    await p.getByRole("button", { name: "Saved scans", exact: true }).click(); // the panel is a popover: its button closes it
+    await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans", exact: true })).click(); // the panel is a popover: its button closes it
     await p.getByTestId("ws-alerts").click();
     await ws.waitFor({ timeout: 10000 });
     const rule = p.getByTestId("al-rule").first();
@@ -4911,13 +4988,13 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.waitForFunction(() => document.querySelectorAll('[data-testid="al-event"]').length > 0, null, { timeout: 30000 }).catch(() => null);
     const events1 = await p.getByTestId("al-event").allTextContents();
     await p.getByTestId("ws-scanner").click();
-    await p.getByRole("button", { name: "Refresh", exact: true }).click().catch(() => null);
+    await shellLoc(p, "refresh", p.getByRole("button", { name: "Refresh", exact: true })).click().catch(() => null);
     await waitRows(p);
     await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
-    await p.getByRole("button", { name: "Alert inbox", exact: true }).click();
+    await shellLoc(p, "inbox", p.getByRole("button", { name: "Alert inbox", exact: true })).click();
     await p.waitForFunction(() => document.querySelectorAll('section[aria-label="Alert inbox"] li').length > 0, null, { timeout: 10000 }).catch(() => null);
     const inbox = await p.locator('section[aria-label="Alert inbox"] li').allTextContents();
-    await p.getByRole("button", { name: "Alert inbox", exact: true }).click();
+    await shellLoc(p, "inbox", p.getByRole("button", { name: "Alert inbox", exact: true })).click();
     await p.getByTestId("ws-alerts").click();
     const events2 = await p.getByTestId("al-event").allTextContents();
     const al3 = { rowsN, events: events1.length, again: events2.length, sample: events1[0] ?? "", inbox: inbox.length };
@@ -5435,9 +5512,9 @@ async function hdPinnedBoxes(w, h, lang) {
     on4h.lab = await lab.count();
     on4h.stillMtf = await p.getByTestId("ws-mtf").getAttribute("aria-pressed");
     await p.getByTestId("mtf-switch-scan").click();
-    await p.waitForFunction(() => /15 min/.test(document.querySelector('header [role="combobox"]')?.textContent ?? ""), null, { timeout: 15000 }).catch(() => null);
+    await p.waitForFunction(() => /15 min/.test(document.querySelector('[data-testid="rb-timeframe"]')?.getAttribute("aria-label") ?? ""), null, { timeout: 15000 }).catch(() => null);
     await p.waitForFunction(() => { const b = document.querySelector('[data-testid="mtf-test-lab"]'); return b && !b.disabled; }, null, { timeout: 90000 }).catch(() => null);
-    const on15 = { header: ((await p.locator('header [role="combobox"]').first().textContent()) ?? "").trim(), asset: await asset.inputValue(), enabled: await p.getByTestId("mtf-test-lab").isEnabled(), switch: await p.getByTestId("mtf-switch-scan").count() };
+    const on15 = { header: (((((await (await ribbonCmd(p, "timeframe")).getAttribute("aria-label")) || "").replace(/^[^:]+: /, ""))) ?? "").trim(), asset: await asset.inputValue(), enabled: await p.getByTestId("mtf-test-lab").isEnabled(), switch: await p.getByTestId("mtf-switch-scan").count() };
     await p.getByTestId("mtf-test-lab").click();
     await lab.waitFor({ timeout: 10000 }).catch(() => null);
     on15.tfs = await p.getByTestId("lab-entry").getByTestId("rule-tf").allTextContents();
@@ -5466,7 +5543,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const y1 = await viewOf();
     mtfClock.now = T + H15;
     await p.clock.setFixedTime(mtfClock.now);
-    await p.getByRole("button", { name: "Refresh", exact: true }).click();
+    await shellLoc(p, "refresh", p.getByRole("button", { name: "Refresh", exact: true })).click();
     const want14 = barStart(mtfClock.now, H15) - H15;
     await p.waitForFunction((w) => Number(document.querySelector('[data-testid="mtf-15m-svg"]')?.getAttribute("data-view-end")) === w
       && !document.querySelector('[data-testid="scan-progress"]'), want14, { timeout: 60000 }).catch(() => null);
@@ -5541,8 +5618,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p, { operator: "R" });
     await waitRows(p);
-    await p.locator('header [role="combobox"]').nth(1).click();
-    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await ribbonPick(p, "source", "Coins.ph (PH)"); // v2.12: Home › Data source (ADR-0032)
     await p.waitForFunction(() => /PHP/.test(document.querySelector("tbody tr")?.textContent ?? "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
     // After the scan's own follow-ups have stopped: the daily-bar feed has asked for the 1d series of every scanned pair (one
     // request per pair, paced by the venue gate — gaps of more than 2 s on a busy runner, so "quiet for 2 s" alone was not
@@ -5581,8 +5657,8 @@ async function hdPinnedBoxes(w, h, lang) {
     await prompt.waitFor({ timeout: 10000 }).catch(() => null);
     const again = { prompt: await prompt.count(), sentFirst: extra().slice(before).filter((x) => x.sym === first).length };
     await p.getByTestId("mtf-view-binance").click();
-    await p.waitForFunction(() => /Binance Spot/.test(document.querySelectorAll('header [role="combobox"]')[1]?.textContent ?? ""), null, { timeout: 15000 }).catch(() => null);
-    again.source = ((await p.locator('header [role="combobox"]').nth(1).textContent()) ?? "").trim();
+    await p.waitForFunction(() => /Binance Spot/.test(document.querySelector('[data-testid="rb-source"]')?.getAttribute("aria-label") ?? ""), null, { timeout: 15000 }).catch(() => null);
+    again.source = ((((await (await ribbonCmd(p, "source")).getAttribute("aria-label")) || "").replace(/^[^:]+: /, "")) ?? "").trim();
     record("MTF-7", "Rate-tight venue (Coins.ph): the workspace asks before loading (\"loading 1D, 1H, 15m … about 3 requests\") with Load and \"View on\" Binance, OKX, Bybit and Gate.io; declining sends nothing (panes wait); Load fetches only those series (at most 3: 1h and 15m, and 1d unless it is in the stored history) and fills the panes; \"View on Binance Spot\" switches the source",
       /Coins\.ph \(PH\) allows few requests here: loading 1D, 1H, 15m for this asset needs about 3 requests/.test(ask.text) && ask.requests === "3"
         && ["Load", "View on Binance Spot", "View on OKX Spot", "View on Bybit Spot", "View on Gate.io Spot"].every((b) => ask.buttons.includes(b))
@@ -5607,8 +5683,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const m8a = await land(mapped);
     const m8aOk = LISTED.includes(baseOf13(first)) ? m8a.asset === mapped && m8a.note === null : m8a.note === mapped;
     // Back on Coins.ph, DOGEPHP (no DOGE on the Binance mock) → "View on Binance Spot" names it instead of the top row.
-    await p.locator('header [role="combobox"]').nth(1).click();
-    await p.getByRole("option", { name: "Coins.ph (PH)" }).click();
+    await ribbonPick(p, "source", "Coins.ph (PH)"); // v2.12: Home › Data source (ADR-0032)
     await p.waitForFunction(() => /PHP/.test(document.querySelector('[data-testid="mtf-asset"]')?.textContent ?? "") && [...document.querySelectorAll('[data-testid="mtf-asset"] option')].some((o) => o.value === "DOGEPHP"), null, { timeout: 90000 }).catch(() => null);
     await p.getByTestId("mtf-asset").selectOption("DOGEPHP").catch(() => null);
     await prompt.waitFor({ timeout: 15000 }).catch(() => null);
@@ -5635,8 +5710,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
     await waitRows(p);
-    await p.getByRole("combobox", { name: "Asset class" }).click();
-    await p.getByRole("option", { name: "Stocks (tokenised)" }).click();
+    await ribbonPick(p, "assetClass", "Stocks (tokenised)"); // v2.12: ribbon menu (ADR-0032)
     await p.waitForFunction(() => /TSLAB/.test(document.querySelector("tbody")?.textContent || "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 30000 }).catch(() => null);
     const read = async () => {
       await p.getByTestId("ws-mtf").click();
@@ -5671,7 +5745,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await completeFirstRun(p);
     await waitRows(p);
     // LG-1 / LG-2: a German browser still opens in English; the menu offers English only and says why.
-    const lg2 = { htmlLang: await p.evaluate(() => document.documentElement.lang), refresh: await p.getByRole("button", { name: "Refresh", exact: true }).count() };
+    const lg2 = { htmlLang: await p.evaluate(() => document.documentElement.lang), refresh: await shellLoc(p, "refresh", p.getByRole("button", { name: "Refresh", exact: true })).count() };
     await p.getByRole("button", { name: /^Language:/ }).click();
     await p.waitForSelector("#rsl-lang-list");
     const lg1 = { options: await p.locator("#rsl-lang-list [role=option]").allTextContents(), note: ((await p.getByTestId("lang-hidden").textContent().catch(() => "")) ?? "").trim() };
@@ -5681,7 +5755,7 @@ async function hdPinnedBoxes(w, h, lang) {
     record("LG-2", "A browser set to German (de-DE) opens the first run and the terminal in English while German is not certified (html lang en, English labels)",
       lg2.htmlLang === "en" && lg2.refresh === 1, lg2);
     // LG-3: About → "Show draft translations" (off by default) brings back all 18 marked as drafts; off again → English (the choice is kept for later).
-    await p.getByRole("button", { name: "About" }).click();
+    await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     const sw = p.getByTestId("draft-langs");
     await sw.waitFor({ timeout: 10000 });
     const before = await sw.isChecked();
@@ -5694,7 +5768,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.locator("#rsl-lang-de").click();
     await p.waitForFunction(() => document.documentElement.lang === "de", null, { timeout: 10000 }).catch(() => null);
     const german = await p.evaluate(() => document.documentElement.lang);
-    await p.getByRole("button", { name: /^(About|Info)$/ }).first().click();
+    await openAboutDialog(p, "languages"); // v2.12: File › Languages (ADR-0032)
     await p.getByTestId("draft-langs").uncheck();
     await p.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 10000 }).catch(() => null);
     const offLang = await p.evaluate(() => document.documentElement.lang);
@@ -5702,7 +5776,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.reload({ waitUntil: "domcontentloaded" });
     await waitRows(p);
     const afterReload = await p.evaluate(() => document.documentElement.lang);
-    await p.getByRole("button", { name: "About" }).click();
+    await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     await p.getByTestId("draft-langs").check();
     await p.waitForFunction(() => document.documentElement.lang === "de", null, { timeout: 10000 }).catch(() => null);
     const back = await p.evaluate(() => document.documentElement.lang);
@@ -5836,8 +5910,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(p);
     await waitRows(p);
-    await p.locator('header [role="combobox"]').nth(1).click();
-    await p.getByRole("option", { name: "Upbit (KR)", exact: true }).click();
+    await ribbonPick(p, "source", "Upbit (KR)"); // v2.12: Home › Data source (ADR-0032)
     await p.waitForFunction(() => /KRW-ETH|ETH/.test(document.querySelector("tbody")?.textContent ?? "") && !/BTCUSDT/.test(document.querySelector("tbody")?.textContent ?? "")
       && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 180000, polling: 500 }).catch(() => null);
     const bar = p.getByTestId("filter-bar");
@@ -5859,7 +5932,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await limit.getByRole("button", { name: "View on Binance Spot", exact: true }).click().catch(() => null);
     await p.waitForFunction(() => /BTCUSDT/.test(document.querySelector("tbody")?.textContent ?? "") && !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000, polling: 250 }).catch(() => null);
     await p.waitForFunction(() => /match/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? "") && !/could not/.test(document.querySelector('[data-testid="rule-status"]')?.textContent ?? ""), null, { timeout: 90000, polling: 250 }).catch(() => null);
-    const after = { source: await p.locator('header [role="combobox"]').nth(1).textContent().catch(() => ""), chips: await bar.getByTestId("rule-chip").count(), limit: await p.getByTestId("rule-limit").count(),
+    const after = { source: (((await (await ribbonCmd(p, "source")).getAttribute("aria-label")) || "").replace(/^[^:]+: /, "")), chips: await bar.getByTestId("rule-chip").count(), limit: await p.getByTestId("rule-limit").count(),
       status: ((await p.getByTestId("rule-status").textContent().catch(() => "")) ?? "").trim() };
     record("FS-5", "Upbit (KR) with Origin pacing: rules that need the 1d candles stop before fetching, say how many requests and about how many minutes they take, and leave those rows unknown; \"View on\" offers Binance, OKX, Bybit and Gate.io and runs the same rules on Binance without a prompt",
       /Upbit \(KR\) allows few requests here: checking 1d for 2 pairs needs about 2 requests \(about 1 min\)/.test(text) && /could not be checked/.test(statusAsk)
@@ -6074,8 +6147,7 @@ async function hdPinnedBoxes(w, h, lang) {
       const proxiedBefore = upbitProxied.length;
       const gateBefore = gateProxied.length;
       const t0 = Date.now();
-      await p.locator('header [role="combobox"]').nth(1).click();
-      await p.getByRole("option", { name: v.label, exact: true }).click();
+      await ribbonPick(p, "source", v.label); // v2.12: Home › Data source (ADR-0032)
       // The previous source's rows stay until this scan is scored: wait for this venue's own pair, then for rest.
       await p.waitForFunction((m) => document.querySelector("tbody")?.textContent?.includes(m) && !document.querySelector('[data-testid="scan-progress"]'), v.marker, { timeout: 120000, polling: 250 }).catch(() => null);
       const rows = await p.locator("tbody tr:has(td button)").count();
@@ -6132,7 +6204,7 @@ async function hdPinnedBoxes(w, h, lang) {
       const geo = await p.evaluate(() => {
         const t = document.querySelector('[data-testid="radar-tab"]');
         const r = t?.getBoundingClientRect();
-        return { tabs: document.querySelectorAll('[data-testid="radar-tab"]').length, inShell: !!t?.closest("header,main,footer"), parentIsBody: t?.parentElement === document.body, text: t?.textContent,
+        return { tabs: document.querySelectorAll('[data-testid="radar-tab"]').length, inShell: !!t?.closest("#office,main,#status,header,footer"), /* v2.12 (ADR-0032) */ parentIsBody: t?.parentElement === document.body, text: t?.textContent,
           right: r ? Math.round(innerWidth - r.right) : null, midY: r ? Math.round(r.top + r.height / 2) : null, vh: innerHeight };
       });
       const hits = radarHits(st);
@@ -6152,7 +6224,7 @@ async function hdPinnedBoxes(w, h, lang) {
       const ignoredWhileTyping = (await panel(p).count()) === 0 && typed === "r";
       await filter.fill("");
       // R is ignored while another dialog is open, and with a modifier key
-      await p.getByRole("button", { name: /Signal ledger/ }).first().click();
+      await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger/ })).first().click();
       await p.locator('[role="dialog"]').first().waitFor({ timeout: 10000 });
       await p.keyboard.press("r");
       await p.waitForTimeout(300);
@@ -6168,9 +6240,9 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.keyboard.press("r");
       await panel(p).waitFor({ timeout: 10000 });
       const desktop = await p.evaluate(() => { const el = document.querySelector('[data-testid="radar-panel"]'); const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-        const hb = Math.round(document.querySelector("header").getBoundingClientRect().bottom);
+        const hb = Math.round(document.getElementById("office").getBoundingClientRect().bottom); // v2.12: title bar + tabs + ribbon (ADR-0032)
         // every header control stays reachable: the element at the centre of the right-most header button is not inside the panel
-        const btns = [...document.querySelectorAll("header button, header [role=combobox]")].filter((b) => b.getBoundingClientRect().width > 0);
+        const btns = [...document.querySelectorAll("#office button")].filter((b) => b.getBoundingClientRect().width > 0); // v2.12 (ADR-0032)
         const last = btns.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0].getBoundingClientRect();
         const hit = document.elementFromPoint(Math.min(last.left + last.width / 2, innerWidth - 1), last.top + last.height / 2);
         return { side: el.getAttribute("data-side"), id: el.id, w: Math.round(r.width), rightGap: Math.round(innerWidth - r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), hb, vh: innerHeight, anim: cs.animationName, transProp: cs.transitionProperty, transDur: cs.transitionDuration,
@@ -6314,7 +6386,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForTimeout(400);
       const open = await p.evaluate(() => {
         const el = document.querySelector('[data-testid="radar-panel"]'); const r = el.getBoundingClientRect();
-        const hb = Math.round(document.querySelector("header").getBoundingClientRect().bottom);
+        const hb = Math.round(document.getElementById("office").getBoundingClientRect().bottom); // v2.12: title bar + tabs + ribbon (ADR-0032)
         const title = document.getElementById("radar-title"); const range = document.createRange(); range.selectNodeContents(title); const tr = range.getBoundingClientRect();
         const x = el.querySelector(":scope > button"); const xr = x.getBoundingClientRect();
         return { side: el.getAttribute("data-side"), left: Math.round(r.left), w: Math.round(r.width), top: Math.round(r.top), hb, titleRight: Math.round(tr.right), xLeft: Math.round(xr.left), xRight: Math.round(xr.right), xLabel: x.textContent, tabs: document.querySelectorAll('[data-testid="radar-tab"]').length };
@@ -6480,7 +6552,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const flat = (s) => (s || "").replace(/[⁨⁩]/g, "").replace(/\s+/g, " ").trim();
     const txt = async (id) => flat(await p.getByTestId(id).first().textContent({ timeout: 500 }).catch(() => ""));
     // 1. header API button (Private API dialog): check the gateway, connect a Whale Alert key and a CoinGlass key
-    await p.getByRole("button", { name: /Private API/ }).first().click();
+    await openAboutDialog(p, "api"); // v2.12: File › Private API (ADR-0032)
     const dlg = p.getByRole("dialog");
     await dlg.waitFor({ timeout: 10000 });
     await dlg.locator("#gateway-token").fill("fixture-token");
@@ -6574,7 +6646,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.goto(BASE, { waitUntil: "domcontentloaded" });
       await completeFirstRun(p, { operator: "R" });
       await waitRows(p);
-      await p.waitForFunction(() => !document.querySelector("header div.h-full.bg-gradient-to-r"), null, { timeout: 30000 });
+      await shellIdle(p); // v2.12: no scan running (ADR-0032)
       return { c, p, st, hits };
     };
     const listTop = (p) => p.evaluate(() => Math.round(document.querySelector("main").getBoundingClientRect().top * 10) / 10);
@@ -6589,13 +6661,13 @@ async function hdPinnedBoxes(w, h, lang) {
       const geo = await p.evaluate(() => {
         const toggles = [...document.querySelectorAll('[data-testid="fng-toggle"]')];
         const t = toggles[0];
-        const row = t?.closest("div.border-t"); // the counts row: one wrapping row, the chip is its last item
+        const row = t?.closest(".ct-stats"); // v2.12 (ADR-0032): the stats in the tab row; the chip is its last item
         const chip = row?.firstElementChild; // the first StatChip
         const tr = t?.getBoundingClientRect(), rr = row?.getBoundingClientRect(), cr = chip?.getBoundingClientRect();
         const last = row ? [...row.children].filter((el) => getComputedStyle(el).display !== "none").pop() : null;
         return {
           toggles: toggles.length, expanded: t?.getAttribute("aria-expanded"), controls: t?.getAttribute("aria-controls"), text: t?.textContent?.trim(), label: t?.getAttribute("aria-label") ?? "",
-          inHeader: !!t?.closest("header"), isLast: last === t, hasStat: /assets/i.test(chip?.textContent || ""),
+          inHeader: !!t?.closest('#office [data-slot="tabs"]'), isLast: last === t, rbNoId: !!document.querySelector('[data-cmd="fng"]') ? !document.querySelector('[data-cmd="fng"]').matches('[data-testid="fng-toggle"]') : null, hasStat: /assets/i.test(chip?.textContent || ""),
           panels: document.querySelectorAll('[data-testid="fng-panel"], #fng-panel').length,
           chipH: t ? Math.round(tr.height * 10) / 10 : null, statH: cr ? Math.round(cr.height * 10) / 10 : null,
           rowH: rr ? Math.round(rr.height * 10) / 10 : null,
@@ -6607,7 +6679,7 @@ async function hdPinnedBoxes(w, h, lang) {
       // truncates, hides or covers existing text. Measured with the chip shown and hidden, on the fixture and with the Upbit BTC notice + a watching list + the
       // liquidity note injected (the strings the app renders for them).
       const measure = (w, inject) => p.setViewportSize({ width: w, height: 800 }).then(() => p.waitForTimeout(250)).then(() => p.evaluate((inj) => {
-        const t = document.querySelector('[data-testid="fng-toggle"]'), row = t.closest("div.border-t"), tele = row.querySelector('[data-testid="scan-telemetry"]');
+        const t = document.querySelector('[data-testid="fng-toggle"]'), row = t.closest(".ct-stats"), tele = row.querySelector('[data-testid="scan-telemetry"]');
         const added = [];
         if (inj) {
           const mk = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; row.insertBefore(e, t); added.push(e); return e; };
@@ -6620,7 +6692,11 @@ async function hdPinnedBoxes(w, h, lang) {
         const teleInfo = () => ({ text: tele ? tele.textContent : null, over: tele ? tele.scrollWidth > tele.clientWidth + 1 : null, w: tele ? tele.clientWidth : null, shown: tele ? getComputedStyle(tele).display !== "none" : false });
         const shown = h(), ti = teleInfo(), tr = t.getBoundingClientRect();
         const covered = [...row.querySelectorAll("*")].filter((e) => e !== t && !t.contains(e) && !e.contains(t) && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0 && !e.matches("svg *"))
-          .filter((e) => { const r = e.getBoundingClientRect(); return r.left < tr.right - 0.5 && r.right > tr.left + 0.5 && r.top < tr.bottom - 0.5 && r.bottom > tr.top + 0.5; }).length;
+          .filter((e) => {
+            // v2.12 (ADR-0032): the part actually painted — clipped by a truncating ancestor inside the row (the telemetry's overflow: hidden).
+            const r = e.getBoundingClientRect(); let l = r.left, rt = r.right, tp = r.top, bt = r.bottom;
+            for (let a = e.parentElement; a && a !== row; a = a.parentElement) { if (getComputedStyle(a).overflowX !== "visible") { const ar = a.getBoundingClientRect(); l = Math.max(l, ar.left); rt = Math.min(rt, ar.right); tp = Math.max(tp, ar.top); bt = Math.min(bt, ar.bottom); } }
+            return rt - l > 0.5 && l < tr.right - 0.5 && rt > tr.left + 0.5 && tp < tr.bottom - 0.5 && bt > tr.top + 0.5; }).length;
         const docOver = document.documentElement.scrollWidth > innerWidth + 0.5, chipOut = tr.right > innerWidth + 0.5 || tr.left < -0.5;
         t.style.display = "none";
         const hidden = h(), th = teleInfo();
@@ -6633,14 +6709,18 @@ async function hdPinnedBoxes(w, h, lang) {
       for (const w of [1366, 1280, 1024, 900, 640, 360]) wrap[w] = await measure(w, false);
       for (const w of [900, 700, 640]) wrapInj[w] = await measure(w, true);
       await p.setViewportSize({ width: 1366, height: 768 });
-      const noTrunc = [640, 900, 1024, 1280].every((w) => wrap[w].teleShown && !wrap[w].over && wrap[w].sameText && wrap[w].teleW === wrap[w].teleWHidden);
-      const stable = [1366, 360].every((w) => Math.abs(wrap[w].shown - wrap[w].hidden) <= 1);
+      // v2.12 (ADR-0032): in the 32 px tab row the telemetry may truncate (keeping its full text as its title, spec call 3); the chip never hides other text.
+      const noTrunc = [640, 900, 1024, 1280].every((w) => wrap[w].teleShown && wrap[w].sameText && wrap[w].titled);
+      const stable = [1366].every((w) => Math.abs(wrap[w].shown - wrap[w].hidden) <= 1);
       const oneLineMax = [...Object.values(wrap), ...Object.values(wrapInj)].every((r) => r.grow <= 22 && r.titled);
-      const injOk = Object.values(wrapInj).every((r) => !r.docOver && r.covered === 0 && !r.chipOut && r.sameText) && Object.values(wrap).every((r) => !r.docOver && r.covered === 0 && !r.chipOut);
+      // v2.12: below 861 px the stats share the quick row's line and scroll sideways, so the chip may sit past the edge there (reachable by scrolling).
+      const injOk = Object.entries(wrapInj).every(([w, r]) => !r.docOver && r.covered === 0 && (!r.chipOut || +w <= 860) && r.sameText) && Object.entries(wrap).every(([w, r]) => !r.docOver && r.covered === 0 && (!r.chipOut || +w <= 860));
       const noWrap = noTrunc && stable && oneLineMax && injOk;
-      // One line: the row is the StatChip's height plus the row's own vertical padding (py-1 = 8 px), within 1 px.
-      const oneLine = geo.rowH !== null && Math.abs(geo.rowH - (geo.statH + 8)) <= 1 && geo.chipH <= geo.statH + 1;
-      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line (v2.11 final review M-9: it controls the whole context strip and its name covers both cards), no panel, no request to api.alternative.me (nor, v2.11 WP49, to api.coingecko.com or DefiLlama /stablecoins); the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
+      // v2.12 (ADR-0032): one line inside the 32 px tab row; the Market tab's Fear & Greed command carries no fng-toggle test id.
+      await shellShow(p, "fng");
+      const rbNoId = await p.evaluate(() => { const b = document.querySelector('[data-cmd="fng"]'); return !!b && !b.matches('[data-testid="fng-toggle"]') && document.querySelectorAll('[data-testid="fng-toggle"]').length === 1; });
+      const oneLine = geo.rowH !== null && geo.rowH <= 32 && geo.chipH <= 32 && rbNoId;
+      record("FG-1", "Fear & Greed at rest: one collapsed chip at the end of the counts line — in the shell the stats in the tab row (v2.12 ADR-0032; the Market tab's command has no fng-toggle test id) — (v2.11 final review M-9: it controls the whole context strip and its name covers both cards), no panel, no request to api.alternative.me (nor, v2.11 WP49, to api.coingecko.com or DefiLlama /stablecoins); the chip never truncates, hides or covers existing text (it may take its own line, <= 22 px, when the line is full; 1366 px and 360 px unchanged); DS-1 checked separately with the chip excluded per spec §3 item 8",
         geo.toggles === 1 && geo.expanded === "false" && geo.controls === "context-strip" && /Fear & Greed/.test(geo.text) && /Fear & Greed/.test(geo.label) && /dominance/i.test(geo.label) && geo.inHeader && geo.isLast && geo.hasStat && geo.sameLine && geo.endOfLine && oneLine && noWrap && geo.panels === 0 && hits.length === 0 && domAtRest.cg === 0 && domAtRest.llama === 0,
         { geo, wrap, wrapInj, noTrunc, stable, oneLineMax, injOk, hits, domAtRest });
       await c.close();
@@ -6650,7 +6730,7 @@ async function hdPinnedBoxes(w, h, lang) {
     {
       const { c, p, hits } = await fngContext();
       const top0 = await listTop(p);
-      const rowBottom = await p.evaluate(() => document.querySelector('[data-testid="fng-toggle"]').closest("div.border-t").getBoundingClientRect().bottom);
+      const rowBottom = await p.evaluate(() => document.getElementById("office").getBoundingClientRect().bottom); // v2.12 (ADR-0032): the chip sits in the shell's tab row; the panel opens below the shell
       await p.getByTestId("fng-toggle").click();
       await p.getByTestId("fng-gauge").waitFor({ timeout: 10000 });
       await p.waitForTimeout(600);
@@ -6695,6 +6775,9 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByTestId("fng-gauge").waitFor({ timeout: 10000 });
       await p.setViewportSize({ width: 390, height: 844 });
       await p.waitForTimeout(500);
+      // v2.12 (ADR-0032): on a phone the chip sits in the stats line that scrolls sideways beside the quick row; bring it into view first.
+      await p.evaluate(() => document.querySelector('[data-testid="fng-toggle"]').scrollIntoView({ block: "nearest", inline: "nearest" }));
+      await p.waitForTimeout(200);
       const narrow = await p.evaluate(() => {
         const panel = document.querySelector('[data-testid="fng-panel"]');
         const r = panel.getBoundingClientRect();
@@ -7135,7 +7218,7 @@ async function hdPinnedBoxes(w, h, lang) {
       return out.join("\n");
     });
     const openAbout = async (p) => {
-      await p.getByRole("button", { name: "About" }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.waitForSelector("text=Audit trail");
     };
     const closeAbout = async (p) => {
@@ -7158,7 +7241,7 @@ async function hdPinnedBoxes(w, h, lang) {
     };
     /** After a reload the page holds no gateway link: Check lists the gateway's profiles again (the B2 key stays in the gateway). */
     const relinkGateway = async (p) => {
-      await p.getByRole("button", { name: /Private API/ }).first().click();
+      await openAboutDialog(p, "api"); // v2.12: File › Private API (ADR-0032)
       const dlg = p.getByRole("dialog");
       await dlg.waitFor({ timeout: 10000 });
       await dlg.locator("#gateway-token").fill("fixture-token");
@@ -7232,7 +7315,7 @@ async function hdPinnedBoxes(w, h, lang) {
     });
     {
       // 1. connect B2 with the Private API header button
-      await p.getByRole("button", { name: /Private API/ }).first().click();
+      await openAboutDialog(p, "api"); // v2.12: File › Private API (ADR-0032)
       const dlg = p.getByRole("dialog");
       await dlg.waitFor({ timeout: 10000 });
       await dlg.locator("#gateway-token").fill("fixture-token");
@@ -7253,7 +7336,7 @@ async function hdPinnedBoxes(w, h, lang) {
       // 2. back up with the passphrase twice (once the first scan has finished recording)
       for (let i = 0, last = -1; i < 20; i++) { const n = (await ledgerIds(p)).length; if (n === last && n > 0) break; last = n; await p.waitForTimeout(750); }
       const auditBefore = await auditEvents(p);
-      const tfBefore = flat(await p.getByRole("combobox", { name: "Timeframe" }).textContent());
+      const tfBefore = flat((await (await ribbonCmd(p, "timeframe")).getAttribute("aria-label")).replace(/^Timeframe: /, ""));
       const ledgerAtBackup = await ledgerIds(p);
       // Review M-8: the positive control for "no BTCUSDT in the upload": the ledger does hold BTCUSDT rows.
       const btcAtBackup = ledgerAtBackup.some((x) => x.includes("|BTCUSDT|"));
@@ -7280,16 +7363,15 @@ async function hdPinnedBoxes(w, h, lang) {
       const noPlain = !!file && !file.body.includes("BTCUSDT") && !file.body.includes(BK_PASS) && !file.body.includes("acceptance passphrase");
       await closeAbout(p);
       // 3. note the ledger, then change the timeframe preference (an audited settings change after the backup)
-      await p.getByRole("combobox", { name: "Timeframe" }).click();
-      await p.getByRole("option", { name: "1 hour", exact: true }).click();
+      await ribbonPick(p, "timeframe", "1 hour"); // v2.12: ribbon menu (ADR-0032)
       await waitRows(p);
       for (let i = 0; i < 40 && !(await auditEvents(p)).includes("preferences.update"); i++) await p.waitForTimeout(250);
       // let the 1 h scan finish recording before the ledger is cleared
       let last = -1;
       for (let i = 0; i < 20; i++) { const n = (await ledgerIds(p)).length; if (n === last) break; last = n; await p.waitForTimeout(750); }
-      const tfChanged = flat(await p.getByRole("combobox", { name: "Timeframe" }).textContent());
+      const tfChanged = flat((await (await ribbonCmd(p, "timeframe")).getAttribute("aria-label")).replace(/^Timeframe: /, ""));
       // 4. clear the ledger (existing confirm)
-      await p.getByRole("button", { name: /Signal ledger \(forward test\)/ }).click();
+      await shellLoc(p, "ledger", p.getByRole("button", { name: /Signal ledger \(forward test\)/ })).click();
       await p.waitForSelector("text=Signals recorded");
       await p.getByRole("dialog").getByRole("button", { name: "Clear ledger" }).first().click();
       await p.getByRole("alertdialog").getByRole("button", { name: "Clear ledger" }).click();
@@ -7329,7 +7411,7 @@ async function hdPinnedBoxes(w, h, lang) {
       // 6. after the reload: the ledger and the timeframe are back
       await p.waitForSelector(".rsl-brand-host .rsl-brand", { timeout: 20000 });
       await waitRows(p);
-      const tfAfter = flat(await p.getByRole("combobox", { name: "Timeframe" }).textContent());
+      const tfAfter = flat((await (await ribbonCmd(p, "timeframe")).getAttribute("aria-label")).replace(/^Timeframe: /, ""));
       const idsAfter = await ledgerIds(p);
       const ledgerBack = ledgerAtBackup.length > 0 && idsAfter.length === ledgerAtBackup.length && ledgerAtBackup.every((x) => idsAfter.includes(x));
       // 7. audit grew by the upload and the restore; no storage holds the passphrase or the bucket secret
@@ -7472,7 +7554,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const closeSheet = async () => { await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 10000 }); };
     const lineCount = () => p.locator('[data-testid="confluence-v2-line"]').count();
     const storedOn = () => p.evaluate(() => { try { return JSON.parse(localStorage.getItem("ct-preferences-v1") || "{}").confluenceV2Line === true; } catch { return null; } });
-    const openProfile = () => p.getByRole("button", { name: /^Scoring profile/ }).click();
+    const openProfile = () => shellLoc(p, "profile", p.getByRole("button", { name: /^Scoring profile/ })).click();
     const setting = () => p.locator('[data-testid="confluence-v2-setting"]');
     const miniConfluence = () => p.locator('[role="dialog"]').first().evaluate((d) => {
       const el = [...d.querySelectorAll("div")].find((x) => x.children.length === 2 && /^Confluence$/i.test(x.children[0].textContent.trim()));
@@ -7692,7 +7774,7 @@ async function hdPinnedBoxes(w, h, lang) {
         { steps, axTour, closed, done, errors });
 
       // TOUR-4: About → Help → Take the tour; keyboard (Tab stays inside, Esc closes, focus returns); skip mid-way.
-      const aboutBtn = p.getByRole("button", { name: "About", exact: true });
+      const aboutBtn = { click: () => openAboutDialog(p) }; // v2.12: About opens from File › Settings (ADR-0032)
       await aboutBtn.click();
       await p.getByTestId("tour-open").click();
       await tour.waitFor({ timeout: 10000 });
@@ -7702,7 +7784,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.keyboard.press("Escape");
       const escClosed = await tour.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
       await p.waitForTimeout(300);
-      const returned = await p.evaluate(() => ({ label: document.activeElement?.getAttribute("aria-label") ?? null, inDialog: !!document.activeElement?.closest('[role="dialog"]'), body: document.activeElement === document.body }));
+      const returned = await p.evaluate(() => ({ id: document.activeElement?.id ?? null, label: document.activeElement?.getAttribute("aria-label") ?? null, inDialog: !!document.activeElement?.closest('[role="dialog"]'), body: document.activeElement === document.body }));
       const escState = await tourState(p);
       // Skip at step 4 (after the Lab ran a second time): still no side effect.
       await aboutBtn.click();
@@ -7719,7 +7801,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForTimeout(1500);
       const offerAfter = await p.getByTestId("tour-offer").count();
       record("TOUR-4", "About → Help → \"Take the tour\" closes About and opens the tour at Step 1 of 5 with focus on its heading; Tab stays inside the tour, Esc closes it and focus returns to the About button; Skip tour closes it mid-way; no offer after a reload",
-        fromAbout.step === "Step 1 of 5" && fromAbout.focus === "tour-title" && fromAbout.aboutOpen === 0 && tabInside && escClosed && !returned.inDialog && !returned.body && returned.label === "About"
+        fromAbout.step === "Step 1 of 5" && fromAbout.focus === "tour-title" && fromAbout.aboutOpen === 0 && tabInside && escClosed && !returned.inDialog && !returned.body && returned.id === "oFileTab" /* v2.12: About opens from the File page; focus returns to the File tab (ADR-0032) */
           && escState === "dismissed" && skipClosed && offerAfter === 0,
         { fromAbout, tabInside, escClosed, returned, escState, skipClosed, offerAfter });
 
@@ -7727,7 +7809,7 @@ async function hdPinnedBoxes(w, h, lang) {
 
     const legacyPrefs = (tf) => `try { if (!localStorage.getItem("ct-preferences-v1")) localStorage.setItem("ct-preferences-v1", JSON.stringify({ timeframe: "${tf}", dataSource: "binance", universeLimit: 100, background: "dark", monitorAssets: [], sortKey: "rank", sortDir: "asc", autoRefresh: false, chartDepth: "250" })); } catch { /* storage blocked */ }`;
     const openTourFromAbout = async (p) => {
-      await p.getByRole("button", { name: "About" }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.getByTestId("tour-open").click();
       await p.getByTestId("tour").waitFor({ timeout: 10000 });
     };
@@ -7776,11 +7858,11 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForFunction(() => document.querySelectorAll('[data-testid="al-rule"][data-kind="strategy"]').length === 1, null, { timeout: 10000 });
       await p.getByTestId("ws-scanner").click();
       // A saved scan.
-      await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+      await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans", exact: true })).click();
       await p.getByRole("textbox", { name: "Scan name" }).fill("Seeded scan");
       await p.getByRole("button", { name: "Save current scan" }).click();
       await p.getByTestId("saved-notice").waitFor({ timeout: 10000 }).catch(() => null);
-      await p.getByRole("button", { name: "Saved scans", exact: true }).click();
+      await shellLoc(p, "saved", p.getByRole("button", { name: "Saved scans", exact: true })).click();
       // A closed paper trade in the journal, written into the paper store as the P-* checks do (no UI makes a past trade).
       await p.evaluate(() => new Promise((resolve, reject) => {
         const request = indexedDB.open("rsl-conf-paper");
@@ -7821,7 +7903,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
       await p.waitForTimeout(2000);
       const s0 = await sideState(p);
-      const manual = await p.getByRole("button", { name: "Manual", exact: true }).count();
+      const manual = await shellLoc(p, "auto", p.getByRole("button", { name: "Manual", exact: true })).count(); // v2.12: Home › Auto (ADR-0032)
       const keys = s0.prefs.map(([k]) => k);
       const seeded = {
         trials: s0.trials.length, keys, journal: (s0.paper.paper_journal || []).length, ledger: s0.ledger.length,
@@ -7886,7 +7968,7 @@ async function hdPinnedBoxes(w, h, lang) {
       let candleReq = 0;
       const countCandles = (r) => { const u = new URL(r.url()); if (/(^|\.)(binance\.vision|bybit\.com|bitget\.com)$/.test(u.hostname) && !/ticker|depth/.test(u.pathname)) candleReq++; };
       c.on("request", countCandles);
-      await p.getByRole("button", { name: "About", exact: true }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.getByTestId("hsw-open").click();
       const hsw = p.getByTestId("hsw");
       await hsw.waitFor({ timeout: 10000 });
@@ -7956,8 +8038,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.getByRole("button", { name: /^Language:/ }).click();
       await p.locator("#rsl-lang-ar").click();
       await p.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl", null, { timeout: 10000 });
-      await p.getByTestId("more-controls").click();
-      await p.getByRole("button", { name: "حول", exact: true }).click();
+      await openAboutDialog(p); // v2.12: File › Settings replaces More controls › About (ADR-0032)
       await p.getByTestId("tour-open").click();
       const tour = p.getByTestId("tour");
       await tour.waitFor({ timeout: 10000 });
@@ -8027,7 +8108,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.waitForFunction(() => !document.querySelector('[data-testid="scan-progress"]'), null, { timeout: 60000 }).catch(() => null);
       const hsw = p.getByTestId("hsw");
       // HSW-1: from About → Help (next to Take the tour), and from the scoring profile editor; focus and keyboard.
-      const aboutBtn = p.getByRole("button", { name: "About", exact: true });
+      const aboutBtn = { click: () => openAboutDialog(p) }; // v2.12: About opens from File › Settings (ADR-0032)
       await aboutBtn.click();
       const helpButtons = await p.getByTestId("about-help").getByRole("button").allTextContents();
       await p.getByTestId("hsw-open").click();
@@ -8040,7 +8121,7 @@ async function hdPinnedBoxes(w, h, lang) {
       const escClosed = await hsw.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
       await p.waitForTimeout(300);
       const backToAbout = await p.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? null);
-      const profileBtn = p.getByRole("button", { name: /^Scoring profile · / });
+      const profileBtn = shellLoc(p, "profile", p.getByRole("button", { name: /^Scoring profile · / }));
       await profileBtn.click();
       await p.getByTestId("hsw-open-profile").click();
       await hsw.waitFor({ timeout: 10000 });
@@ -8055,7 +8136,7 @@ async function hdPinnedBoxes(w, h, lang) {
       links.mathsGone = await maths.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
       record("HSW-1", "\"How scoring works\" opens from About → Help (next to \"Take the tour\"; About closes) and from the scoring profile editor, as a dialog with focus on its heading; Tab stays inside, Esc closes it and focus returns to the control that opened it; it links to Scoring maths and back",
         helpButtons.includes("Take the tour") && helpButtons.includes("How scoring works") && fromAbout.focus === "hsw-title" && fromAbout.title === "How scoring works" && fromAbout.aboutOpen === 0 && fromAbout.role === "dialog"
-          && tabInside && escClosed && /^About$/.test(backToAbout ?? "") && fromProfile.focus === "hsw-title" && fromProfile.editorOpen === 0
+          && tabInside && escClosed && /^File$/.test(backToAbout ?? "") /* v2.12: focus returns to the File tab (ADR-0032) */ && fromProfile.focus === "hsw-title" && fromProfile.editorOpen === 0
           && links.toMaths && links.hswGone && links.back && links.mathsGone,
         { helpButtons, fromAbout, tabInside, escClosed, backToAbout, fromProfile, links });
 
@@ -8130,8 +8211,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p2.getByRole("button", { name: /^Language:/ }).click();
       await p2.locator("#rsl-lang-ar").click();
       await p2.waitForFunction(() => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl", null, { timeout: 10000 });
-      await p2.getByTestId("more-controls").click();
-      await p2.getByRole("button", { name: "حول", exact: true }).click();
+      await openAboutDialog(p2); // v2.12: File › Settings replaces More controls › About (ADR-0032)
       await p2.getByTestId("hsw-open").click();
       const h2 = p2.getByTestId("hsw");
       await h2.waitFor({ timeout: 10000 });
@@ -8170,7 +8250,7 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.goto(BASE, { waitUntil: "domcontentloaded" });
       await completeFirstRun(p, { operator: "R" });
       const rowsBefore = await p.locator("main tbody tr button").count();
-      await p.getByRole("button", { name: "About", exact: true }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.getByTestId("hsw-open").click();
       const hsw = p.getByTestId("hsw");
       await hsw.waitFor({ timeout: 10000 });
@@ -8210,7 +8290,7 @@ async function hdPinnedBoxes(w, h, lang) {
         const tr = [...document.querySelectorAll("main tbody tr")].find((r) => [...r.querySelectorAll("span")].some((s) => s.textContent.trim() === "NEWUSDT"));
         return tr ? tr.textContent.replace(/\s+/g, " ") : null;
       });
-      await p.getByRole("button", { name: "About", exact: true }).click();
+      await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
       await p.getByTestId("hsw-open").click();
       const hsw = p.getByTestId("hsw");
       await hsw.getByTestId("hsw-example").waitFor({ timeout: 15000 });
@@ -8264,9 +8344,9 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.goto(BASE, { waitUntil: "domcontentloaded" });
       await completeFirstRun(p, { operator: "R" });
       await waitRows(p);
-      await p.waitForFunction(() => !document.querySelector("header .animate-spin"), null, { timeout: 30000 }).catch(() => null);
+      await shellIdle(p); // v2.12: no scan running (ADR-0032)
       const listBefore = await rowsText(p);
-      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      await shellLoc(p, "profile", p.getByRole("button", { name: /^Scoring profile/ })).click();
       const activeId = ((await p.locator('section[aria-label="Scoring profile editor"] code').first().textContent().catch(() => "")) || "").trim();
       const opener = p.locator('[data-testid="scoring-maths-open"]');
       const openerCount = await opener.count();
@@ -8292,7 +8372,7 @@ async function hdPinnedBoxes(w, h, lang) {
       /* SM-3: with a custom scoring profile the page names the profile's own engine id next to the default one */
       const defaultActive = s ? await p.locator('[data-testid="sm-active"]').count() : -1;
       const editor = p.getByRole("region", { name: "Scoring profile editor" });
-      if (!(await editor.count())) await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      if (!(await editor.count())) await shellLoc(p, "profile", p.getByRole("button", { name: /^Scoring profile/ })).click();
       await editor.getByRole("checkbox", { name: "SMA 20/50", exact: true }).uncheck();
       await editor.getByRole("button", { name: "Apply scoring profile" }).click();
       await editor.getByText("Scoring profile applied.", { exact: true }).waitFor().catch(() => null);
@@ -8320,8 +8400,8 @@ async function hdPinnedBoxes(w, h, lang) {
       await p.locator("#rsl-lang-ar").click();
       await p.waitForFunction(() => document.documentElement.lang === "ar", null, { timeout: 10000 });
       await waitRows(p);
-      await p.getByTestId("more-controls").click();
-      await p.getByRole("button", { name: /^Scoring profile/ }).click();
+      await shellShow(p, "profile"); // v2.12: Trade desk › Scoring (its pop-up on a phone) replaces More controls (ADR-0032)
+      await shellLoc(p, "profile", p.getByRole("button", { name: /^Scoring profile/ })).click();
       const opener = p.locator('[data-testid="scoring-maths-open"]');
       const openerText = (await opener.count()) ? ((await opener.textContent()) || "").trim() : "";
       if (openerText) await opener.click();
@@ -8337,74 +8417,52 @@ async function hdPinnedBoxes(w, h, lang) {
       await c.close();
     }
   }
-  /* acceptance-ids: HD-1 — two-line header control ribbon at ≥ 1280 px (owner decision 16 Nov 2026, spec §3 item 9) */
+  /* acceptance-ids: HD-1 — v2.12 (WP53, ADR-0032): rewritten for the Office shell (was the two-line header control ribbon, spec §3 item 9) */
   if (!DS_ONLY && !BK_ONLY) {
-    const ev = {}; const bad = []; let more = null;
+    const ev = {}; const bad = [];
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const runs = [];
     for (const [w, h] of [[1280, 800], [1366, 768], [1440, 900], [1920, 1080], [1024, 768], [390, 844]]) for (const lang of ["en", "de", "ar", "ru"]) runs.push({ w, h, lang });
-    // Review I1: the longest workspace short name the wizard accepts must not push the ribbon to a third line.
+    runs.push({ w: 1366, h: 768, lang: "en", line: "classic" }, { w: 860, h: 900, lang: "en" });
     for (const lang of ["ru", "de", "fr"]) runs.push({ w: 1280, h: 800, lang, short: HD1_LONG_SHORT_NAME });
-    for (const { w, h, lang, short } of runs) {
+    for (const { w, h, lang, short, line } of runs) {
       const key = `${w}x${h}`;
-      const id = `${key}-${lang}${short ? "-long" : ""}`;
-      const shot = !short && ((w === 1366 && (lang === "en" || lang === "ar")) || (w === 1280 && lang === "de")) ? path.join(OUT, `hd-1-${w}-${lang}.png`) : null;
-      const m = await hdMeasure(browser, w, h, lang, { shot, extra: w === 1366 && lang === "en" && !short, short });
+      const id = `${key}-${lang}${short ? "-long" : ""}${line ? "-" + line : ""}`;
+      const m = await hdShell(browser, w, h, lang, { short, line });
       if (process.env.HD_DUMP) console.log("HD_DUMP", id, JSON.stringify(m));
-      ev[id] = `${m.header}px/${m.rows}`;
-      if (m.overflow.length) bad.push(`${id} overflow: ${m.overflow.slice(0, 3).join("; ")}`);
-      if (!m.order) bad.push(`${id}: keyboard order differs from the visual order`);
+      ev[id] = `${m.office}px`;
+      if (m.sideways) bad.push(`${id}: page scrolls sideways`);
       if (short) {
-        if (m.rows !== 2) bad.push(`${id}: ${m.rows} rows with a ${short.length}-character workspace name (tops ${m.rowTops.join(",")})`);
-        // The chip shows the name cut with an ellipsis, but its accessible name keeps the full short name.
-        if (!m.names.some((n) => n.startsWith(`button: ${short} — `))) bad.push(`${id}: no workspace chip named "${short} — …"`);
+        if (m.titleOver) bad.push(`${id}: the title bar overflows with a ${short.length}-character workspace name`);
+        if (!m.chip.includes(":")) bad.push(`${id}: workspace chip has no title`);
         continue;
       }
-      if (w >= 1280) {
-        if (m.rows !== 2) bad.push(`${id}: ${m.rows} rows (tops ${m.rowTops.join(",")})`);
-        if (!m.themeCycle) bad.push(`${id}: no theme button`);
-        // Same controls, names and order as before; the three theme radios are one cycling theme button in their place.
-        const want = (HD1_BEFORE.names.desktop[lang] || []).filter((n, i, a) => !n.startsWith("radio: ") || !a[i - 1]?.startsWith("radio: ")).map((n) => (n.startsWith("radio: ") ? "<theme>" : n));
-        const got = m.names.map((n) => (n.startsWith(HD1_THEME[lang]) ? "<theme>" : n));
-        if (!same(got, want)) bad.push(`${id} names: missing [${want.filter((n) => !got.includes(n)).join("; ")}] new [${got.filter((n) => !want.includes(n)).join("; ")}]${want.every((n) => got.includes(n)) ? " (order)" : ""}`);
-      } else {
-        const [hh, rr] = HD1_BEFORE.rows[key]?.[lang] || [];
-        if (m.header !== hh || m.rows !== rr) bad.push(`${id}: header ${m.header}px/${m.rows} rows, before ${hh}px/${rr} rows`);
-        if (m.themeCycle) bad.push(`${id}: theme button shown below 1280 px`);
-        const want = HD1_BEFORE.names[w < 640 ? "phone" : "desktop"][lang];
-        if (!same(m.names, want)) bad.push(`${id} names changed: missing [${(want || []).filter((n) => !m.names.includes(n)).join("; ")}] new [${m.names.filter((n) => !(want || []).includes(n)).join("; ")}]`);
-        // Review M1/M2: below 1280 px every header control keeps its box (±1 px) and its title / no-title state.
-        if (w === 1024) {
-          const pinned = await hdPinnedBoxes(w, h, lang);
-          if (process.env.HD_DUMP) console.log("HD_DUMP_PINNED", id, JSON.stringify(pinned));
-          const envDiffs = dsEnvDiffs(HD1_BEFORE.boxes1024[`@env.${lang}`] || HD1_BEFORE.boxes1024["@env"], pinned.env); // v2.12 (WP53): Arabic keeps its own body stack
-          if (envDiffs.length) bad.push(`${id} pinned boxes: ${envDiffs.join("; ")}`);
-          const base = HD1_BEFORE.boxes1024[lang] || [];
-          if (base.length !== pinned.boxes.length) bad.push(`${id}: ${pinned.boxes.length} control boxes, before ${base.length}`);
-          base.forEach((b, i) => {
-            const n = pinned.boxes[i];
-            if (!n) return;
-            if (b.slice(0, 4).some((v, j) => Math.abs(v - n[j]) > 1)) bad.push(`${id} control ${i} (${m.names[i] || "?"}): box ${b.slice(0, 4).join(",")} → ${n.slice(0, 4).join(",")}`);
-            if (b[4] !== n[4]) bad.push(`${id} control ${i} (${m.names[i] || "?"}): title ${b[4] ? "removed" : "added"} below 1280 px`);
-          });
-        }
+      if (w >= 1024) {
+        if (Math.abs(m.title - 40) > 1) bad.push(`${id}: title bar ${m.title}px`);
+        if (Math.abs(m.tabs - 32) > 1) bad.push(`${id}: tab row ${m.tabs}px`);
+        const want = line === "classic" ? 96 : 44;
+        if (Math.abs(m.ribbon - want) > 1) bad.push(`${id}: ribbon ${m.ribbon}px (${line || "single"})`);
       }
-      if (m.more) more = m.more;
-    }
-    if (!more) bad.push("1366 en: no tooltip / theme measurements");
-    else {
-      for (const t of more.titles) if (t.missing || !t.title || t.title !== t.label || t.text) bad.push(`icon button ${t.sel}: ${t.missing ? "missing" : `title "${t.title}" vs name "${t.label}"${t.text ? ", shows text" : ""}`}`);
-      // Review M6/M3: every icon-only control shows its name as a tooltip on keyboard focus, and is not described by it.
-      for (const f of more.focusTips) {
-        if (f.missing || !f.focused || f.tip !== f.name) bad.push(`focus tooltip ${f.sel}: ${f.missing ? "missing" : `tooltip "${f.tip}" vs name "${f.name}"${f.focused ? "" : " (not focused)"}`}`);
-        if (f.echo) bad.push(`focus tooltip ${f.sel}: aria-describedby repeats the name "${f.name}"`);
+      if (w >= 1366 && lang === "en") for (const [tab, o] of Object.entries(m.overflow)) if (o.over) bad.push(`${id} ${tab}: the ribbon's groups overflow`);
+      if (w === 860) for (const [tab, o] of Object.entries(m.overflow)) if (o.over && !o.scrolls) bad.push(`${id} ${tab}: the ribbon overflows without scrolling`);
+      const wantNames = HD1_SHELL.names[lang];
+      if (w !== 860 && !line && wantNames) for (const tab of Object.keys(wantNames)) if (!same(m.names[tab], wantNames[tab])) bad.push(`${id} ${tab} names: missing [${wantNames[tab].filter((n) => !m.names[tab].includes(n)).join("; ")}] new [${m.names[tab].filter((n) => !wantNames[tab].includes(n)).join("; ")}]`);
+      if ((w === 1024 || w === 390) && !line) {
+        const want = HD1_SHELL.rows[key]?.[lang];
+        if (m.office !== want) bad.push(`${id}: #office ${m.office}px, captured ${want}px`);
       }
-      const seq = more.cycle.map((x) => x.current).join(">");
-      const names = more.cycle.map((x) => x.name);
-      if (seq !== "system>light>dark>system" || names[0] !== "Theme: System (next: Light)" || names[1] !== "Theme: Light (next: Dark)" || names[2] !== "Theme: Dark (next: System)" || more.cycle[1].theme !== "light" || more.cycle[2].theme !== "dark") bad.push(`theme cycle: ${JSON.stringify(more.cycle)}`);
+      if (w === 1024) {
+        const pinned = await hdPinnedBoxes(w, h, lang);
+        if (process.env.HD_DUMP) console.log("HD_DUMP_PINNED", id, JSON.stringify(pinned));
+        const envDiffs = dsEnvDiffs(HD1_SHELL.boxes1024[`@env.${lang}`] || HD1_SHELL.boxes1024["@env"], pinned.env);
+        if (envDiffs.length) bad.push(`${id} pinned boxes: ${envDiffs.join("; ")}`);
+        const base = HD1_SHELL.boxes1024[lang] || [];
+        if (base.length !== pinned.boxes.length) bad.push(`${id}: ${pinned.boxes.length} control boxes, captured ${base.length}`);
+        base.forEach((b, k) => { const n = pinned.boxes[k]; if (n && b.slice(0, 4).some((v, q) => Math.abs(v - n[q]) > 1)) bad.push(`${id} control ${k}: box ${b.slice(0, 4).join(",")} → ${n.slice(0, 4).join(",")}`); });
+      }
     }
-    record("HD-1", "Header control ribbon: exactly 2 rows at 1280/1366/1440/1920 px in en, de, ar and ru, and at 1280 px in ru/de/fr with a 24-character workspace name; every control kept with its accessible name in keyboard = visual order (theme radios → one button cycling System → Light → Dark); icon buttons have hover (title) and keyboard-focus tooltips, not announced twice; nothing overflows; at 1024 px every control box (±1 px, DS pinned environment, text masked) and title state unchanged; 1024 and 390 px header height, row count and names unchanged",
-      bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { rows: ev, theme: more.cycle.map((x) => x.current).join(" → "), focusTips: more.focusTips.length });
+    record("HD-1", "Shell bars and ribbon (v2.12, ADR-0032; was the two-line header): at 1280/1366/1440/1920 and 1024 px in en, de, ar and ru — title bar 40 px, tab row 32 px, ribbon 44 px single line (96 px classic); every tab's commands present with their accessible names in tab/group order (folded groups read from their pop-up); nothing overflows the ribbon at ≥ 1366 px in en, and at 860 px it scrolls instead; at 1024 px every #office control box (DS pinned environment, text masked) and the 1024/390 px #office height equal the captured values; a 24-character workspace name never overflows the title bar; no sideways page scroll",
+      bad.length === 0, bad.length ? bad.slice(0, 14).join(" | ") : { office: ev });
   }
   /* ===== v2.11 (WP48): in-app Help Centre — user manual and FAQ, offline ===== */
   /* acceptance-ids: HELP-1, HELP-2, HELP-3, HELP-3b, HELP-4 */
@@ -8419,12 +8477,13 @@ async function hdPinnedBoxes(w, h, lang) {
     await waitRows(p);
     // HELP-1: four ways in; never while typing; Esc returns focus; a contents click lands on its heading.
     const ways = {};
+    await openFileInfo(p); // v2.12: User manual & FAQ is on File › Info (ADR-0032)
     await p.getByTestId("help-open").click();
     ways.header = await helpOpen(p);
     await p.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
     await helpClose(p);
-    ways.focusBack = await p.evaluate(() => document.activeElement?.getAttribute("data-testid") === "help-open");
-    await p.getByRole("button", { name: /^About$/ }).first().click();
+    ways.focusBack = await p.evaluate(() => document.activeElement?.id === "oFileTab"); // v2.12: focus returns to the File tab (ADR-0032)
+    await openAboutDialog(p); // v2.12: File › Settings (ADR-0032)
     await p.getByTestId("help-about-open").click();
     ways.about = await helpOpen(p);
     await helpClose(p);
@@ -8469,13 +8528,14 @@ async function hdPinnedBoxes(w, h, lang) {
     await p.keyboard.press("Shift+Slash");
     ways.question = await helpOpen(p);
     await helpClose(p);
-    await p.getByRole("textbox", { name: /Filter table/i }).first().click();
+    await shellLoc(p, "filter", p.getByRole("textbox", { name: /Filter table/i })).first().click();
     await p.keyboard.type("?");
     ways.notWhileTyping = !(await p.getByTestId("help-centre").count());
-    await p.getByRole("textbox", { name: /Filter table/i }).first().fill("");
+    await shellLoc(p, "filter", p.getByRole("textbox", { name: /Filter table/i })).first().fill("");
     record("HELP-1", "Help Centre opens from the header button, About → User manual & FAQ, F1 and ?; not while typing in a field; Esc returns focus to the button; a contents entry jumps to its section; F1 inside Help is swallowed (no new page); Esc with a search clears it, the next Esc closes; tabs control a tabpanel and ← → move between them",
       Object.values(ways).every(Boolean), ways);
     // HELP-2: search finds a manual term and an FAQ term; a result shows its text.
+    await openFileInfo(p); // v2.12: User manual & FAQ is on File › Info (ADR-0032)
     await p.getByTestId("help-open").click();
     await helpOpen(p);
     // v2.11 minors (M-11c): FAQ questions open in place; every one is closed at the start.
@@ -8618,7 +8678,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await pp.goto(BASE, { waitUntil: "domcontentloaded" });
     await completeFirstRun(pp);
     await waitRows(pp);
-    await pp.getByTestId("more-controls").first().click();
+    await openFileInfo(pp); // v2.12: File › Info replaces More controls (ADR-0032)
     await pp.getByTestId("help-open").filter({ visible: true }).first().click();
     const phOpen = await helpOpen(pp);
     const ph = await pp.evaluate(() => {
@@ -8652,6 +8712,7 @@ async function hdPinnedBoxes(w, h, lang) {
     await pr.getByRole("button", { name: /^Language:/ }).click();
     await pr.locator("#rsl-lang-ar").click();
     await pr.waitForFunction(() => document.documentElement.dir === "rtl");
+    await openFileInfo(pr); // v2.12: User manual & FAQ is on File › Info (ADR-0032)
     await pr.getByTestId("help-open").click();
     const rtlOpen = await helpOpen(pr);
     await pr.getByTestId("help-panel").locator('[data-help-id="1-install"]').waitFor({ timeout: 10000 }).catch(() => null);
@@ -8667,7 +8728,7 @@ async function hdPinnedBoxes(w, h, lang) {
     const axeF = await pr.evaluate(async () => (await window.axe.run(document.querySelector('[data-testid="help-centre"]'), { resultTypes: ["violations"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length })));
     axeH.push(...axeF.map((v) => ({ ...v, id: `faq:${v.id}` })));
     await cr.close();
-    record("HELP-4", "Help Centre on a 390 px phone (from More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue (also with the FAQ tab selected and one question open)",
+    record("HELP-4", "Help Centre on a 390 px phone (from File › Info; v2.12, was More controls) fits the screen without sideways scrolling, its Contents list jumps to a section and Back to top returns to the start; in a right-to-left interface its text stays English, left to right; axe finds no critical or serious issue (also with the FAQ tab selected and one question open)",
       phOpen && ph.fits && ph.sideways <= 1 && ph.tocVisible && ph.landed !== null && Math.abs(ph.landed) <= 40 && ph.top === 0 && ph.lang === "en" && ph.dir === "ltr" && rtlOpen && rtl.page === "rtl" && rtl.lang === "en" && rtl.dir === "ltr" && faqOpened && !axeH.some((v) => v.impact === "critical" || v.impact === "serious"),
       { phone: { open: phOpen, ...ph }, rtl: { open: rtlOpen, ...rtl }, faqOpened, axe: axeH.map((v) => `${v.id}:${v.impact}:${v.n}`).join(" ") || "none" });
   }

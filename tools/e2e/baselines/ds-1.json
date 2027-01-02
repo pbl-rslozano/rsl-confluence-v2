@@ -1,5 +1,5 @@
 {
-  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); captured from http://127.0.0.1:4192/",
+  "@note": "DS-1 baseline: main screen at rest, 1366x768, en, default settings (theme System = light in headless Chromium), text masked; clock 2026-11-11T09:07:00.000Z, exchange and FX hosts mocked; pinned: time zone Asia/Riyadh, locale en-US, Chromium --font-render-hinting=none --disable-lcd-text --force-color-profile=srgb, masked text in bundled fonts only (see @env); captured from http://127.0.0.1:4200/",
   "@env": {
     "timeZone": "Asia/Riyadh",
     "languages": "en-US",
@@ -14,260 +14,230 @@
       116
     ],
     "header.control.0": [
-      168,
-      8,
-      96,
-      36
-    ],
-    "header.control.1": [
-      268,
-      8,
-      104,
-      36
-    ],
-    "header.control.2": [
-      376,
-      8,
-      78,
-      36
-    ],
-    "header.control.3": [
-      458,
-      8,
-      96,
-      36
-    ],
-    "header.control.4": [
-      558,
-      8,
-      80,
-      36
-    ],
-    "header.control.5": [
-      642,
-      8,
-      84,
-      36
-    ],
-    "header.control.6": [
-      730,
-      10,
-      32,
-      32
-    ],
-    "header.control.7": [
       0,
       0,
       0,
       0
     ],
-    "header.control.8": [
-      766,
-      10,
+    "header.control.1": [
+      1238,
+      7,
+      72,
+      26
+    ],
+    "header.control.2": [
+      1322,
+      7,
       32,
+      26
+    ],
+    "header.control.3": [
+      8,
+      40,
+      58,
+      32
+    ],
+    "header.control.4": [
+      66,
+      40,
+      58,
+      32
+    ],
+    "header.control.5": [
+      125,
+      40,
+      58,
+      32
+    ],
+    "header.control.6": [
+      183,
+      40,
+      58,
+      32
+    ],
+    "header.control.7": [
+      242,
+      40,
+      58,
+      32
+    ],
+    "header.control.8": [
+      12,
+      78,
+      89,
       32
     ],
     "header.control.9": [
-      802,
-      10,
-      32,
+      103,
+      78,
+      89,
       32
     ],
     "header.control.10": [
-      12,
-      51,
-      74,
+      195,
+      78,
+      89,
       32
     ],
     "header.control.11": [
-      90,
-      51,
-      32,
+      286,
+      78,
+      89,
       32
     ],
     "header.control.12": [
-      126,
-      51,
-      96,
+      378,
+      78,
+      89,
       32
     ],
     "header.control.13": [
-      226,
-      51,
-      144,
-      32
+      0,
+      0,
+      0,
+      0
     ],
     "header.control.14": [
-      374,
-      51,
-      46,
+      480,
+      78,
+      73,
       32
     ],
     "header.control.15": [
-      748,
-      51,
-      72,
+      556,
+      78,
+      76,
       32
     ],
     "header.control.16": [
-      821,
-      51,
-      72,
-      32
+      0,
+      0,
+      0,
+      0
     ],
     "header.control.17": [
-      895,
-      51,
-      32,
+      645,
+      78,
+      96,
       32
     ],
     "header.control.18": [
-      929,
-      51,
-      72,
+      743,
+      78,
+      144,
       32
     ],
     "header.control.19": [
-      1003,
-      51,
-      72,
+      891,
+      78,
+      46,
       32
     ],
     "header.control.20": [
-      1077,
-      51,
+      939,
+      78,
       32,
       32
     ],
     "header.control.21": [
-      1111,
-      51,
+      973,
+      78,
       32,
       32
     ],
     "header.control.22": [
-      1179,
-      51,
-      32,
-      32
+      0,
+      0,
+      0,
+      0
     ],
     "header.control.23": [
-      1213,
-      51,
-      32,
-      32
-    ],
-    "header.control.24": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "header.control.25": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "header.control.26": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "header.control.27": [
-      1247,
-      51,
-      32,
-      32
-    ],
-    "header.control.28": [
-      1281,
-      51,
-      73,
-      32
+      1332,
+      83,
+      28,
+      22
     ],
     "main": [
       0,
-      207,
+      208,
       1366,
-      539
+      537
     ],
     "list.toolbar": [
       13,
-      216,
+      217,
       1340,
       33
     ],
     "table": [
       13,
-      249,
+      250,
       1340,
       200
     ],
     "th.0": [
       13,
-      249,
+      250,
       70,
       29
     ],
     "th.1": [
       83,
-      249,
+      250,
       115,
       29
     ],
     "th.2": [
       198,
-      249,
+      250,
       86,
       29
     ],
     "th.3": [
       283,
-      249,
+      250,
       86,
       29
     ],
     "th.4": [
       369,
-      249,
+      250,
       86,
       29
     ],
     "th.5": [
       455,
-      249,
+      250,
       195,
       29
     ],
     "th.6": [
       650,
-      249,
+      250,
       224,
       29
     ],
     "th.7": [
       874,
-      249,
+      250,
       119,
       29
     ],
     "th.8": [
       993,
-      249,
+      250,
       139,
       29
     ],
     "th.9": [
       1132,
-      249,
+      250,
       72,
       29
     ],
     "th.10": [
       1204,
-      249,
+      250,
       149,
       29
     ],
@@ -561,16 +531,16 @@
     ],
     "footer": [
       0,
-      747,
+      744,
       1366,
-      22
+      24
     ]
   },
   "colours": {
     "body": "rgb(243, 246, 250)",
-    "header": "rgba(255, 255, 255, 0.94)",
+    "header": "rgb(255, 255, 255)",
     "thead": "rgb(255, 255, 255)",
-    "footer": "rgb(243, 246, 250)",
+    "footer": "rgb(255, 255, 255)",
     "th": "rgb(91, 107, 130)",
     "rowText": "rgb(31, 41, 55)"
   }

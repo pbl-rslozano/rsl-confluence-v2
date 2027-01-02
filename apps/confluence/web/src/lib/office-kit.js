@@ -4,7 +4,7 @@
    (a) slots: commands { id, slot: true } and the tab-row slot hold app-owned nodes that survive render(), pop-ups and
        focus; clicks/focus inside app popovers and dialogs count as inside the shell; Tab no longer closes a pop-up;
        arrows are left to inputs; api.slot(id) returns a slot node;
-   (b) ids: testid / ariaLabel → data-testid / aria-label on the button, never on a pop-up copy;
+   (b) ids: testid / ariaLabel → data-testid / aria-label on the button; a pop-up copy keeps the aria-label but never the test id;
    (c) Esc: a key another layer handled, or any open dialog, is left alone;
    (d) mount guard: a second mount() returns the first shell (React StrictMode runs effects twice). */
 (function () {
@@ -23,6 +23,8 @@
     const prev = document.getElementById('office') && document.getElementById('office')._oShell; if (prev) return prev; // ADR-0032 (d)
     Object.assign(ICON, o.icons);
     const T = o.t || (s => s), KEY = o.storageKey || 'office-shell', $ = id => document.getElementById(id), office = $('office'), narrow = () => innerWidth <= 860;
+    // ADR-0032 (f): on a phone the always-shown ribbon folds like "Show tabs only" (a tab tap drops it over the page); the stored choice is kept.
+    const mode = () => (narrow() && cfg.mode === 'full' ? 'tabs' : cfg.mode);
     const layer = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'oMenu', hidden: true }));
     const file = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'oFile', hidden: true }));
     const cmds = {}; o.tabs.forEach(t => t.groups.forEach(g => g.cmds.forEach(c => { cmds[c.id] = c; })));
@@ -40,15 +42,15 @@
     const place = root => root.querySelectorAll('[data-slot]').forEach(ph => { const n = slots[ph.dataset.slot]; if (n && n !== ph && !layer.contains(n)) ph.replaceWith(n); });
 
     /* ---------- ribbon ---------- */
-    const cmd = (c, copy) => { if (c.slot) return slotPh(c.id); const off = c.enabled && !c.enabled(), on = c.active && !off && c.active(); return `<button type="button" class="o-c${c.big ? ' big' : ''}${on ? ' on' : ''}" data-cmd="${esc(c.id)}"${!copy && c.testid ? ` data-testid="${esc(c.testid)}"` : ''}${!copy && c.ariaLabel ? ` aria-label="${esc(c.ariaLabel)}"` : ''} title="${esc(T(c.label))}${off && c.why ? ' · ' + esc(T(c.why)) : ''}"${off ? ' disabled' : ''}${c.active ? ` aria-pressed="${!!on}"` : ''}${c.menu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}>${icon(c.icon)}<span>${esc(T(c.label))}${c.menu ? icon('down') : ''}</span></button>`; }; // ADR-0032 (a, b)
+    const cmd = (c, copy) => { if (c.slot) return slotPh(c.id); const off = c.enabled && !c.enabled(), on = c.active && !off && c.active(); return `<button type="button" class="o-c${c.big ? ' big' : ''}${on ? ' on' : ''}" data-cmd="${esc(c.id)}"${!copy && c.testid ? ` data-testid="${esc(c.testid)}"` : ''}${c.ariaLabel ? ` aria-label="${esc(c.ariaLabel)}"` : ''} title="${esc(T(c.label))}${off && c.why ? ' · ' + esc(T(c.why)) : ''}"${off ? ' disabled' : ''}${c.active ? ` aria-pressed="${!!on}"` : ''}${c.menu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}>${icon(c.icon)}<span>${esc(T(c.label))}${c.menu ? icon('down') : ''}</span></button>`; }; // ADR-0032 (a, b)
     const group = (g, i, copy) => `<div class="o-g L" data-g="${i}" role="group" aria-label="${esc(T(g.label))}"><div class="o-gc">${g.cmds.map(c => cmd(c, copy)).join('')}</div><button type="button" class="o-gp" data-pop="${i}" aria-haspopup="true" aria-expanded="false">${icon(g.icon || g.cmds[0].icon)}<span>${esc(T(g.label))}</span></button><div class="o-gl" aria-hidden="true">${esc(T(g.label))}</div></div>`; // ADR-0032 (b)
     const cur = () => o.tabs.find(t => t.id === tab);
     function render() {
       const a = document.activeElement, inSlot = a && a.closest && a.closest('[data-slot]') && !layer.contains(a) ? a : null; // ADR-0032 (a): a focused slot control is put back below
       const sel = inSlot && typeof inSlot.selectionStart === 'number' ? [inSlot.selectionStart, inSlot.selectionEnd] : null;
       const keep = !inSlot && a && office.contains(a) ? (a.dataset.cmd ? `[data-cmd="${CSS.escape(a.dataset.cmd)}"]` : a.dataset.tab ? `[data-tab="${CSS.escape(a.dataset.tab)}"]` : a.id ? '#' + CSS.escape(a.id) : '[data-opts]') : null;
-      const open = cfg.mode === 'full' || fly, opts = `<button type="button" class="o-x" data-opts aria-haspopup="menu" aria-expanded="false" title="${esc(T('Ribbon display options'))} (Ctrl+F1)" aria-label="${esc(T('Ribbon display options'))}">${icon('down')}</button>`;
-      office.className = `${cfg.mode} ${narrow() ? 'single' : cfg.line}${fly ? ' fly' : ''}`;
+      const open = mode() === 'full' || fly, opts = `<button type="button" class="o-x" data-opts aria-haspopup="menu" aria-expanded="false" title="${esc(T('Ribbon display options'))} (Ctrl+F1)" aria-label="${esc(T('Ribbon display options'))}">${icon('down')}</button>`;
+      office.className = `${mode()} ${narrow() ? 'single' : cfg.line}${fly ? ' fly' : ''}`;
       $('oRibbon').innerHTML = `<div class="o-tabs"><button type="button" class="o-file" id="oFileTab">${esc(T('File'))}</button><div class="o-tl" role="tablist" aria-label="${esc(T('Ribbon'))}">${o.tabs.map(t => `<button type="button" role="tab" id="oTab-${esc(t.id)}" data-tab="${esc(t.id)}" aria-controls="oBody" aria-selected="${t.id === tab && open}" tabindex="${t.id === tab ? 0 : -1}">${esc(T(t.label))}</button>`).join('')}</div>${o.tabsSlot ? slotPh(o.tabsSlot) : ''}${open ? '' : opts}</div><div class="o-rb" id="oBody" role="tabpanel" aria-labelledby="oTab-${esc(tab)}"${open ? '' : ' hidden'}><div class="o-groups">${cur().groups.map((g, i) => group(g, i, false)).join('')}</div>${open ? opts : ''}</div>`; // ADR-0032 (a, b)
       place($('oRibbon')); // ADR-0032 (a)
       const rv = office.querySelector('[data-reveal]'); rv.title = T('Show the ribbon'); rv.setAttribute('aria-label', rv.title); if (typeof o.titleHtml === 'function') office.querySelector('.o-title').innerHTML = o.titleHtml();
@@ -71,7 +73,7 @@
       const moved = [...layer.querySelectorAll('[data-slot]')].filter(n => slots[n.dataset.slot] === n); // ADR-0032 (a): slot nodes go back to the ribbon
       moved.forEach(n => { const ph = office.querySelector(`#oBody [data-slot="${CSS.escape(n.dataset.slot)}"]`); if (ph && ph !== n) ph.replaceWith(n); else n.remove(); });
       layer.innerHTML = ''; layer.onclick = null; if (moved.length) fit();
-      if (opener && !opener.isConnected && popIdx !== null) opener = office.querySelector(`#oBody [data-pop="${popIdx}"]`) || opener; popIdx = null; // ADR-0032 (a)
+      if (opener && !opener.isConnected) opener = (popIdx !== null ? office.querySelector(`#oBody [data-pop="${popIdx}"]`) : opener.dataset.cmd ? office.querySelector(`[data-cmd="${CSS.escape(opener.dataset.cmd)}"]`) : opener.hasAttribute('data-opts') ? office.querySelector('[data-opts]') : null) || opener; popIdx = null; // ADR-0032 (a): a render() while open replaced the opener
       if (opener) { opener.setAttribute('aria-expanded', 'false'); if (focus && opener.isConnected) opener.focus(); } opener = null; return true;
     }
     function openAt(a, html, role) {
@@ -87,7 +89,7 @@
       openAt(a, items.map((x, i) => x === '-' ? '<hr>' : `<button type="button" class="o-m" role="${x.checked === undefined ? 'menuitem' : 'menuitemradio'}"${x.checked === undefined ? '' : ` aria-checked="${!!x.checked}"`} data-n="${i}"${x.disabled ? ' disabled' : ''}><i aria-hidden="true">${x.checked ? '✓' : ''}</i><span><b>${esc(T(x.label))}</b>${x.sub ? `<small class="o-cap">${esc(T(x.sub))}</small>` : ''}</span></button>`).join(''), 'menu');
       layer.onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; e.stopPropagation(); closeMenu(true); dismiss(); items[+b.dataset.n].run(); render(); };
     }
-    const modeItems = () => [['Always show ribbon', 'full'], ['Show tabs only', 'tabs'], ['Full-screen mode', 'auto']].map(([label, mode]) => ({ label, checked: cfg.mode === mode, run: () => setMode({ mode }) })).concat(narrow() ? [] : ['-', ...[['Classic ribbon', 'classic'], ['Single line ribbon', 'single']].map(([label, line]) => ({ label, checked: cfg.line === line, run: () => setMode({ line }) }))]);
+    const modeItems = () => [['Always show ribbon', 'full'], ['Show tabs only', 'tabs'], ['Full-screen mode', 'auto']].filter(([, m]) => !(narrow() && m === 'full')).map(([label, m]) => ({ label, checked: mode() === m, run: () => setMode({ mode: m }) })).concat(narrow() ? [] : ['-', ...[['Classic ribbon', 'classic'], ['Single line ribbon', 'single']].map(([label, line]) => ({ label, checked: cfg.line === line, run: () => setMode({ line }) }))]);
     const dismiss = () => { if (fly) { fly = false; render(); } };
 
     /* ---------- File page ---------- */
@@ -110,7 +112,7 @@
       if (q('[data-slot]')) { if (!q('#oMenu')) closeMenu(); return; } // ADR-0032 (a): app content in a slot is the app's
       if ((b = q('[data-tab]'))) {
         const same = b.dataset.tab === tab, now = Date.now(), twice = same && now - lastTab < 450; lastTab = twice ? 0 : now; closeMenu(); tab = b.dataset.tab;
-        if (twice) setMode({ mode: cfg.mode === 'full' ? 'tabs' : 'full' }); else { if (cfg.mode !== 'full') fly = !(fly && same && cfg.mode === 'tabs'); render(); }
+        if (twice && !narrow()) setMode({ mode: cfg.mode === 'full' ? 'tabs' : 'full' }); else { if (mode() !== 'full') fly = !(fly && same && mode() === 'tabs'); render(); }
         $('oTab-' + tab).focus(); return;
       }
       if (q('#oFileTab')) return openFile(firstPage().id);

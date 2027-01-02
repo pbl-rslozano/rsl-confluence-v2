@@ -285,6 +285,7 @@ html.ct-shell, html.ct-shell body { height: 100%; overflow: hidden; overscroll-b
   --color-zinc-900: #ffffff;
   --color-zinc-950: #f5f7fa;
   /* Signal and status text accents darkened for AA on light surfaces. */
+  --color-emerald-200: #047857; /* v2.12: tour step 5's bot note (text-emerald-200) was 1.2:1 on light; TOUR-5 axe */
   --color-emerald-300: #047857;
   --color-emerald-400: #047857;
   --color-rose-300: #be123c;
@@ -328,10 +329,6 @@ html.ct-shell, html.ct-shell body { height: 100%; overflow: hidden; overscroll-b
 }
 /* Table rows keep their height whatever the interface font (Segoe UI on Windows is not measurable here; spec call 3). */
 main table td { line-height: 20px; }
-/* Temporary (deleted with the old header at the cut-over, plan Task 11): the v2.11 header keeps its Inter-first stack
-   while it still renders without the shell flag, so its two-row layout (HD-1) is measured as before. Languages with their
-   own body font (ar, ur, hi, bn, zh, ja, ko) inherit it as before. */
-html:not(:lang(ar)):not(:lang(ur)):not(:lang(hi)):not(:lang(bn)):not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) header.brand-surface { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
   transition: none !important;
   animation-duration: 0s !important;
@@ -392,10 +389,17 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 #status > div > span:first-child { flex: 1 1 auto; min-width: 0; flex-basis: auto; }
 #status > div > span:last-child { display: flex; flex: none; align-items: center; gap: 12px; }
 #status [data-testid="status-stamp"] { white-space: nowrap; letter-spacing: normal; }
+@media (max-width: 1023.98px) { #status [data-testid="status-stamp"] { white-space: normal; } }
 @media (max-width: 1023.98px) {
   #status { height: auto; min-height: 24px; flex-wrap: wrap; white-space: normal; padding-block: 2px; }
   #status > div { flex-wrap: wrap; row-gap: 2px; }
   #status > div > span:last-child { flex: 1 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 2px; }
+}
+/* Phones: the 12 px status text on 14 px lines with no gap between them, and the build stamp wrapping beside the credit
+   (credit still last), so the status bar stays near the old 10 px footer's height and the list keeps its rows (FG-2 I-2). */
+@media (max-width: 639.98px) {
+  #status > div, #status > div > span:last-child { line-height: 14px; row-gap: 0; }
+  #status [data-testid="status-stamp"] { flex: 1 1 200px; }
 }
 /* Ribbon slots (Home › Find and the popover toggles): the existing controls at the single-line ribbon's height. */
 #office .o-slot { display: flex; align-items: center; gap: 4px; }
@@ -403,6 +407,10 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 #office .o-slot input { height: 32px; }
 #office .o-slot button.h-8, #office .o-slot .h-8 { height: 32px; }
 #oMenu .o-slot { padding: 4px 6px; }
+/* A group's pop-up lists its commands one per row (the kit's 3 × 22 px grid would overlap the 48 px phone targets). */
+#oMenu .o-g .o-gc { display: flex; flex-direction: column; align-items: stretch; height: auto; gap: 2px; }
+#oMenu .o-g .o-gl, #oMenu .o-g .o-gp { display: none; }
+#oMenu .o-g .o-c { height: auto; min-height: 32px; }
 /* Scan progress on the ribbon's bottom edge (spec "the scan progress line sits on the ribbon's bottom edge"). */
 .ct-scan-edge { position: relative; height: 0; z-index: 51; }
 .ct-scan-edge .ct-scan-bar { position: absolute; top: -2px; inset-inline-start: 0; height: 2px; }
@@ -412,14 +420,27 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
 @media (prefers-reduced-motion: reduce) { #office [data-cmd="refresh"]:disabled .o-i { animation: none; } }
 /* The stats strip (counts, scan telemetry, notes, Fear & Greed chip) on the right of the 32 px tab row (spec call 3). */
 #office .o-tabs > [data-slot="tabs"] { display: contents; }
-#office .ct-stats { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 12px; overflow: hidden; white-space: nowrap; color: var(--o-muted); padding-inline: 8px 4px; }
+/* The tab list keeps its full width; the stats take the rest (the telemetry truncates with its title; a line still too long
+   scrolls sideways, so no count is cut). */
+#office .o-tabs .o-tl { flex: 0 0 auto; }
+#office .ct-stats { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 12px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--o-muted); padding-inline: 8px 4px; }
+#office .ct-stats > * { flex: none; }
+#office .ct-stats > :first-child { margin-inline-start: auto; }
+#office .ct-stats > [data-testid="scan-telemetry"] { flex: 0 1 auto; }
 #office .ct-stats, #office .ct-stats * { font-size: 12px; }
 #office .ct-stats [data-testid="scan-telemetry"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #office .ct-stats > :last-child { flex: none; }
+/* 1024–1279 px: the tab row is short of room, so the stats drop their percentages (the counts stay) and the letter
+   spacing, which keeps the Fear & Greed chip on screen (FG-1). */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  #office .ct-stats .ct-stat-sub { display: none; }
+  #office .ct-stats .tracking-wider { letter-spacing: 0; }
+}
 @media (max-width: 1023.98px) {
   #office .o-tabs { flex-wrap: wrap; height: auto; min-height: 32px; }
   #office .o-tabs .o-tl { min-height: 32px; }
   #office .ct-stats { order: 3; flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 2px; padding-block: 2px; }
+  #office .ct-stats > :first-child { margin-inline-start: 0; }
   /* A line break after the tab list: everything ordered after it (stats, phone quick row) starts the second line. */
   #office .o-tabs::before { content: ""; order: 2; flex-basis: 100%; height: 0; }
 }
@@ -439,6 +460,8 @@ body { background-color: var(--color-zinc-950); color: var(--color-zinc-100); }
   #office .o-c, #office .o-gp, #office .o-tabs button, #office .o-x, #office .o-reveal, #oMenu .o-m, .o-tbtn,
   #office [data-slot] button, #office [data-slot] input, #oMenu [data-slot] button, #oMenu [data-slot] input, #oMenu .o-c { min-height: 48px; }
   #office .o-c, #office .o-gp, #office .o-tabs button, #office .o-x, #oMenu .o-m, .o-tbtn, #office [data-slot] button, #oMenu [data-slot] button, #oMenu .o-c { min-width: 48px; }
+  /* The Fear & Greed chip keeps its 16 px look with its ≥ 24 px hit box (FG-2); it sits in the 48 px quick-row line. */
+  #office .ct-stats [data-testid="fng-toggle"] { min-height: 0; min-width: 0; }
   #office .o-reveal { height: 48px; }
   #office.single .o-rb { height: auto; min-height: 56px; }
   #office .o-title { height: auto; min-height: 52px; gap: 8px; }

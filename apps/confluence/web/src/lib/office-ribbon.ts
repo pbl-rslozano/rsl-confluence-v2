@@ -113,7 +113,8 @@ export function buildRibbon(get: Get): { tabs: OfficeTab[]; filePages: OfficeFil
         { id: "refresh", icon: "refresh", big: 1, testid: "rb-refresh", why: "shell.why.loading", enabled: () => !S().loading, run: () => A().refresh(),
           get label() { return t("ctl.refresh"); }, get ariaLabel() { return t("ctl.refresh"); } },
         { id: "auto", icon: "zap", testid: "rb-auto", active: () => S().autoRefresh, run: () => A().toggleAuto(),
-          get label() { return t("shell.cmd.auto"); }, get ariaLabel() { return S().autoRefresh ? t("ctl.auto") : t("ctl.manual"); } },
+          // The visible label is the accessible name (WCAG 2.5.3), Auto / Manual as on the old header button.
+          get label() { return S().autoRefresh ? t("ctl.auto") : t("ctl.manual"); }, get ariaLabel() { return S().autoRefresh ? t("ctl.auto") : t("ctl.manual"); } },
       ]),
       group("shell.grp.find", "search", [slot("filter", "ctl.filterLabel"), slot("watch", "ctl.watchLabel"), slot("watchlists", "shell.grp.find"), slot("saved", "shell.grp.find")]),
     ]),
@@ -150,6 +151,8 @@ export function buildRibbon(get: Get): { tabs: OfficeTab[]; filePages: OfficeFil
         { id: "ribbonOptions", icon: "settings", testid: "rb-ribbon-options", get label() { return t("shell.cmd.ribbonOptions"); },
           menu: () => {
             const s = S(), items: (OfficeMenuItem | "-")[] = ([["shell.kit.always", "full"], ["shell.kit.tabsOnly", "tabs"], ["shell.kit.fullScreen", "auto"]] as const)
+              // A phone folds the ribbon like "Show tabs only" whatever is stored (ADR-0032 (f)), so it offers no "Always show ribbon".
+              .filter(([, mode]) => !(s.narrow && mode === "full"))
               .map(([k, mode]) => ({ label: t(k), checked: s.mode === mode, run: () => A().setMode({ mode }) }));
             if (s.narrow) return items;
             return items.concat(["-", ...([["shell.kit.classic", "classic"], ["shell.kit.single", "single"]] as const)
