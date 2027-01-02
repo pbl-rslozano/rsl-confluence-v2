@@ -4,8 +4,8 @@
  * icon-small.svg for 16/32 px). No XML prolog, no xmlns, no URL other than a page-local gradient reference.
  */
 // docs/brand/logo-2026-12/icon.svg, without the <svg> wrapper (app-icon.test.mjs compares the shapes with the master).
-const ICON_BODY = `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F5F8FF"/><stop offset="1" stop-color="#E6EEFF"/></linearGradient></defs>`
-  + `<g id="icon"><rect id="background" width="512" height="512" rx="112" fill="url(#bg)"/>`
+// Amendment A1 (owner, 2 Jan 2027): flat — a solid #EEF3FF tile, no gradient.
+const ICON_BODY = `<g id="icon"><rect id="background" width="512" height="512" rx="112" fill="#EEF3FF"/>`
   + `<g id="arcs" fill="none" stroke-width="38" stroke-linecap="round">`
   + `<path id="arc-outer" d="M348 107A184 184 0 1 0 348 405" stroke="#1466DF"/>`
   + `<path id="arc-middle" d="M320 161A124 124 0 1 0 320 351" stroke="#4F46E5"/>`

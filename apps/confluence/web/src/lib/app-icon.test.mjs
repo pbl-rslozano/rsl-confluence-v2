@@ -41,3 +41,10 @@ test("small icon has no id and no url(", () => {
   assert.match(APP_ICON_SMALL_SVG, /fill="#EEF3FF"/);
   assert.equal([...APP_ICON_SMALL_SVG.matchAll(/<path\b/g)].length, 2);
 });
+
+// Amendment A1: the inline icon is flat like the masters (solid #EEF3FF tile, no gradient).
+test("inline icon is flat", () => {
+  const svg = appIconSvg("f");
+  assert.ok(!/Gradient\b/.test(svg) && !/url\(/.test(svg), "gradient in the inline icon");
+  assert.match(svg, /<rect id="cti-f-background"[^>]*fill="#EEF3FF"/);
+});

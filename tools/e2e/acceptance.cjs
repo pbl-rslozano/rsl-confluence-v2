@@ -513,7 +513,7 @@ async function osShowTab(p, id) {
   if ((await p.locator(`#oTab-${id}`).getAttribute("aria-selected")) !== "true" || folded) await p.locator(`#oTab-${id}`).click();
 }
 const OS6_OLD_OPTIONS = {"timeframe": ["Monthly", "Weekly", "Daily", "4 days", "2 days", "12 hours", "8 hours", "6 hours", "4 hours", "1 hour", "15 minutes (intraday)", "5 minutes", "1 minute"], "source": ["Binance Spot", "Bybit Spot", "Bybit Perpetual", "Bitget Spot", "Bitget Perpetual", "Coins.ph (PH)", "OKX Spot", "OKX Perpetual", "Coinbase (US)", "Upbit (KR)", "Gate.io Spot"], "assetClass": ["Crypto", "RWA", "Stocks (tokenised)", "Currencies (FX)", "Commodities", "All classes"], "universe": ["Top 25", "Top 50", "Top 100", "Top 200"]};
-/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1, IC-2 */
+/* acceptance-ids: OS-2, OS-4, OS-5, OS-6, OS-7, OS-8, OS-3, OS-6b, OS-6c, OS-9, OS-10, OS-11, OS-12, OS-13, OS-14, OS-15, IC-1, IC-2, ICON-FLAT */
 async function checkOsApp(browser) {
   const fail = (id, name, e) => record(id, name, false, String(e).replace(/\u001b\[\d+m/g, "").split("\n").filter((l) => l.trim()).slice(0, 3).join(" | ").slice(0, 400));
   // OS-12: fonts and requests
@@ -1097,6 +1097,31 @@ async function checkOsApp(browser) {
     record("IC-1", "Web icons (v2.12 WP54): manifest theme_color #0B1B33 and background_color #0B111C; every manifest icon loads at its declared size; the SVG favicon is the new icon",
       r.theme === "#0B1B33" && r.bg === "#0B111C" && r.icons.length > 0 && r.icons.every((x) => x.ok) && r.svgNew, r);
   } catch (e) { fail("IC-1", "Web icons", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
+  // ICON-FLAT (Amendment A1): no gradient in a shipped icon SVG; every PWA/home-screen PNG has one solid tile colour (#EEF3FF) at its four inner corner samples.
+  try {
+    o = await osContext(browser);
+    const p = await osPage(o.c, o.st);
+    const r = await p.evaluate(async () => {
+      const href = document.querySelector('link[rel="manifest"]')?.href;
+      const m = await (await fetch(href)).json();
+      const svgs = {};
+      for (const f of ["icon.svg", "logo.svg"]) svgs[f] = !/<(linear|radial)Gradient\b/.test(await (await fetch(new URL(f, href).href)).text());
+      const pngs = [...new Set([...(m.icons || []).filter((ic) => /\.png$/.test(ic.src)).map((ic) => ic.src), "apple-touch-icon.png"])];
+      const tiles = [];
+      for (const src of pngs) {
+        const img = new Image(); img.src = new URL(src, href).href; await img.decode();
+        const w = img.naturalWidth, h = img.naturalHeight, cv = Object.assign(document.createElement("canvas"), { width: w, height: h }), cx = cv.getContext("2d");
+        cx.drawImage(img, 0, 0);
+        const at = (fx, fy) => [...cx.getImageData(Math.round(fx * (w - 1)), Math.round(fy * (h - 1)), 1, 1).data];
+        const s = [at(0.125, 0.125), at(0.875, 0.125), at(0.125, 0.875), at(0.875, 0.875)];
+        const solid = s.every((px) => px[3] === 255 && Math.abs(px[0] - 0xEE) <= 3 && Math.abs(px[1] - 0xF3) <= 3 && Math.abs(px[2] - 0xFF) <= 3);
+        tiles.push({ src, solid, s: s.map((px) => px.slice(0, 3).join(",")) });
+      }
+      return { svgs, tiles };
+    });
+    record("ICON-FLAT", "Flat app icon (v2.12 Amendment A1): no linear or radial gradient in the shipped icon.svg and logo.svg; every manifest PNG icon and the apple-touch icon show one solid #EEF3FF tile at their four inner corner samples",
+      Object.values(r.svgs).every(Boolean) && r.tiles.length > 0 && r.tiles.every((x) => x.solid), r);
+  } catch (e) { fail("ICON-FLAT", "Flat app icon", e); } finally { if (o) await o.c.close().catch(() => null); o = null; }
   // IC-2 (WP54): the new logo in the title bar, About and the Help Centre header; in full-screen mode About's icon paints.
   try {
     o = await osContext(browser);

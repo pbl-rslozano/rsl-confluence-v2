@@ -97,3 +97,8 @@ Android and iOS icons are regenerated from them (`gen-icons.mjs`, `tools/gen-nat
 `public/brand-mark.svg` is removed (no other user). Release check R13 is unchanged: `tools/check-icons.py` measures a
 margin of 0.194 on the new launcher fixture against its limit of more than 0.157, so no threshold moved. New check IC-1
 (manifest colours, every manifest icon at its declared size, SVG favicon = the new icon).
+
+Flat icon (Task 14b, owner Amendment A1, 2 Jan 2027): the masters lose the tile gradient (solid `#EEF3FF`) and every
+generated icon is re-rendered from them; the inline icon (`app-icon.ts`) is flat too. New check ICON-FLAT (no gradient in
+the shipped icon SVGs; each PWA/home-screen PNG shows one solid `#EEF3FF` tile at its inner corner samples). R13 unchanged
+(same artwork, same margin).

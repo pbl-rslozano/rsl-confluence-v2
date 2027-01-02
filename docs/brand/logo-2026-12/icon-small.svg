@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F5F8FF"/><stop offset="1" stop-color="#E6EEFF"/></linearGradient></defs>
+  
   <g id="icon">
-    <rect id="background" x="8" y="8" width="496" height="496" rx="108" fill="url(#bg)" stroke="#AFC2E6" stroke-width="16"/>
+    <rect id="background" x="8" y="8" width="496" height="496" rx="108" fill="#EEF3FF" stroke="#AFC2E6" stroke-width="16"/>
     <g id="arcs" fill="none" stroke-width="62" stroke-linecap="round">
       <path id="arc-outer" d="M330 96A176 176 0 1 0 330 416" stroke="#1466DF"/>
       <path id="arc-middle" d="M292 180A92 92 0 1 0 292 332" stroke="#4F46E5"/>

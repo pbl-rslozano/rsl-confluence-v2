@@ -53,3 +53,12 @@ test("combination marks: wordmark outlined (no <text>, no font-family)", () => {
     assert.ok(/<path\b/.test(svg));
   }
 });
+
+// Amendment A1 (owner, 2 Jan 2027): the app icon is flat — a solid #EEF3FF tile, no gradient, in every master.
+test("flat masters: no gradient, solid #EEF3FF tile", () => {
+  for (const f of ["icon.svg", "icon-small.svg", "icon-foreground.svg", "logo.svg", "logo-dark.svg"]) {
+    const svg = read(f);
+    assert.ok(!/<(linear|radial)Gradient\b/.test(svg) && !/url\(#/.test(svg), `${f} has a gradient`);
+  }
+  for (const f of ["icon.svg", "icon-small.svg"]) assert.match(read(f), /<rect id="background"[^>]*fill="#EEF3FF"/, f);
+});
