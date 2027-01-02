@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g id="icon" transform="translate(256 256) scale(0.52) translate(-266 -256)">
+    <g id="arcs" fill="none" stroke-width="38" stroke-linecap="round">
+      <path id="arc-outer" d="M348 107A184 184 0 1 0 348 405" stroke="#1466DF"/>
+      <path id="arc-middle" d="M320 161A124 124 0 1 0 320 351" stroke="#4F46E5"/>
+      <path id="arc-inner" d="M284 210A64 64 0 1 0 284 302" stroke="#3B82F6"/>
+    </g>
+    <circle id="node" cx="350" cy="256" r="40" fill="#0B1B33"/>
+    <g id="bars" fill="#1466DF"><rect x="404" y="236" width="22" height="40" rx="8"/><rect x="434" y="210" width="22" height="66" rx="8"/><rect x="464" y="182" width="22" height="94" rx="8"/></g>
+  </g>
+</svg>
