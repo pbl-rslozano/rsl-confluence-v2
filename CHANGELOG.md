@@ -50,6 +50,11 @@ Readability and an in-app Help Centre (plan `2026-12-27-v2.11-architecture-desig
 - **WP54 — new app logo:** three blue arcs on a navy node with three rising bars, on every platform (favicon, PWA,
   Windows, macOS, Linux, Android, iPhone) and in the title bar, About, Help Centre, splash, empty list, printable reports
   (report data unchanged), README and social image. New `test:brand-masters`; acceptance IC-1, IC-2.
+- **Amendment A1 (owner, 2 Jan 2027) — flat icon, animated logo, no rsL monogram:** every icon has a flat `#EEF3FF`
+  tile; the new logo replaces the rsL monogram beside the brand words (the 3D monogram and three.js are gone); in the app
+  the logo draws itself in at start, its bars pulse while a scan runs and it replays on hover or click (still with
+  reduced motion). Acceptance ICON-FLAT, LOGO-2, LOGO-3; ID-8.1a/b, ID-8.8a/d and ID-8.9 rewritten for the logo (none
+  removed); OS-4 checks the phone title bar fits.
 
 # v2.10.0 — 14 December 2026 · build 20261214
 
